@@ -81,6 +81,107 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "CreateGoalRequest": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Any day of the period; default today",
+            "title": "Date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GoalKind"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodKind"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not for checkbox",
+            "title": "Target"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title", "period", "kind"],
+        "title": "CreateGoalRequest",
+        "type": "object"
+      },
+      "EditGoalRequest": {
+        "description": "Only the fields present change. ``parent_id: null`` removes the roll-up.",
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "EditGoalRequest",
+        "type": "object"
+      },
       "EditTodoRequest": {
         "description": "Only the fields present are changed. ``notes: null`` clears the notes.",
         "properties": {
@@ -153,6 +254,107 @@
         "enum": ["jira", "github", "slack", "newrelic", "incidentio", "confluence", "url"],
         "title": "ExternalSystem",
         "type": "string"
+      },
+      "GoalKind": {
+        "enum": ["todos_closed", "checkbox", "counter"],
+        "title": "GoalKind",
+        "type": "string"
+      },
+      "GoalResponse": {
+        "properties": {
+          "achieved": {
+            "title": "Achieved",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GoalKind"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodResponse"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoalStatus"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "period",
+          "kind",
+          "target",
+          "progress",
+          "achieved",
+          "parent_id",
+          "status",
+          "created_at",
+          "version"
+        ],
+        "title": "GoalResponse",
+        "type": "object"
+      },
+      "GoalStatus": {
+        "enum": ["active", "archived"],
+        "title": "GoalStatus",
+        "type": "string"
+      },
+      "GoalsOverviewResponse": {
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/PeriodResponse"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/GoalResponse"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "month": {
+            "$ref": "#/components/schemas/PeriodResponse"
+          },
+          "week": {
+            "$ref": "#/components/schemas/PeriodResponse"
+          }
+        },
+        "required": ["day", "week", "month", "goals"],
+        "title": "GoalsOverviewResponse",
+        "type": "object"
       },
       "HealthResponse": {
         "properties": {
@@ -273,6 +475,31 @@
         "title": "ParsedTodoResponse",
         "type": "object"
       },
+      "PeriodKind": {
+        "enum": ["day", "week", "month"],
+        "title": "PeriodKind",
+        "type": "string"
+      },
+      "PeriodResponse": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PeriodKind"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "start", "end"],
+        "title": "PeriodResponse",
+        "type": "object"
+      },
       "Priority": {
         "enum": ["low", "medium", "high", "urgent"],
         "title": "Priority",
@@ -311,6 +538,37 @@
         },
         "required": ["type", "title", "status", "code"],
         "title": "Problem",
+        "type": "object"
+      },
+      "ProgressRequest": {
+        "description": "``done`` for checkbox goals, ``progress`` for counter goals.",
+        "properties": {
+          "done": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          }
+        },
+        "title": "ProgressRequest",
         "type": "object"
       },
       "QuickAddRequest": {
@@ -711,6 +969,330 @@
         },
         "summary": "Get Health",
         "tags": ["system"]
+      }
+    },
+    "/api/v1/performance/goals": {
+      "get": {
+        "description": "Active goals of the day, week (Monday start) and month containing `date`.",
+        "operationId": "listGoals",
+        "parameters": [
+          {
+            "description": "Default today",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default today",
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalsOverviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Items",
+        "tags": ["performance"]
+      },
+      "post": {
+        "operationId": "createGoal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGoalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Create Item",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/goals/{goal_id}": {
+      "delete": {
+        "operationId": "archiveGoal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Archive Item",
+        "tags": ["performance"]
+      },
+      "get": {
+        "operationId": "getGoal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Item",
+        "tags": ["performance"]
+      },
+      "patch": {
+        "operationId": "editGoal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditGoalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Edit Item",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/goals/{goal_id}:progress": {
+      "post": {
+        "description": "Tick a checkbox goal or type a counter goal's progress.",
+        "operationId": "updateGoalProgress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Progress Item",
+        "tags": ["performance"]
       }
     },
     "/api/v1/todos": {
