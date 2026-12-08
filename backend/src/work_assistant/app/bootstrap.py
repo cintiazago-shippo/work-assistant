@@ -5,6 +5,7 @@ events and handlers, and returns everything ``create_app`` needs.
 """
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 
 from dependency_injector import containers
@@ -17,7 +18,10 @@ from work_assistant.app.module_registry import (
     select_enabled,
 )
 from work_assistant.app.settings import Settings
+from work_assistant.shared_kernel.application.jobs import JobDefinition
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
+from work_assistant.shared_kernel.infrastructure.db import Database
+from work_assistant.shared_kernel.infrastructure.event_stream import prune_outbox
 from work_assistant.shared_kernel.infrastructure.migrator import (
     MigrationSource,
     core_migration_source,
@@ -68,6 +72,8 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
     registry = core.event_registry()
     bus = core.event_bus()
     job_queue = core.job_queue()
+    for job in core_jobs(core.database()):
+        job_queue.register(job)
     loaded: list[LoadedModule] = []
     for module in enabled:
         container = module.create_container(core)
@@ -83,3 +89,18 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
         loaded.append(LoadedModule(module, container, list(module.routers(container))))
 
     return Application(core=core, modules=loaded, installed=installed)
+
+
+OUTBOX_RETENTION = timedelta(days=7)
+
+
+def core_jobs(db: Database | None) -> list[JobDefinition]:
+    """Housekeeping jobs owned by the core (not by a module)."""
+    if db is None:
+        return []
+
+    async def prune(timestamp: int) -> None:  # cron jobs receive it
+        await prune_outbox(db, older_than=OUTBOX_RETENTION)
+
+    # Daily at 03:15 in the user's timezone: delivered events older than 7 days.
+    return [JobDefinition("core.prune_outbox", prune, cron="15 3 * * *")]

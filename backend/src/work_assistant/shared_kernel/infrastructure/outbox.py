@@ -12,6 +12,7 @@ from typing import Any
 import structlog
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Column,
     DateTime,
     Identity,
@@ -23,6 +24,7 @@ from sqlalchemy import (
     func,
     insert,
     select,
+    text,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -55,6 +57,24 @@ outbox = Table(
     Column("attempts", Integer, nullable=False, server_default="0"),
     Column("next_attempt_at", DateTime(timezone=True)),
     Column("last_error", Text),
+    # Writing transaction. The event stream only sends rows whose transaction is older than
+    # every transaction still running, so a row with a lower position that commits later
+    # is never skipped.
+    Column(
+        "txid",
+        BigInteger,
+        nullable=False,
+        server_default=text("(pg_current_xact_id()::text)::bigint"),
+    ),
+)
+
+#: Single row: everything up to ``pruned_through`` was deleted by the retention job.
+outbox_watermark = Table(
+    "outbox_watermark",
+    core_metadata,
+    Column("id", Integer, primary_key=True),
+    Column("pruned_through", BigInteger, nullable=False, server_default="0"),
+    CheckConstraint("id = 1", name="single_row"),
 )
 # Pending events are read in position order by the dispatcher.
 Index(

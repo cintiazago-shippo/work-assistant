@@ -15,6 +15,7 @@ from work_assistant.app.module_registry import DEFAULT_PACKAGE
 from work_assistant.app.security import SessionTokenMiddleware
 from work_assistant.app.settings import Settings
 from work_assistant.shared_kernel.infrastructure.migrator import upgrade_all
+from work_assistant.shared_kernel.interface.events import build_events_router
 from work_assistant.shared_kernel.interface.problems import install_problem_handlers
 
 API_PREFIX = "/api/v1"
@@ -76,6 +77,7 @@ def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Fa
 
     install_problem_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(build_events_router(core.event_stream), prefix=API_PREFIX)
     _mount_modules(app, application)
     return app
 

@@ -4,15 +4,16 @@ A module's own container declares ``core = providers.DependenciesContainer()`` a
 created with this container, e.g. ``BookmarksContainer(core=core)``.
 """
 
-from collections.abc import Callable
 from zoneinfo import ZoneInfo
 
 from dependency_injector import containers, providers
 
 from work_assistant.shared_kernel.infrastructure.clock import SystemClock
+from work_assistant.shared_kernel.infrastructure.commit_signal import CommitSignal
 from work_assistant.shared_kernel.infrastructure.db import Database
 from work_assistant.shared_kernel.infrastructure.event_bus import InProcessEventBus
 from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
+from work_assistant.shared_kernel.infrastructure.event_stream import EventStream
 from work_assistant.shared_kernel.infrastructure.jobs import ProcrastinateJobQueue
 from work_assistant.shared_kernel.infrastructure.outbox import OutboxDispatcher
 from work_assistant.shared_kernel.infrastructure.uow import SqlAlchemyUnitOfWork
@@ -23,9 +24,17 @@ def _database(url: str | None) -> Database | None:
 
 
 def _dispatcher(
-    db: Database | None, registry: EventRegistry, bus: InProcessEventBus
+    db: Database | None, registry: EventRegistry, bus: InProcessEventBus, signal: CommitSignal
 ) -> OutboxDispatcher | None:
-    return OutboxDispatcher(db, registry, bus) if db is not None else None
+    if db is None:
+        return None
+    dispatcher = OutboxDispatcher(db, registry, bus)
+    signal.subscribe(dispatcher.notify)  # dispatch right after each commit
+    return dispatcher
+
+
+def _event_stream(db: Database | None, signal: CommitSignal) -> EventStream | None:
+    return EventStream(db, signal) if db is not None else None
 
 
 def _job_queue(url: str | None, timezone: ZoneInfo, concurrency: int) -> ProcrastinateJobQueue:
@@ -40,10 +49,6 @@ def _required_db(db: Database | None) -> Database:
     return db
 
 
-def _notify(dispatcher: OutboxDispatcher | None) -> Callable[[], None] | None:
-    return dispatcher.notify if dispatcher is not None else None
-
-
 class CoreContainer(containers.DeclarativeContainer):
     config = providers.Configuration(strict=True)
 
@@ -52,14 +57,18 @@ class CoreContainer(containers.DeclarativeContainer):
     event_registry = providers.Singleton(EventRegistry)
     event_bus = providers.Singleton(InProcessEventBus)
     database = providers.Singleton(_database, config.database_url)
-    outbox_dispatcher = providers.Singleton(_dispatcher, database, event_registry, event_bus)
+    commit_signal = providers.Singleton(CommitSignal)
+    outbox_dispatcher = providers.Singleton(
+        _dispatcher, database, event_registry, event_bus, commit_signal
+    )
+    event_stream = providers.Singleton(_event_stream, database, commit_signal)
     job_queue = providers.Singleton(
         _job_queue, config.database_url, user_timezone, config.jobs_concurrency
     )
 
     # Building blocks for module units of work (see SqlAlchemyUnitOfWork subclasses).
     required_database = providers.Callable(_required_db, database)
-    commit_notifier = providers.Callable(_notify, outbox_dispatcher)
+    commit_notifier = commit_signal.provided.fire
 
     # A new unit of work per use case invocation (modules usually subclass it to expose
     # their repositories).
