@@ -4,7 +4,7 @@ Status: Draft
 
 The backend API is internal (renderer ↔ sidecar) but treated as a real contract:
 OpenAPI is generated from FastAPI and the TypeScript client is generated from it
-(`just gen-api`). CI fails if the committed client is out of date.
+(`make gen-api`). CI fails if the committed client is out of date.
 
 ## Transport
 - Base URL `http://127.0.0.1:<port>/api/v1`, header `Authorization: Bearer <session token>`.

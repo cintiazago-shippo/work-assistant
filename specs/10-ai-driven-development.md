@@ -17,7 +17,7 @@ How we build Work Assistant itself with AI agents (Claude Code), safely and fast
    tests to write first, migration impact. Human approves the plan.
 3. **Implement** — one vertical slice at a time (domain → application → infrastructure →
    interface → UI), **tests first** for domain and use cases.
-4. **Verify** — `just check` (lint, types, import-linter, unit, integration, contract tests)
+4. **Verify** — `make check` (lint, types, import-linter, unit, integration, contract tests)
    must pass locally before a PR.
 5. **Review** — PR template links requirement IDs; AI pre-review + human review.
 6. **Merge** — squash with Conventional Commit message; spec status updated.
@@ -40,12 +40,12 @@ How we build Work Assistant itself with AI agents (Claude Code), safely and fast
   block committing secrets (gitleaks).
 - Agents never push to `main`; branches `feat/<module>-<slice>`; PRs small (< ~400 lines diff).
 - Each PR lists: requirement IDs covered, tests added, spec changes.
-- Scaffolding generator (`just new-module <name>`) creates a module skeleton that already
+- Scaffolding generator (`make new-module name=<name>`) creates a module skeleton that already
   satisfies the architecture rules — agents start from correct structure.
 
 ## 4. Definition of Done
 - [ ] Acceptance criteria covered by tests (IDs referenced in test names/docstrings)
-- [ ] `just check` green; coverage on domain/application ≥ 90 %
+- [ ] `make check` green; coverage on domain/application ≥ 90 %
 - [ ] OpenAPI client regenerated, no drift
 - [ ] Spec status/changelog updated; ADR added if an architectural decision was made
 - [ ] UI: keyboard accessible, empty/error/loading states

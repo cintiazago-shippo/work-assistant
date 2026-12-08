@@ -21,6 +21,6 @@ docs/       # plans, guides
 ## Development (once M0 is implemented)
 ```bash
 docker compose up -d db
-just dev        # backend + electron in watch mode
-just check      # lint, types, architecture rules, tests
+make dev        # backend + electron in watch mode
+make check      # lint, types, architecture rules, tests
 ```

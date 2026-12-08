@@ -1,0 +1,22 @@
+# Local development database. The packaged app manages its own container
+# (`work-assistant-db`) — see specs/adr/0003-postgres-local.md.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: work-assistant-dev-db
+    environment:
+      POSTGRES_USER: work_assistant
+      POSTGRES_PASSWORD: work_assistant
+      POSTGRES_DB: work_assistant
+    ports:
+      - "127.0.0.1:${WA_DB_PORT:-5433}:5432"
+    volumes:
+      - work_assistant_dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U work_assistant"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  work_assistant_dev_pgdata:

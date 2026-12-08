@@ -6,15 +6,15 @@ Status: Draft
 
 | Concern | Choice | Notes |
 |---------|--------|-------|
-| Language | Python 3.12+ | typing everywhere, `mypy --strict` |
+| Language | Python 3.13 | typing everywhere, `mypy --strict` |
 | Package/env | **uv** | lockfile committed |
 | Web framework | **FastAPI** + Uvicorn | async, OpenAPI out of the box |
 | Validation / DTOs | Pydantic v2 | only in `application` DTOs and `interface` schemas, not in `domain` |
 | ORM | SQLAlchemy 2.0 (async) + psycopg 3 | imperative mapping or separate ORM models — domain stays persistence-ignorant |
 | Migrations | Alembic | one branch/version table per module schema |
 | Jobs | procrastinate (Postgres-based) | retries, scheduling (cron-like) |
-| DI | `dependency-injector` or a small hand-written container | wired only in `bootstrap.py` |
-| Agents | **Claude Agent SDK (Python)** behind `AgentRunnerPort` | provider-agnostic port; see 04 |
+| DI | `dependency-injector` | wired only in `bootstrap.py` |
+| Agents | **Claude Agent SDK (Python)** behind `AgentRunnerPort`, company Anthropic API key | provider-agnostic port; see 04 |
 | MCP | Official `mcp` Python SDK (client + server) | |
 | Search | Postgres full-text + **pgvector** | embeddings for Study notes & semantic search |
 | Git | `git` CLI via subprocess wrapper (worktrees) | |
@@ -43,8 +43,9 @@ Status: Draft
 | Charts | Recharts (performance section) |
 | API client | `openapi-typescript` + `openapi-fetch` generated from backend OpenAPI |
 | Tests | Vitest + Testing Library; Playwright (Electron) for E2E |
-| Lint/format | ESLint + Prettier (or Biome) |
-| Packaging | electron-builder (dmg / AppImage / nsis), auto-update via GitHub Releases |
+| Lint/format | ESLint + Prettier + eslint-plugin-boundaries |
+| Packaging | electron-builder: macOS universal dmg (Intel + Apple Silicon) first; auto-update via GitHub Releases later |
+| Package manager | npm |
 
 ## Data
 
@@ -52,12 +53,13 @@ Status: Draft
 |---------|--------|
 | Database | **PostgreSQL 16** + pgvector extension |
 | Dev | `docker compose up db` |
-| Packaged app | Option A (default): user-provided Postgres (Docker/Homebrew) with a first-run wizard; Option B (P1): bundled Postgres binaries managed by Electron main. See [ADR-0003](adr/0003-postgres-local.md). |
+| Packaged app | **Docker** container `pgvector/pgvector:pg16` started/checked by the app on launch (decision D4). See [ADR-0003](adr/0003-postgres-local.md). |
 
 ## Repo & tooling
 
 - Monorepo: `backend/`, `desktop/`, `specs/`, `docs/`, `.github/`.
-- Task runner: `just` (or `make`) with `just dev`, `just test`, `just lint`, `just gen-api`.
+- Task runner: `make` with `make dev`, `make test`, `make check`, `make gen-api`, `make new-module name=<x>`.
 - Pre-commit hooks: ruff, mypy, eslint, prettier, import-linter, gitleaks.
 - CI: GitHub Actions (lint, type check, tests, architecture tests, build artifacts).
+- Git flow: one branch + draft PR per slice; never push to `main` directly.
 - Conventional Commits + release-please for versioning/changelog.

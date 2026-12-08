@@ -20,7 +20,7 @@ class LlmPort(Protocol):              # for single-shot calls (summaries, sugges
     async def embed(self, texts: list[str]) -> list[Vector]: ...
 ```
 
-Default adapter: **Claude Agent SDK (Python)**. The port allows adding other providers
+Default adapter: **Claude Agent SDK (Python)**, authenticated with the company Anthropic API key (decision D1). The port allows adding other providers
 (OpenAI Agents SDK, local models) without touching modules. See [ADR-0002](adr/0002-agent-runtime-claude-agent-sdk.md).
 
 ## 2. AgentRunSpec
@@ -54,7 +54,7 @@ Profiles are data (YAML in `backend/agent_profiles/`, user-overridable in
 | `planner` | Tasks | Read ticket + repo, produce implementation plan/spec | atlassian, github, read-only fs | Plan (markdown) |
 | `implementer` | Tasks | Implement a plan step in a worktree, run tests, commit | fs (worktree), bash (scoped), github | Commits, draft PR |
 | `doc-writer` | Tasks | Write/update docs, ADR, Confluence page draft | fs, atlassian | Document |
-| `incident-investigator` | Incidents | Gather signals (logs, errors, deploys), form hypotheses | sentry/newrelic, github, slack, incident.io | Hypotheses + timeline |
+| `incident-investigator` | Incidents | Gather signals (logs, errors, deploys), form hypotheses | newrelic, github, slack, incident.io | Hypotheses + timeline |
 | `bug-reproducer` | Incidents | Write a failing test reproducing a bug | fs (worktree), bash | Test + report |
 | `pr-reviewer` | Reviews | Review a PR diff for correctness, security, style | github (read), fs | AiReview findings |
 | `researcher` | Study | Search the web, fetch & summarize sources | web search/fetch | Sources + summaries |
@@ -103,7 +103,8 @@ user can import existing config.
 | GitHub (official) | Tasks, Reviews, Incidents | PRs, diffs, review requests, CI status |
 | Atlassian (Jira/Confluence) | Tasks, Incidents, Dashboard | issues assigned, transitions, pages |
 | Slack | Incidents, Dashboard | incident channels, mentions |
-| Sentry / New Relic / Datadog | Incidents | errors, traces, NRQL |
+| **New Relic** (decision D2) | Incidents | errors inbox, APM traces, NRQL queries, deployments, alerts |
+| Sentry / Datadog (optional, later) | Incidents | only if needed; same `ObservabilityGateway` port |
 | incident.io / PagerDuty | Incidents | active incidents, on-call |
 | Filesystem / git | agents | scoped to worktrees |
 | Web search/fetch | Study | research |

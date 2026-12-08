@@ -13,4 +13,4 @@ Status: Draft
 | SEC-NFR-07 | Incident data may contain customer data: incident signals are stored locally only and excluded from any telemetry; a "redact before sending to LLM" option for PII patterns. |
 | SEC-NFR-08 | Performance/personal data never leaves the machine except the LLM call for the daily review (can be disabled → local heuristics only). |
 | SEC-NFR-09 | Dependencies scanned in CI (pip-audit, npm audit / Dependabot); signed & notarized macOS builds. |
-| SEC-NFR-10 | Company policies: the user configures which LLM provider/account is allowed for work data (e.g. company Anthropic org key). |
+| SEC-NFR-10 | All LLM/agent calls use the **company Anthropic API key** (decision D1), stored in the OS keychain. Personal keys are not supported for work data. Settings shows which key/org is in use. |

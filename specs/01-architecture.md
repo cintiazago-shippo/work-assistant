@@ -18,7 +18,7 @@ app made of three processes:
 └────────┼───────────────────────────────────────────────────────────────┘
          │ HTTP + SSE/WebSocket on 127.0.0.1:<random port>, bearer token
 ┌────────▼───────────────────────────────────────────────────────────────┐
-│  Backend sidecar (Python 3.12, FastAPI)                                 │
+│  Backend sidecar (Python 3.13, FastAPI)                                 │
 │  ─ modules: dashboard, incidents, tasks, reviews, study, performance,   │
 │    todos  (+ future ones)                                               │
 │  ─ shared kernel, agent runtime, MCP client hub, job workers            │
@@ -28,7 +28,7 @@ app made of three processes:
 ┌────────▼───────────┐     ┌─────────────────────────┐   ┌──────────────┐
 │ PostgreSQL 16      │     │ External MCP servers    │   │ LLM provider │
 │ (+ pgvector)       │     │ GitHub, Atlassian,      │   │ (Anthropic)  │
-│ one schema/module  │     │ Slack, Sentry, NewRelic,│   └──────────────┘
+│ one schema/module  │     │ Slack, New Relic,       │   └──────────────┘
 └────────────────────┘     │ incident.io, filesystem │
                            └─────────────────────────┘
 ```
@@ -208,4 +208,4 @@ desktop/
 | UI responsiveness | Interactions < 100 ms; lists virtualized |
 | Resilience | Agent runs survive app restart (resumable or marked `interrupted`) |
 | Extensibility | New module touches 0 existing module folders (verified by architecture test) |
-| Portability | macOS first (primary), Linux & Windows builds in CI |
+| Portability | macOS Intel + Apple Silicon first; Linux & Windows later |
