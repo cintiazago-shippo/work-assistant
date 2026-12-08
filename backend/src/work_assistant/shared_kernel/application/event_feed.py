@@ -51,6 +51,10 @@ type StreamItem = StreamEvent | Reset | Heartbeat
 
 
 class EventFeed(Protocol):
+    async def latest_position(self) -> int:
+        """Position of the newest committed event (0 if none)."""
+        ...
+
     def subscribe(self, last_event_id: int | None) -> AsyncIterator[StreamItem]:
         """Events after ``last_event_id`` (only new ones if None), then live, forever."""
         ...

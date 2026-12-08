@@ -159,7 +159,13 @@ export interface FeatureModule {
 }
 ```
 
-`src/app/modules.ts` is the registry (one import line per module).
+Frontend modules are discovered from `src/modules/*/index.tsx` (each exports
+`featureModule`); planned sections without a module yet come from `src/app/sections.json`
+and show a placeholder page.
+
+**Generator.** `make new-module name=<plural>` creates both halves (all layers, migration,
+tests, page) from `tools/new_module/templates/` and passes `make check` as generated; CI's
+`module-generator` job keeps the templates valid. Workflow: `.claude/skills/new-module`.
 
 ## 5. Frontend architecture (Electron renderer)
 

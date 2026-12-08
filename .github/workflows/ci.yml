@@ -120,6 +120,42 @@ jobs:
             exit 1
           fi
 
+  module-generator:
+    # Generates a throwaway module and runs every check on it, so the templates keep
+    # passing as the platform evolves.
+    runs-on: ubuntu-latest
+    needs: detect
+    if: needs.detect.outputs.desktop == 'true' && needs.detect.outputs.backend == 'true'
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: work_assistant
+          POSTGRES_PASSWORD: work_assistant
+          POSTGRES_DB: work_assistant_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U work_assistant"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      WA_TEST_DATABASE_URL: postgresql+psycopg://work_assistant:work_assistant@localhost:5432/work_assistant_test
+      WA_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13 && uv sync --frozen
+        working-directory: backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: make new-module name=widgets label="Widgets" icon=Box order=60
+      - run: make check
+
   desktop-e2e:
     # Launches the built Electron app under a virtual display; it starts the real backend.
     runs-on: ubuntu-latest

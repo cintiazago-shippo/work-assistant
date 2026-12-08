@@ -41,10 +41,9 @@ from the first commit.
 | S0.11 | CI + packaging | GitHub Actions: lint, types, arch, backend tests (Postgres service), frontend tests, api-drift, security scans; macOS universal build (PyInstaller backend + electron-builder dmg) on tags | Green pipeline; dmg artifact on a tag |
 
 ## Repo-local skills (created as repetition shows up)
-- `new-module` — scaffold a module with the generator (S0.10).
-- `implement-slice` — the SDD loop from spec 10: read spec → plan → tests first → implement → `make check` → draft PR with requirement IDs.
-- `open-slice-pr` — branch naming, commit message, PR template filling.
-Each skill lives in `.claude/skills/<name>/SKILL.md` with templates next to it.
+- `finish-slice` (S0.3): checks, commit and PR templates, stacked PR merge order.
+- `new-module` (S0.10): plan → `make new-module` → shape the module to its feature spec.
+Each skill lives in `.claude/skills/<name>/SKILL.md` with templates/scripts next to it.
 
 ## Testing in this environment
 Integration tests run against the Postgres in `WA_TEST_DATABASE_URL` (decided in S0.4,

@@ -30,16 +30,9 @@ describe('Shell', () => {
     const labels = screen
       .getAllByRole('link')
       .map((link) => link.textContent?.replace(/(⌘|Ctrl\+).*/, '').trim())
-    expect(labels).toEqual([
-      'Dashboard',
-      'Todos',
-      'Tasks',
-      'Incidents',
-      'Reviews',
-      'Study',
-      'Performance',
-      'Settings',
-    ])
+    const planned = ['Dashboard', 'Todos', 'Tasks', 'Incidents', 'Reviews', 'Study', 'Performance']
+    expect(labels.filter((l) => planned.includes(l ?? ''))).toEqual(planned)
+    expect(labels.at(-1)).toBe('Settings')
   })
 
   it('shows the current section in the header', () => {

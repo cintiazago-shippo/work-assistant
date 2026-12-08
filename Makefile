@@ -106,6 +106,7 @@ endif
 lint: ## Lint backend and desktop
 ifneq ($(HAS_BACKEND),)
 	cd $(BACKEND) && uv run ruff check . && uv run ruff format --check .
+	cd $(BACKEND) && uv run ruff check --config pyproject.toml --extend-exclude ../tools/new_module/templates ../tools && uv run ruff format --check --config pyproject.toml --extend-exclude ../tools/new_module/templates ../tools
 endif
 ifneq ($(HAS_DESKTOP),)
 	cd $(DESKTOP) && npm run lint && npm run format:check
@@ -160,5 +161,8 @@ gen-api: ## Regenerate the OpenAPI schema and the TypeScript API types (commit b
 	cd $(BACKEND) && uv run work-assistant-openapi > ../$(API_DIR)/openapi.json
 	cd $(DESKTOP) && npx openapi-typescript src/shared/api/openapi.json -o src/shared/api/schema.d.ts --root-types --alphabetize \
 		&& npx prettier --write src/shared/api/openapi.json src/shared/api/schema.d.ts >/dev/null
-new-module: ## Scaffold a module: make new-module name=<name> (slice S0.10)
-	@echo "available after slice S0.10"
+new-module: ## New module (backend + desktop): make new-module name=<plural> [entity= label= icon= order= shortcut=]
+	@test -n "$(name)" || { echo 'usage: make new-module name=todos [entity=todo] [label="Todos"] [icon=ListTodo] [order=2] [shortcut=2]'; exit 1; }
+	cd $(BACKEND) && uv run python ../tools/new_module/generate.py $(name) \
+		$(if $(entity),--entity $(entity)) $(if $(label),--label "$(label)") $(if $(icon),--icon $(icon)) \
+		$(if $(order),--order $(order)) $(if $(shortcut),--shortcut $(shortcut))

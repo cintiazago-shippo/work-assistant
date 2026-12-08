@@ -27,7 +27,13 @@ class Database:
     def __init__(self, url: str, *, echo: bool = False) -> None:
         self.url = url
         self.engine: AsyncEngine = create_async_engine(
-            url, echo=echo, pool_pre_ping=True, pool_size=5, max_overflow=5
+            url,
+            echo=echo,
+            pool_pre_ping=True,
+            pool_size=5,
+            max_overflow=5,
+            # Timestamps always come back in UTC, whatever the server's timezone (specs/05).
+            connect_args={"options": "-c timezone=UTC"},
         )
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
