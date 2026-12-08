@@ -69,6 +69,35 @@ try {
   await window.getByRole('heading', { level: 1, name: 'Todos' }).waitFor()
   check(true, `${modifier}+2 opens Todos`)
 
+  // Todos against the real backend (F7): quick add, check, delete + undo.
+  const title = `Smoke test ${Date.now()}`
+  const quickAdd = window.getByRole('textbox', { name: 'New todo' })
+  await quickAdd.fill(`${title} CET-1 !high #smoke`)
+  await window.getByLabel('Preview').getByText('high').waitFor()
+  await quickAdd.press('Enter')
+  const row = window.getByRole('listitem', { name: `${title} CET-1` })
+  await row.waitFor()
+  check(
+    (await row.getByRole('link', { name: 'CET-1' }).getAttribute('href')) ===
+      'https://shippo.atlassian.net/browse/CET-1',
+    'quick add creates a todo with priority, tag and a Jira link',
+  )
+  await screenshot(window, 'todos.png')
+
+  await row.getByRole('checkbox').click()
+  await row.waitFor({ state: 'detached' })
+  await window.getByRole('tab', { name: /Done/ }).click()
+  const doneRow = window.getByRole('listitem', { name: `${title} CET-1` })
+  await doneRow.waitFor()
+  check(true, 'checking a todo moves it to Done')
+
+  await doneRow.hover()
+  await doneRow.getByRole('button', { name: /^Delete / }).click()
+  await doneRow.waitFor({ state: 'detached' })
+  await window.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await window.getByRole('listitem', { name: `${title} CET-1` }).waitFor()
+  check(true, 'delete then Undo restores the todo')
+
   await window.keyboard.press(`${modifier}+,`)
   await window.getByText('Backend version').waitFor()
   check(
