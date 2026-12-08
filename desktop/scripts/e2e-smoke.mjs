@@ -136,6 +136,29 @@ try {
     `the menu bar count goes up (${leftBefore} → ${leftAfter} todos left today)`,
   )
 
+  // Goals (F6): a "close N todos" goal counts a todo checked on the Todos page.
+  await window.keyboard.press(`${modifier}+7`)
+  const dayGoals = window.getByRole('region', { name: 'Day goals' })
+  await dayGoals.getByRole('button', { name: 'Add day goal' }).click()
+  await window.getByRole('textbox', { name: 'Goal' }).fill('Close 5 todos')
+  await window.getByRole('spinbutton', { name: 'Target' }).fill('5')
+  await window.getByRole('button', { name: 'Add goal' }).click()
+  const goalCard = dayGoals.getByRole('article', { name: 'Close 5 todos' })
+  await goalCard.waitFor()
+  const before = Number(await goalCard.getByRole('progressbar').getAttribute('aria-valuenow'))
+  await window.keyboard.press(`${modifier}+2`)
+  const goalTodo = `Goal todo ${Date.now()}`
+  await window.getByRole('textbox', { name: 'New todo' }).fill(goalTodo)
+  await window.getByRole('textbox', { name: 'New todo' }).press('Enter')
+  await window.getByRole('listitem', { name: goalTodo }).getByRole('checkbox').click()
+  await window.keyboard.press(`${modifier}+7`)
+  await goalCard
+    .getByRole('progressbar')
+    .and(window.locator(`[aria-valuenow="${before + 1}"]`))
+    .waitFor({ timeout: 10_000 })
+  check(true, `checking a todo moves a "close N todos" goal (${before} → ${before + 1})`)
+  await screenshot(window, 'goals.png')
+
   await window.keyboard.press(`${modifier}+,`)
   await window.getByText('Backend version').waitFor()
   check(
