@@ -30,6 +30,9 @@ Deliberately **not** a project manager (that's Tasks).
   title finds the links again.
 - **Drop** sets status `dropped`; **delete** is soft (Undo = `:restore`; purged after 7 days).
 - **TOD-FR-05 in M1**: external links only; links to app items arrive with those modules.
+- **Keyboard** (Todos page): `⌘N` focuses quick add; in the list ↑/↓ or j/k move, Space/x
+  checks, Enter/e edits (title, priority, date), Delete removes with Undo (also `⌘Z`),
+  `⌥↑/⌥↓` reorders. Drag and drop and reordering stay within the same due date.
 - **API**: `GET /todos?view=today|upcoming|overdue|done`, `POST /todos` `{text}`,
   `POST /todos:parse` (preview), `GET /todos/summary`, `PATCH /todos/{id}` (If-Match),
   `DELETE /todos/{id}`, `POST /todos/{id}:complete|:reopen|:drop|:restore|:move`
