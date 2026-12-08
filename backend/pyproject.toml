@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 work-assistant-server = "work_assistant.app.cli:main"
 work-assistant-migrate = "work_assistant.app.migrate_cli:main"
+work-assistant-openapi = "work_assistant.app.openapi_export:main"
 
 [dependency-groups]
 dev = [

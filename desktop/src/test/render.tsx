@@ -31,7 +31,7 @@ export function renderShell(modules: FeatureModule[], path = '/dashboard') {
 /** Fake backend responses for `fetch`, keyed by path suffix. */
 export function fakeBackend(routes: Record<string, () => Response>): typeof fetch {
   return (async (input: RequestInfo | URL) => {
-    const url = String(input)
+    const url = input instanceof Request ? input.url : String(input)
     const key = Object.keys(routes).find((suffix) => url.endsWith(suffix))
     const handler = key === undefined ? undefined : routes[key]
     return handler ? handler() : new Response('not found', { status: 404 })

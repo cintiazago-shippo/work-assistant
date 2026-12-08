@@ -1,8 +1,17 @@
 import { useHealth } from '@/shared/api/health'
+import { useLiveState } from '@/shared/events/live'
+import type { LiveState } from '@/shared/events/types'
 import { StatusDot, type Tone } from '@/shared/ui/StatusDot'
+
+const LIVE: Record<LiveState, { tone: Tone; label: string }> = {
+  connecting: { tone: 'idle', label: 'Updates: connecting' },
+  live: { tone: 'ok', label: 'Live' },
+  reconnecting: { tone: 'warn', label: 'Updates: reconnecting' },
+}
 
 export function StatusBar() {
   const health = useHealth()
+  const live = useLiveState((s) => s.state)
 
   let backend: { tone: Tone; label: string }
   let database: { tone: Tone; label: string }
@@ -27,6 +36,7 @@ export function StatusBar() {
     >
       <StatusDot {...backend} />
       <StatusDot {...database} />
+      <StatusDot {...LIVE[live]} />
       {/* Running agents and approvals waiting appear here in M2. */}
     </footer>
   )
