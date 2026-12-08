@@ -24,5 +24,11 @@ export interface FeatureModule {
   /** Route path without leading slash, e.g. "todos". The page renders inside the shell. */
   path: string
   page: ComponentType
+  /**
+   * Small windows the main process can open, by name: `windows['quick-add']` is shown at
+   * `#/window/<id>/quick-add` (e.g. the global quick-add todo window). Rendered without
+   * the shell; close with `bridge().closeWindow()`.
+   */
+  windows?: Record<string, ComponentType>
   // Added by later slices: widgets (dashboard), commands (command palette), settingsPanel.
 }

@@ -16,6 +16,9 @@ function fakeBridge(initial: StartupStatus) {
     },
     retryStartup: async () => {},
     openExternal: async () => {},
+    reportChange: () => {},
+    closeWindow: () => {},
+    onWindowShown: () => () => {},
     platform: 'darwin',
   }
   window.workAssistant = api
@@ -44,5 +47,16 @@ describe('StartupGate', () => {
 
     expect(await screen.findByText('the app')).toBeInTheDocument()
     expect(useConnection.getState().backend).toEqual(backend)
+  })
+
+  it('small windows show one line while the app starts', async () => {
+    fakeBridge({ state: 'starting', step: 'starting-backend' })
+    render(
+      <StartupGate compact>
+        <p>ready</p>
+      </StartupGate>,
+    )
+
+    expect(await screen.findByText('Work Assistant is starting…')).toBeInTheDocument()
   })
 })

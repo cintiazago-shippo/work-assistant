@@ -16,6 +16,13 @@ const bridge: WorkAssistantBridge = {
   },
   retryStartup: () => ipcRenderer.invoke(IPC.retryStartup) as Promise<void>,
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<void>,
+  reportChange: (module) => ipcRenderer.send(IPC.reportChange, module),
+  closeWindow: () => ipcRenderer.send(IPC.closeWindow),
+  onWindowShown: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on(IPC.windowShown, handler)
+    return () => ipcRenderer.removeListener(IPC.windowShown, handler)
+  },
   platform: process.platform as WorkAssistantBridge['platform'],
 }
 

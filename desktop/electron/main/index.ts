@@ -1,12 +1,26 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  net,
+  protocol,
+  safeStorage,
+  shell,
+  Tray,
+} from 'electron'
 
-import { APP_NAME, IPC } from '../shared/bridge'
+import { APP_NAME, IPC, QUICK_ADD_WINDOW, WINDOW_ROUTE_PREFIX } from '../shared/bridge'
 import { BackendProcess, backendCommand, freePort, RestartBudget, waitForHealth } from './backend'
 import { extendedPath } from './config'
 import { databasePassword, newSessionToken } from './credentials'
+import { menuBarText, summaryFetcher, TodosLeftCounter } from './menuBar'
 import { createRun } from './process'
+import { QUICK_ADD_SHORTCUT, QuickAddWindow } from './quickAddWindow'
 import { Startup } from './startup'
 
 const APP_SCHEME = 'app'
@@ -47,6 +61,71 @@ const startup = new Startup({
 })
 
 let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+let shortcutRegistered = false
+const PRELOAD = join(import.meta.dirname, '../preload/index.cjs')
+
+/** Loads the renderer; `hash` selects a module window, e.g. `#/window/todos/quick-add`. */
+function loadRenderer(window: BrowserWindow, hash = ''): void {
+  if (DEV_SERVER_URL) void window.loadURL(`${DEV_SERVER_URL}${hash}`)
+  else void window.loadURL(`${APP_ORIGIN}/index.html${hash}`)
+}
+
+const counter = new TodosLeftCounter((left) => updateTray(left))
+const quickAdd = new QuickAddWindow({
+  preload: PRELOAD,
+  load: (window) => loadRenderer(window, `${WINDOW_ROUTE_PREFIX}${QUICK_ADD_WINDOW}`),
+  onHidden: () => counter.refresh(),
+})
+
+function showMainWindow(): void {
+  if (!mainWindow) createWindow()
+  if (mainWindow?.isMinimized()) mainWindow.restore()
+  mainWindow?.show()
+  mainWindow?.focus()
+}
+
+function trayIcon(): Electron.NativeImage {
+  const dir = app.isPackaged
+    ? join(process.resourcesPath, 'tray')
+    : join(app.getAppPath(), 'resources', 'tray')
+  const image = nativeImage.createFromPath(join(dir, 'trayTemplate.png'))
+  image.setTemplateImage(true) // macOS recolors it for light and dark menu bars
+  return image
+}
+
+function updateTray(left: number | null): void {
+  if (!tray) return
+  const text = menuBarText(left)
+  if (process.platform === 'darwin') tray.setTitle(text.title)
+  tray.setToolTip(text.tooltip)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Quick Add Todo…',
+        accelerator: shortcutRegistered ? QUICK_ADD_SHORTCUT : undefined,
+        click: () => quickAdd.show(),
+      },
+      { label: `Open ${APP_NAME}`, click: showMainWindow },
+      { type: 'separator' },
+      { label: text.tooltip.replace(`${APP_NAME}: `, ''), enabled: false, visible: left !== null },
+      { type: 'separator', visible: left !== null },
+      { label: `Quit ${APP_NAME}`, role: 'quit' },
+    ]),
+  )
+}
+
+function createTray(): void {
+  tray = new Tray(trayIcon())
+  updateTray(counter.value)
+}
+
+function registerQuickAddShortcut(): void {
+  shortcutRegistered = globalShortcut.register(QUICK_ADD_SHORTCUT, () => quickAdd.toggle())
+  if (!shortcutRegistered) {
+    console.warn(`[quick-add] ${QUICK_ADD_SHORTCUT} is taken by another app; use the menu bar`)
+  }
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -58,7 +137,7 @@ function createWindow(): void {
     show: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      preload: PRELOAD,
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -66,6 +145,11 @@ function createWindow(): void {
     },
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => {
+    mainWindow = null
+    // The hidden quick-add window would keep the app alive: quit as before (not macOS).
+    if (process.platform !== 'darwin') app.quit()
+  })
 
   // Links open in the default browser; the window never navigates away (SEC-NFR-03).
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -77,13 +161,13 @@ function createWindow(): void {
     if (!allowed) event.preventDefault()
   })
 
-  if (DEV_SERVER_URL) void mainWindow.loadURL(DEV_SERVER_URL)
-  else void mainWindow.loadURL(`${APP_ORIGIN}/index.html`)
+  loadRenderer(mainWindow)
 }
 
 function registerIpc(): void {
-  const fromOurWindow = (event: Electron.IpcMainInvokeEvent): boolean =>
-    mainWindow !== null && event.sender === mainWindow.webContents
+  const fromOurWindow = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent): boolean =>
+    (mainWindow !== null && event.sender === mainWindow.webContents) ||
+    event.sender === quickAdd.webContents
 
   ipcMain.handle(IPC.getStartupStatus, (event) => {
     if (!fromOurWindow(event)) throw new Error('unauthorized sender')
@@ -98,7 +182,22 @@ function registerIpc(): void {
     if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('only https links')
     return shell.openExternal(url)
   })
-  startup.onStatus((status) => mainWindow?.webContents.send(IPC.startupStatus, status))
+  ipcMain.on(IPC.reportChange, (event, module: unknown) => {
+    if (fromOurWindow(event) && module === 'todos') counter.refresh()
+  })
+  ipcMain.on(IPC.closeWindow, (event) => {
+    if (event.sender === quickAdd.webContents) quickAdd.hide()
+  })
+  startup.onStatus((status) => {
+    for (const contents of [mainWindow?.webContents, quickAdd.webContents]) {
+      contents?.send(IPC.startupStatus, status)
+    }
+    counter.connect(
+      status.state === 'ready'
+        ? summaryFetcher(status.backend, (url, init) => net.fetch(url, init))
+        : null,
+    )
+  })
 }
 
 function serveRenderer(): void {
@@ -111,17 +210,19 @@ function serveRenderer(): void {
   })
 }
 
-app.on('second-instance', () => {
-  if (mainWindow?.isMinimized()) mainWindow.restore()
-  mainWindow?.focus()
-})
+app.on('second-instance', showMainWindow)
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  if (!mainWindow) createWindow()
+})
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
+  counter.stop()
 })
 
 let quitting = false
@@ -136,5 +237,13 @@ void app.whenReady().then(() => {
   serveRenderer()
   registerIpc()
   createWindow()
+  createTray()
+  registerQuickAddShortcut()
   void startup.start()
+  // The end-to-end test cannot press a global shortcut: it opens the window this way.
+  if (process.env['WA_E2E'] === '1') {
+    Object.assign(globalThis, {
+      workAssistantE2E: { showQuickAdd: () => quickAdd.show(), todosLeft: () => counter.value },
+    })
+  }
 })

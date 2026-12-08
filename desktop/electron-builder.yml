@@ -16,6 +16,9 @@ extraResources:
   # Resolved by electron/main/backend.ts: <resources>/backend/work-assistant-server
   - from: ../backend/dist/work-assistant-server
     to: backend
+  # Menu bar icon, loaded by electron/main/index.ts from <resources>/tray
+  - from: resources/tray
+    to: tray
 asar: true
 npmRebuild: false
 mac:

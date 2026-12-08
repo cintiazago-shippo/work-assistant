@@ -40,6 +40,7 @@ export function connectLiveUpdates(backend: BackendInfo, queryClient: QueryClien
       return // not ours: ignore
     }
     void queryClient.invalidateQueries({ queryKey: [event.module] })
+    window.workAssistant?.reportChange(event.module) // refreshes the menu bar counters
     for (const listener of listeners) listener(event)
   }
   source.addEventListener('reset', () => {

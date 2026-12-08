@@ -79,7 +79,9 @@ async def test_save_get_rename_and_event_handler(app: FastAPI, client: httpx.Asy
         if set(notifier(app).messages) >= expected:
             break
         await asyncio.sleep(0.05)
-    assert sorted(notifier(app).messages) == sorted(expected)
+    # The scheduled daily_digest (weekdays 18:00) may also run if the test runs then.
+    messages = [m for m in notifier(app).messages if not m.startswith("Digest for")]
+    assert sorted(messages) == sorted(expected)
 
 
 async def test_domain_errors_become_problem_responses(client: httpx.AsyncClient) -> None:
