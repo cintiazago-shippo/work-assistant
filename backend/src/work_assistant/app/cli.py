@@ -5,13 +5,18 @@ development only, because command-line arguments are visible in process lists.
 """
 
 import argparse
+import asyncio
+import contextlib
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from types import FrameType
 
 import uvicorn
 
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
+
+SHUTDOWN_GRACE_SECONDS = 5
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -38,10 +43,41 @@ def main(argv: Sequence[str] | None = None) -> None:
             port=settings.port,
             reload=True,
             log_config=None,
+            timeout_graceful_shutdown=SHUTDOWN_GRACE_SECONDS,
         )
     else:
-        uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_config=None)
+        app = create_app(settings)
+        config = uvicorn.Config(
+            app,
+            host=settings.host,
+            port=settings.port,
+            log_config=None,
+            timeout_graceful_shutdown=SHUTDOWN_GRACE_SECONDS,
+        )
+        stream = app.state.application.core.event_stream()
+        server = _Server(config, on_exit=stream.close if stream is not None else None)
+        # uvicorn re-raises the stop signal after a clean shutdown (like uvicorn.run does).
+        with contextlib.suppress(KeyboardInterrupt):
+            server.run()
 
 
 def _app_from_env() -> object:
     return create_app(Settings())
+
+
+class _Server(uvicorn.Server):
+    """Ends open event streams as soon as shutdown starts.
+
+    uvicorn waits for open connections before running the app's shutdown, and an event
+    stream never ends by itself, so without this every quit would wait the full grace
+    period and then cancel the streams with an error.
+    """
+
+    def __init__(self, config: uvicorn.Config, on_exit: Callable[[], None] | None) -> None:
+        super().__init__(config)
+        self._on_exit = on_exit
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        if self._on_exit is not None:
+            asyncio.get_running_loop().call_soon_threadsafe(self._on_exit)
+        super().handle_exit(sig, frame)

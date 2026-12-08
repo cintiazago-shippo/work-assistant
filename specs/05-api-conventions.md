@@ -41,9 +41,21 @@ Domain errors map to 409/422, not-found to 404, validation to 422.
 ## Concurrency
 Aggregates carry `version`; `PATCH` requires `If-Match: <version>` → 412 on conflict.
 
-## SSE event envelope
-```json
-{"id": "01J...", "type": "Agents.AgentRunProgressed", "occurred_at": "...",
- "item": {"module": "tasks", "type": "task", "id": "..."}, "data": {...}}
+## SSE event stream
+`GET /api/v1/events/stream` streams every committed domain event from the outbox
+(`?token=` is accepted here because `EventSource` cannot set headers).
+
+- Domain events are unnamed messages (`onmessage`); `id:` is the outbox position.
 ```
-Clients reconnect with `Last-Event-ID`; server replays from the outbox.
+id: 42
+data: {"id":"42","type":"Todos.TodoCompleted","occurred_at":"2026-12-08T15:00:00Z",
+       "module":"todos","aggregate_id":"01J...","data":{...event fields...}}
+```
+- `module` is derived from the event type's context (`StudyNotes.X` -> `study_notes`).
+  Clients refetch the affected queries for that module/aggregate.
+- Reconnects send `Last-Event-ID` (automatic in browsers); a first connection may pass
+  `?last_event_id=`. The server replays everything after it.
+- `event: reset` means the client missed events that were already pruned (delivered events
+  are kept 7 days): reload all data. `: ping` comments keep idle connections alive.
+- Events are sent in position order and never skipped, even when transactions commit out
+  of order (a row is sent once every older transaction has finished).
