@@ -1,0 +1,7 @@
+<type>(<scope>): <imperative summary, max 72 chars>
+
+- <what changed, one bullet per logical change>
+- <notable decision, if any>
+
+Slice: S<m>.<n> (docs/plans/<plan-file>.md)
+Covers: <REQ-IDS comma separated, or ->
