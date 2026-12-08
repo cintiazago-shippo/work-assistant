@@ -24,7 +24,8 @@ Nav order: Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance, Sett
 | Shortcut | Action |
 |----------|--------|
 | `⌘K` | Command palette (navigate, search everything, run commands) |
-| `⌘1…⌘7` | Jump to section |
+| `⌘1…⌘7` | Jump to section (Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance) |
+| `⌘,` | Settings |
 | `⌘⇧T` (global) | Quick-add todo from anywhere (even app in background) |
 | `⌘N` | New item in current section |
 | `⌘⇧A` | Open "Waiting for you" (approvals) |

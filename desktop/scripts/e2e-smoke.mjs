@@ -1,0 +1,67 @@
+// Smoke test of the built app: launches Electron, lets it start the real backend, and checks
+// the shell. Uses WA_DATABASE_URL (skips Docker). Linux CI: run under xvfb-run.
+//   npm run build && WA_DATABASE_URL=... npm run e2e
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { _electron as electron } from 'playwright'
+
+const databaseUrl = process.env.WA_DATABASE_URL
+if (!databaseUrl) {
+  console.error('Set WA_DATABASE_URL to a reachable Postgres (e.g. make db-up)')
+  process.exit(2)
+}
+const shots = join(import.meta.dirname, '..', 'out', 'e2e')
+mkdirSync(shots, { recursive: true })
+
+const isLinuxCi = process.platform === 'linux'
+const app = await electron.launch({
+  args: [
+    ...(isLinuxCi ? ['--no-sandbox'] : []),
+    join(import.meta.dirname, '..', 'out', 'main', 'index.js'),
+  ],
+  env: { ...process.env, WA_DATABASE_URL: databaseUrl },
+  timeout: 60_000,
+})
+const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
+
+function check(condition, message) {
+  if (!condition) throw new Error(`FAILED: ${message}`)
+  console.log(`ok - ${message}`)
+}
+
+try {
+  const window = await app.firstWindow()
+  check((await window.title()) === 'Work Assistant', 'window title is "Work Assistant"')
+
+  // Startup screen, then the shell once the backend is healthy.
+  await window.getByRole('navigation').first().waitFor({ timeout: 90_000 })
+  await window.getByText('Database: ok').waitFor({ timeout: 30_000 })
+  check(true, 'backend started and status bar shows the database as ok')
+  await window.screenshot({ path: join(shots, 'dashboard.png') })
+
+  const labels = await window.getByRole('navigation').getByRole('link').allInnerTexts()
+  check(
+    labels.map((l) => l.split('\n')[0].trim()).join(',') ===
+      'Dashboard,Todos,Tasks,Incidents,Reviews,Study,Performance,Settings',
+    'sidebar lists the sections in spec order',
+  )
+
+  await window.keyboard.press(`${modifier}+2`)
+  await window.getByRole('heading', { level: 1, name: 'Todos' }).waitFor()
+  check(true, `${modifier}+2 opens Todos`)
+
+  await window.keyboard.press(`${modifier}+,`)
+  await window.getByText('Backend version').waitFor()
+  check(
+    (await window.getByText(/http:\/\/127\.0\.0\.1:\d+\/api\/v1/).count()) === 1,
+    'settings shows the backend address',
+  )
+  await window.screenshot({ path: join(shots, 'settings.png') })
+
+  const nodeIntegration = await window.evaluate(() => typeof window.require)
+  check(nodeIntegration === 'undefined', 'renderer has no Node.js access')
+} finally {
+  await app.close()
+}
+console.log(`screenshots in ${shots}`)

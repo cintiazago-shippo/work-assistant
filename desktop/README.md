@@ -1,0 +1,35 @@
+# Work Assistant — desktop
+
+Electron + React (TypeScript). Architecture: `specs/01-architecture.md` §5–6.
+
+```bash
+make db-up        # from the repo root: dev Postgres in Docker (port 5433)
+make dev          # Electron + Vite dev server; the app starts the backend with `uv`
+make dev-managed-db   # same, but the app runs its own Postgres container (like the real app)
+make check        # lint, format, types, unit tests (backend + desktop)
+make e2e          # build + launch the real app and check the shell (needs make db-up)
+```
+
+## Layout
+
+```
+electron/main/     main process: startup (Docker → database → backend), window, IPC
+electron/preload/  the only bridge to the page: window.workAssistant (typed in electron/shared)
+electron/shared/   types shared by main, preload and renderer
+src/app/           shell, startup screen, router, module registry
+src/shared/        API client, connection store, UI components (no feature code)
+src/modules/<id>/  one folder per section; imports only src/shared and itself
+```
+
+## How startup works
+
+1. `WA_DATABASE_URL` set (dev) → use it. Otherwise check Docker, then create/start the
+   `work-assistant-db` container (`127.0.0.1:54329`, volume `work_assistant_pgdata`). Its
+   password is generated once and stored encrypted with the OS keychain (`safeStorage`).
+2. Spawn the backend on a free port with a random session token (`WA_PORT`,
+   `WA_SESSION_TOKEN` in its environment), wait for `/api/v1/health`.
+3. The renderer gets `{apiBaseUrl, token}` through the preload bridge and shows the shell.
+   A crashed backend is restarted (3 times per 5 minutes) with the same port and token.
+
+The packaged app serves the renderer from `app://work-assistant` (CSP, no Node access,
+sandboxed, links open in the default browser).
