@@ -16,7 +16,7 @@ jobs:
       backend: ${{ steps.check.outputs.backend }}
       desktop: ${{ steps.check.outputs.desktop }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: check
         run: |
           echo "backend=$([ -f backend/pyproject.toml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -25,7 +25,7 @@ jobs:
   repo-hygiene:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Secrets scan
@@ -43,7 +43,7 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
@@ -74,7 +74,7 @@ jobs:
           --health-cmd "pg_isready -U work_assistant"
           --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.13 && uv sync --frozen --group build
         working-directory: backend
@@ -115,7 +115,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.13
       - run: uv sync --frozen
@@ -138,7 +138,7 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"  # not needed for lint/unit tests
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -159,7 +159,7 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
@@ -200,7 +200,7 @@ jobs:
       WA_TEST_DATABASE_URL: postgresql+psycopg://work_assistant:work_assistant@localhost:5432/work_assistant_test
       WA_REQUIRE_DB: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
@@ -233,7 +233,7 @@ jobs:
     env:
       WA_DATABASE_URL: postgresql+psycopg://work_assistant:work_assistant@localhost:5432/work_assistant_e2e
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
