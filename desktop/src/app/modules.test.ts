@@ -9,16 +9,12 @@ const page = () => null
 
 describe('module registry', () => {
   it('discovers implemented modules and fills the rest with planned placeholders', () => {
-    expect(modules.map((m) => m.id)).toEqual([
-      'dashboard',
-      'todos',
-      'tasks',
-      'incidents',
-      'reviews',
-      'study',
-      'performance',
-      'settings',
-    ])
+    const ids = modules.map((m) => m.id)
+    // Every planned section is present, in spec order; new modules may sit in between.
+    const planned = ['dashboard', 'todos', 'tasks', 'incidents', 'reviews', 'study', 'performance']
+    expect(ids.filter((id) => planned.includes(id))).toEqual(planned)
+    expect(ids.at(-1)).toBe('settings')
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('an implemented module replaces its placeholder', () => {
