@@ -82,7 +82,12 @@ Status: Draft
 - **Note** (Entity): user-authored markdown, embedding for semantic search.
 
 ### Performance (F6)
-- **Goal** (AR): `id, period: Period, title, metric?{type, target}, progress, status, links: [WorkItemRef]`.
+- **Goal** (AR): `id, period: Period, title, kind (todos_closed | checkbox | counter), target,
+  progress, parent_id? (roll-up: day → week/month, week → month), status (active|archived)`.
+  Links to items (PRF-FR-01) arrive with the Tasks/Study modules. Invariants: progress ≥ 0;
+  only the activity log moves automatic goals; a parent covers a longer period containing
+  this one. Events: `GoalCreated`, `GoalEdited`, `GoalProgressed` (progress, target, achieved),
+  `GoalAchieved` (activity `performance.goal_achieved`, once per crossing), `GoalArchived`.
 - **DailyReview** (AR): `id, date, activity_snapshot, accomplishments_md, blockers_md,
   ai_suggestions[]{title, rationale, action}, mood/energy (1-5, optional), plan_for_tomorrow[]`.
 - **FocusSession** (Entity, P1): start/end, linked item.

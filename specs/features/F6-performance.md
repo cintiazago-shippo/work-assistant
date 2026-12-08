@@ -21,6 +21,19 @@ visible and measurable. Private to me.
 | PRF-FR-03 | P0 | Goal hierarchy: daily goals can roll up into weekly, weekly into monthly (optional link). |
 | PRF-FR-04 | P1 | Templates of recurring goals (e.g. every week "review ≥ 8 PRs"). |
 
+### Goals in M1 (docs/plans/M1-daily-core.md, M1-D3)
+- Kinds: **close N todos** (automatic), **checkbox**, **counter** (typed progress, e.g. PRs
+  merged until the PR module counts them).
+- **Close N todos** counts todos completed in the goal's period (user's timezone) and not
+  reopened afterwards in it, from the activity log (`todos.todo_completed` /
+  `todos.todo_reopened`); it is recounted on each such entry, and when the goal is created
+  (todos already closed count).
+- Roll-up (PRF-FR-03) is a link: children are listed under their parent; progress is not
+  summed.
+- API: `GET /performance/goals?date=` (day, week, month containing the date + their goals),
+  `POST /performance/goals`, `GET|PATCH|DELETE /performance/goals/{id}` (delete archives),
+  `POST /performance/goals/{id}:progress` (`{done}` checkbox, `{progress}` counter).
+
 ## End-of-day review
 | ID | P | Requirement |
 |----|---|-------------|

@@ -55,6 +55,66 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/performance/goals': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Items
+     * @description Active goals of the day, week (Monday start) and month containing `date`.
+     */
+    get: operations['listGoals']
+    put?: never
+    /** Create Item */
+    post: operations['createGoal']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/goals/{goal_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Item */
+    get: operations['getGoal']
+    put?: never
+    post?: never
+    /** Archive Item */
+    delete: operations['archiveGoal']
+    options?: never
+    head?: never
+    /** Edit Item */
+    patch: operations['editGoal']
+    trace?: never
+  }
+  '/api/v1/performance/goals/{goal_id}:progress': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Progress Item
+     * @description Tick a checkbox goal or type a counter goal's progress.
+     */
+    post: operations['updateGoalProgress']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/todos': {
     parameters: {
       query?: never
@@ -278,6 +338,37 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null
     }
+    /** CreateGoalRequest */
+    CreateGoalRequest: {
+      /**
+       * Date
+       * @description Any day of the period; default today
+       */
+      date?: string | null
+      kind: components['schemas']['GoalKind']
+      /** Parent Id */
+      parent_id?: string | null
+      period: components['schemas']['PeriodKind']
+      /**
+       * Target
+       * @description Not for checkbox
+       */
+      target?: number | null
+      /** Title */
+      title: string
+    }
+    /**
+     * EditGoalRequest
+     * @description Only the fields present change. ``parent_id: null`` removes the roll-up.
+     */
+    EditGoalRequest: {
+      /** Parent Id */
+      parent_id?: string | null
+      /** Target */
+      target?: number | null
+      /** Title */
+      title?: string | null
+    }
     /**
      * EditTodoRequest
      * @description Only the fields present are changed. ``notes: null`` clears the notes.
@@ -298,6 +389,49 @@ export interface components {
      * @enum {string}
      */
     ExternalSystem: 'jira' | 'github' | 'slack' | 'newrelic' | 'incidentio' | 'confluence' | 'url'
+    /**
+     * GoalKind
+     * @enum {string}
+     */
+    GoalKind: 'todos_closed' | 'checkbox' | 'counter'
+    /** GoalResponse */
+    GoalResponse: {
+      /** Achieved */
+      achieved: boolean
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Id */
+      id: string
+      kind: components['schemas']['GoalKind']
+      /** Parent Id */
+      parent_id: string | null
+      period: components['schemas']['PeriodResponse']
+      /** Progress */
+      progress: number
+      status: components['schemas']['GoalStatus']
+      /** Target */
+      target: number
+      /** Title */
+      title: string
+      /** Version */
+      version: number
+    }
+    /** GoalsOverviewResponse */
+    GoalsOverviewResponse: {
+      day: components['schemas']['PeriodResponse']
+      /** Goals */
+      goals: components['schemas']['GoalResponse'][]
+      month: components['schemas']['PeriodResponse']
+      week: components['schemas']['PeriodResponse']
+    }
+    /**
+     * GoalStatus
+     * @enum {string}
+     */
+    GoalStatus: 'active' | 'archived'
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -352,6 +486,25 @@ export interface components {
       title: string
     }
     /**
+     * PeriodKind
+     * @enum {string}
+     */
+    PeriodKind: 'day' | 'week' | 'month'
+    /** PeriodResponse */
+    PeriodResponse: {
+      /**
+       * End
+       * Format: date
+       */
+      end: string
+      kind: components['schemas']['PeriodKind']
+      /**
+       * Start
+       * Format: date
+       */
+      start: string
+    }
+    /**
      * Priority
      * @enum {string}
      */
@@ -371,6 +524,16 @@ export interface components {
       title: string
       /** Type */
       type: string
+    }
+    /**
+     * ProgressRequest
+     * @description ``done`` for checkbox goals, ``progress`` for counter goals.
+     */
+    ProgressRequest: {
+      /** Done */
+      done?: boolean | null
+      /** Progress */
+      progress?: number | null
     }
     /** QuickAddRequest */
     QuickAddRequest: {
@@ -455,15 +618,24 @@ export interface components {
 }
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
+export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
+export type SchemaGoalKind = components['schemas']['GoalKind']
+export type SchemaGoalResponse = components['schemas']['GoalResponse']
+export type SchemaGoalsOverviewResponse = components['schemas']['GoalsOverviewResponse']
+export type SchemaGoalStatus = components['schemas']['GoalStatus']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
+export type SchemaPeriodKind = components['schemas']['PeriodKind']
+export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
 export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
+export type SchemaProgressRequest = components['schemas']['ProgressRequest']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
@@ -562,6 +734,213 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listGoals: {
+    parameters: {
+      query?: {
+        /** @description Default today */
+        date?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalsOverviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  createGoal: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateGoalRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getGoal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  archiveGoal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editGoal: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditGoalRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  updateGoalProgress: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProgressRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
