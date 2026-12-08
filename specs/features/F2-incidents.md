@@ -8,8 +8,8 @@ agents correlate them, track hypotheses and a timeline, and end with a root caus
 (task/PR) and a write-up (postmortem).
 
 ## User flows
-1. **Open investigation** from: Jira bug key, incident.io/PagerDuty incident, Sentry issue
-   URL, Slack thread link, or blank.
+1. **Open investigation** from: Jira bug key, incident.io/PagerDuty incident, New Relic
+   error/alert link, Slack thread link, or blank.
 2. App **auto-collects signals** via MCP: ticket description, error/stack trace, recent
    deploys/PRs on the affected service, related logs/metrics queries, Slack thread.
 3. Start **`incident-investigator`** agent → it builds a timeline and proposes ranked
@@ -24,7 +24,8 @@ agents correlate them, track hypotheses and a timeline, and end with a root caus
 ## Functional requirements
 | ID | P | Requirement |
 |----|---|-------------|
-| INC-FR-01 | P0 | Create investigation (incident or bug) manually or from an external ref (Jira, Sentry, incident.io URL). |
+| INC-FR-01 | P0 | Create investigation (incident or bug) manually or from an external ref (Jira, New Relic, incident.io URL). |
+| INC-FR-11 | P0 | Observability source for v1 is **New Relic** (decision D2): the investigator can run NRQL queries, read the errors inbox, APM traces and deployment markers for the affected entity. |
 | INC-FR-02 | P0 | Signals board: add/view signals (text, stack trace, log query + link, metric link, Slack thread, PR/deploy). Auto-collect on creation when integrations are configured. |
 | INC-FR-03 | P0 | Run `incident-investigator` agent; stream its progress; result = timeline entries + hypotheses with confidence and evidence. |
 | INC-FR-04 | P0 | Hypotheses list: confirm / reject / edit; exactly one may be marked root cause. |
@@ -40,8 +41,9 @@ agents correlate them, track hypotheses and a timeline, and end with a root caus
 - INC-NFR-02: Investigator agent is read-only on external systems by default.
 
 ## Acceptance criteria
-- **Given** a Sentry issue URL **when** I create an investigation **then** the stack trace and
-  first/last seen are added as signals within 10 s (if Sentry MCP configured).
+- **Given** a New Relic error/alert link **when** I create an investigation **then** the stack trace,
+  error rate trend and recent deployments for that entity are added as signals within 10 s
+  (via the New Relic MCP server).
 - **Given** the investigator finished **then** I see ≥1 hypothesis with confidence and
   evidence links, and the run is listed as an outcome of type `report`.
 - **Given** I mark a hypothesis as root cause and click "Create fix task" **then** a Task is

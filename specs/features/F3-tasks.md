@@ -23,7 +23,7 @@ backlog → planning → in_progress → in_review → done
 | ID | P | Requirement |
 |----|---|-------------|
 | TSK-FR-01 | P0 | Create task from Jira key (fetch title, description, acceptance criteria via Atlassian MCP) or manually. |
-| TSK-FR-02 | P0 | Associate one or more local repositories (path + base branch). Remember repos used per Jira project. |
+| TSK-FR-02 | P0 | Associate one or more local repositories (path + base branch). Repos are discovered by scanning **`~/dev/projects`** (configurable root, decision D3) for git repos; the app suggests repos by matching ticket text/components to repo names and remembers repos used per Jira project. |
 | TSK-FR-03 | P0 | Run `planner` agent → Plan with ordered steps, acceptance criteria, risks, files likely touched. Plan is editable markdown + structured steps. |
 | TSK-FR-04 | P0 | Start `implementer` for the whole plan or a single step, in a dedicated git worktree + branch (`wa/<KEY>-<slug>`). |
 | TSK-FR-05 | P0 | **Progress view**: plan steps with status, checklist, running agents (live log in right panel), elapsed time and cost. |

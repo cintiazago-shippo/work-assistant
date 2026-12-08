@@ -1,0 +1,102 @@
+# Work Assistant — developer commands. Run `make help`.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+BACKEND := backend
+DESKTOP := desktop
+HAS_BACKEND := $(wildcard $(BACKEND)/pyproject.toml)
+HAS_DESKTOP := $(wildcard $(DESKTOP)/package.json)
+
+.PHONY: help
+help: ## Show available commands
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+
+# ---------------------------------------------------------------- setup
+.PHONY: setup
+setup: ## Install all dependencies (backend + desktop) and git hooks
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv sync
+endif
+ifneq ($(HAS_DESKTOP),)
+	cd $(DESKTOP) && npm ci
+endif
+	@command -v pre-commit >/dev/null && pre-commit install || echo "pre-commit not installed: 'brew install pre-commit' then re-run 'make setup'"
+
+# ---------------------------------------------------------------- database
+.PHONY: db-up db-down db-logs db-psql
+db-up: ## Start local Postgres (Docker)
+	docker compose up -d db
+	@until docker compose exec -T db pg_isready -U work_assistant >/dev/null 2>&1; do sleep 1; done
+	@echo "Postgres ready on 127.0.0.1:$${WA_DB_PORT:-5433}"
+db-down: ## Stop local Postgres (data is kept in the volume)
+	docker compose down
+db-logs: ## Tail Postgres logs
+	docker compose logs -f db
+db-psql: ## Open psql on the local database
+	docker compose exec db psql -U work_assistant work_assistant
+
+# ---------------------------------------------------------------- dev
+.PHONY: dev dev-backend dev-desktop
+dev: ## Run the desktop app in dev mode (it starts the backend itself)
+ifneq ($(HAS_DESKTOP),)
+	cd $(DESKTOP) && npm run dev
+else
+	@echo "desktop/ not created yet (slice S0.8)"
+endif
+dev-backend: ## Run only the backend with auto-reload
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run work-assistant-server --reload --port 8765 --token dev-token
+else
+	@echo "backend/ not created yet (slice S0.2)"
+endif
+
+# ---------------------------------------------------------------- quality
+.PHONY: lint format typecheck arch test test-unit test-integration check
+lint: ## Lint backend and desktop
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run ruff check . && uv run ruff format --check .
+endif
+ifneq ($(HAS_DESKTOP),)
+	cd $(DESKTOP) && npm run lint && npm run format:check
+endif
+format: ## Auto-format backend and desktop
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run ruff check --fix . && uv run ruff format .
+endif
+ifneq ($(HAS_DESKTOP),)
+	cd $(DESKTOP) && npm run format
+endif
+typecheck: ## Static type checks (mypy, tsc)
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run mypy
+endif
+ifneq ($(HAS_DESKTOP),)
+	cd $(DESKTOP) && npm run typecheck
+endif
+arch: ## Architecture rules (import-linter, boundaries)
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && if [ -f .importlinter ]; then uv run lint-imports; fi
+endif
+test: ## All tests
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run pytest
+endif
+ifneq ($(HAS_DESKTOP),)
+	cd $(DESKTOP) && npm test
+endif
+test-unit: ## Backend unit tests only (no database)
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run pytest -m "not integration"
+endif
+test-integration: ## Backend integration tests (needs Postgres)
+ifneq ($(HAS_BACKEND),)
+	cd $(BACKEND) && uv run pytest -m integration
+endif
+check: lint typecheck arch test ## Everything CI runs — run before opening a PR
+
+# ---------------------------------------------------------------- codegen
+.PHONY: gen-api new-module
+gen-api: ## Regenerate OpenAPI schema + TypeScript client (slice S0.9)
+	@echo "available after slice S0.9"
+new-module: ## Scaffold a module: make new-module name=<name> (slice S0.10)
+	@echo "available after slice S0.10"

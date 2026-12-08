@@ -21,7 +21,7 @@ Status: Draft
 
 ## Migrations
 - Alembic with separate version tables per schema (`<schema>.alembic_version`),
-  so modules evolve independently. `just migrate` runs all in dependency order.
+  so modules evolve independently. `make migrate` runs all in dependency order.
 - Backend runs pending migrations on startup (with a backup prompt before destructive ones).
 
 ## Search
@@ -32,8 +32,10 @@ Status: Draft
 
 ## Local Postgres provisioning
 - **Dev**: `docker-compose.yml` with `pgvector/pgvector:pg16`.
-- **App first run** wizard: detect `DATABASE_URL` / local Postgres on 5432 /
-  Docker → offer to start a container. See ADR-0003. P1: bundled Postgres.
+- **Packaged app** (decision D4): Electron main checks Docker is running, then starts (or
+  creates) the `work-assistant-db` container with a named volume `work_assistant_pgdata`,
+  bound to `127.0.0.1` only. If Docker is not running, a blocking screen explains how to
+  start it. `DATABASE_URL` can override this. See ADR-0003.
 
 ## Backup & retention
 - Daily `pg_dump` to `~/.work-assistant/backups` (keep 14). Export/Import in Settings.

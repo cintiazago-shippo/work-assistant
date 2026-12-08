@@ -1,0 +1,51 @@
+# Install: brew install pre-commit && make setup
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (backend)
+        entry: bash -c 'cd backend && uv run ruff check --fix .'
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format (backend)
+        entry: bash -c 'cd backend && uv run ruff format .'
+        language: system
+        files: ^backend/.*\.py$
+        pass_filenames: false
+      - id: eslint
+        name: eslint (desktop)
+        entry: bash -c 'cd desktop && npm run lint'
+        language: system
+        files: ^desktop/.*\.(ts|tsx)$
+        pass_filenames: false
+      - id: prettier
+        name: prettier (desktop)
+        entry: bash -c 'cd desktop && npm run format:check'
+        language: system
+        files: ^desktop/.*\.(ts|tsx|css|json)$
+        pass_filenames: false
+      - id: no-edit-merged-migrations
+        name: merged migrations are immutable
+        entry: scripts/check-migrations-immutable.sh
+        language: script
+        files: ^backend/migrations/versions/
+        pass_filenames: false

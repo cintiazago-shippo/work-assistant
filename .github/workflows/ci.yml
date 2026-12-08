@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secrets scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Merged migrations are immutable
+        run: bash scripts/check-migrations-immutable.sh
+
+  backend:
+    runs-on: ubuntu-latest
+    if: ${{ hashFiles('backend/pyproject.toml') != '' }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: work_assistant
+          POSTGRES_PASSWORD: work_assistant
+          POSTGRES_DB: work_assistant_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U work_assistant"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      WA_TEST_DATABASE_URL: postgresql+psycopg://work_assistant:work_assistant@localhost:5432/work_assistant_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13
+      - run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Types
+        run: uv run mypy
+      - name: Architecture rules
+        run: if [ -f .importlinter ]; then uv run lint-imports; fi
+      - name: Tests
+        run: uv run pytest
+
+  desktop:
+    runs-on: ubuntu-latest
+    if: ${{ hashFiles('desktop/package.json') != '' }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
