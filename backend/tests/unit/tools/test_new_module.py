@@ -128,6 +128,13 @@ def test_existing_modules_are_never_overwritten(repo: Path) -> None:
     assert existing.read_text() == "// mine"
 
 
+def test_platform_context_names_are_taken(repo: Path) -> None:
+    (repo / "backend" / "src" / "work_assistant" / "platform" / "activity").mkdir(parents=True)
+
+    with pytest.raises(gen.GeneratorError, match="used by a platform context"):
+        gen.resolve_names(repo, "activity")
+
+
 def test_unknown_template_variables_fail_loudly() -> None:
     with pytest.raises(gen.GeneratorError, match="unknown template variables"):
         gen.render("{{module}} {{nope}}", {"module": "todos"})

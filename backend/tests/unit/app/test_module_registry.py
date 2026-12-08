@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from work_assistant.app.module_registry import ModuleLoadError, discover_modules, select_enabled
+from work_assistant.app.module_registry import (
+    ModuleLoadError,
+    discover_installed,
+    discover_modules,
+    select_enabled,
+)
 
 VALID_MODULE = """
 from work_assistant.shared_kernel.module import Module
@@ -82,3 +87,21 @@ def test_select_enabled() -> None:
     assert [m.name for m in select_enabled(modules, ["bookmarks"])] == ["bookmarks"]
     with pytest.raises(ModuleLoadError, match="unknown modules"):
         select_enabled(modules, ["nope"])
+
+
+def test_platform_contexts_are_installed_with_the_feature_modules() -> None:
+    platform, features = discover_installed("tests.support.modules")
+
+    assert "activity" in [m.name for m in platform]
+    assert [m.name for m in features] == ["bookmarks"]
+
+
+def test_feature_modules_cannot_reuse_a_platform_name(tmp_pkg_root: Path) -> None:
+    pkg = make_package(
+        tmp_pkg_root,
+        "clash",
+        {"activity": VALID_MODULE.format(name="activity", schema='"activity"')},
+    )
+
+    with pytest.raises(ModuleLoadError, match="already used by platform contexts: activity"):
+        discover_installed(pkg)

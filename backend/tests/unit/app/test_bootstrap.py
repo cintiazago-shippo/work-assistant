@@ -10,6 +10,7 @@ from work_assistant.app.bootstrap import bootstrap
 from work_assistant.app.main import create_app
 from work_assistant.app.module_registry import ModuleLoadError
 from work_assistant.app.settings import Settings
+from work_assistant.platform.activity.api import ACTIVITY_QUERIES
 
 EXAMPLE = "tests.support.modules"
 
@@ -29,17 +30,33 @@ def settings(**overrides: object) -> Settings:
 def test_bootstrap_registers_events_and_handlers_of_enabled_modules() -> None:
     application = bootstrap(settings(), EXAMPLE)
 
-    assert [m.module.name for m in application.modules] == ["bookmarks"]
+    assert [m.module.name for m in application.modules] == ["activity", "bookmarks"]
     assert application.core.event_registry().is_registered(BookmarkSaved.event_type)
-    assert [s.schema for s in application.migration_sources()] == ["core", "bookmarks"]
+    assert [s.schema for s in application.migration_sources()] == [
+        "core",
+        "activity",
+        "bookmarks",
+    ]
 
 
 def test_disabled_modules_are_not_wired_but_still_migrated() -> None:
     application = bootstrap(settings(enabled_modules=[]), EXAMPLE)
 
-    assert application.modules == []
+    # Platform contexts are always on; enabled_modules only selects feature modules.
+    assert [m.module.name for m in application.modules] == ["activity"]
     assert not application.core.event_registry().is_registered(BookmarkSaved.event_type)
-    assert [s.schema for s in application.migration_sources()] == ["core", "bookmarks"]
+    assert [s.schema for s in application.migration_sources()] == [
+        "core",
+        "activity",
+        "bookmarks",
+    ]
+
+
+def test_module_facades_are_registered() -> None:
+    application = bootstrap(settings(), EXAMPLE)
+
+    facade = application.core.facades().get(ACTIVITY_QUERIES)
+    assert callable(facade.count_by_kind)
 
 
 def test_module_routes_are_mounted_under_their_name() -> None:

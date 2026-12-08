@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+  '/api/v1/activity': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Entries */
+    get: operations['listActivity']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/events/stream': {
     parameters: {
       query?: never
@@ -42,6 +59,37 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** ActivityEntryResponse */
+    ActivityEntryResponse: {
+      /** Id */
+      id: string
+      item: components['schemas']['WorkItemRefResponse']
+      /** Kind */
+      kind: string
+      /** Metadata */
+      metadata: {
+        [key: string]: string | number | boolean | null
+      }
+      /**
+       * Occurred At
+       * Format: date-time
+       */
+      occurred_at: string
+      /**
+       * Recorded At
+       * Format: date-time
+       */
+      recorded_at: string
+      /** Summary */
+      summary: string
+    }
+    /** ActivityPage */
+    ActivityPage: {
+      /** Items */
+      items: components['schemas']['ActivityEntryResponse'][]
+      /** Next Cursor */
+      next_cursor: string | null
+    }
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -73,6 +121,15 @@ export interface components {
       /** Type */
       type: string
     }
+    /** WorkItemRefResponse */
+    WorkItemRefResponse: {
+      /** Id */
+      id: string
+      /** Module */
+      module: string
+      /** Type */
+      type: string
+    }
   }
   responses: never
   parameters: never
@@ -80,10 +137,52 @@ export interface components {
   headers: never
   pathItems: never
 }
+export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
+export type SchemaActivityPage = components['schemas']['ActivityPage']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaProblem = components['schemas']['Problem']
+export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
 export type $defs = Record<string, never>
 export interface operations {
+  listActivity: {
+    parameters: {
+      query?: {
+        cursor?: string | null
+        /** @description Inclusive */
+        from?: string | null
+        /** @description e.g. todos.todo_completed */
+        kind?: string[] | null
+        limit?: number
+        /** @description Exclusive */
+        to?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActivityPage']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   streamEvents: {
     parameters: {
       query?: {

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from dependency_injector import containers, providers
 
+from work_assistant.shared_kernel.application.facades import FacadeRegistry
 from work_assistant.shared_kernel.infrastructure.clock import SystemClock
 from work_assistant.shared_kernel.infrastructure.commit_signal import CommitSignal
 from work_assistant.shared_kernel.infrastructure.db import Database
@@ -65,6 +66,8 @@ class CoreContainer(containers.DeclarativeContainer):
     job_queue = providers.Singleton(
         _job_queue, config.database_url, user_timezone, config.jobs_concurrency
     )
+    #: Public queries modules offer each other (``Module.facades``).
+    facades = providers.Singleton(FacadeRegistry)
 
     # Building blocks for module units of work (see SqlAlchemyUnitOfWork subclasses).
     required_database = providers.Callable(_required_db, database)

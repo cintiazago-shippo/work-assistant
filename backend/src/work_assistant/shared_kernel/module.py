@@ -1,6 +1,7 @@
 """The contract every module implements (specs/01-architecture.md §4).
 
-A module lives in ``work_assistant/modules/<name>/`` and exposes ``MODULE`` in its
+A feature module lives in ``work_assistant/modules/<name>/`` (a platform context in
+``work_assistant/platform/<name>/``) and exposes ``MODULE`` in its
 ``module.py``. Adding a module never requires editing other modules or the app: the
 registry discovers it, and ``app/bootstrap.py`` wires what it declares here.
 
@@ -11,7 +12,7 @@ existing modules.
 
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -20,6 +21,7 @@ from dependency_injector import containers
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
+from work_assistant.shared_kernel.application.facades import FacadeKey
 from work_assistant.shared_kernel.application.jobs import JobDefinition
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
@@ -73,3 +75,10 @@ class Module[C: containers.DeclarativeContainer](ABC):
     def jobs(self, container: C) -> Sequence[JobDefinition]:
         """Background and scheduled jobs. Names must start with ``<name>.``."""
         return ()
+
+    def facades(self, container: C) -> Mapping[FacadeKey[Any], object]:
+        """Public queries offered to other modules: ``{key from api.py: implementation}``.
+
+        Consumers resolve them with ``core.facades().get(KEY)``.
+        """
+        return {}

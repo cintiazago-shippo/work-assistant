@@ -102,3 +102,19 @@ source_modules =
     work_assistant.platform
 forbidden_modules =
     work_assistant.modules
+
+[importlinter:contract:modules-use-platform-facades]
+name = Feature modules use platform contexts only through their api.py facade
+type = forbidden
+source_modules =
+    work_assistant.modules
+    tests.support.modules
+forbidden_modules =
+    work_assistant.platform.*.domain
+    work_assistant.platform.*.application
+    work_assistant.platform.*.infrastructure
+    work_assistant.platform.*.interface
+    work_assistant.platform.*.container
+    work_assistant.platform.*.module
+# api.py re-exports DTOs from its own layers; only direct imports are checked.
+allow_indirect_imports = True
