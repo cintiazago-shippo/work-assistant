@@ -18,6 +18,7 @@ function fakeBridge(initial: StartupStatus) {
     openExternal: async () => {},
     reportChange: () => {},
     closeWindow: () => {},
+    showQuickAdd: () => {},
     onWindowShown: () => () => {},
     platform: 'darwin',
   }

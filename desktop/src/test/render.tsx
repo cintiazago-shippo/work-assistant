@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import { Shell } from '@/app/Shell'
+import { ModulesProvider } from '@/shared/modules/context'
 import type { FeatureModule } from '@/shared/modules/types'
 
 /** Renders the shell with the given modules at `path`, with a fresh query client. */
@@ -22,7 +23,9 @@ export function renderShell(modules: FeatureModule[], path = '/dashboard') {
     router,
     ...render(
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <ModulesProvider modules={modules}>
+          <RouterProvider router={router} />
+        </ModulesProvider>
       </QueryClientProvider>,
     ),
   }

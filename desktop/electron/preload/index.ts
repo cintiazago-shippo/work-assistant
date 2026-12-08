@@ -18,6 +18,7 @@ const bridge: WorkAssistantBridge = {
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<void>,
   reportChange: (module) => ipcRenderer.send(IPC.reportChange, module),
   closeWindow: () => ipcRenderer.send(IPC.closeWindow),
+  showQuickAdd: () => ipcRenderer.send(IPC.showQuickAdd),
   onWindowShown: (listener) => {
     const handler = (): void => listener()
     ipcRenderer.on(IPC.windowShown, handler)

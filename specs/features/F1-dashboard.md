@@ -48,6 +48,18 @@ away.
 - **Given** a new module registers a widget **then** it appears on the dashboard without
   changing dashboard module code.
 
+## M1 (docs/plans/M1-daily-core.md)
+- Widgets come from `FeatureModule.widgets` (`id, title, order, span, link, component`);
+  each fetches its own module API (M1-D2) and refreshes with its module's live events.
+  Each is wrapped in an error boundary: a failing widget shows "Could not show this" with
+  *Try again* (DSH-NFR-02).
+- M1 widgets: **Today's todos** (quick add, top 7 checkable in place, "+N more"),
+  **Today's goals** (day goals with progress, week/month "n/m achieved"), **Recent
+  activity** (last 8 activity entries; owned by the dashboard).
+- Quick actions come from `FeatureModule.quickActions`: *New todo ⌘⇧T* (opens the
+  quick-add window), *Add goal*. Others arrive with their sections; "Waiting for you" with
+  agents (M2); Start/End day in M4.
+
 ## Design notes
 - Dashboard module is a **read-only composition** (BFF): it calls module facades/widget
   providers; it owns only the layout preferences and usage stats.
