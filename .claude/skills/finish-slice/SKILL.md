@@ -55,3 +55,13 @@ For stacked PRs, remind the user of the merge order: merge the bottom PR into `m
 and **delete its branch** before merging the next one. Deleting the branch is what makes
 GitHub retarget the next PR to `main`. Otherwise the next PR merges into the old slice
 branch and never reaches `main`. After each merge, check that the next PR's base is `main`.
+
+Don't rely on the reminder alone; retarget yourself:
+- **Before opening a stacked PR**, check the parent PR. If it is already merged, base the
+  new PR on `main`.
+- **Whenever you notice a parent PR was merged** (start of the next slice, CI checks),
+  retarget its open child PRs right away:
+  `gh api -X PATCH repos/<owner>/<repo>/pulls/<child> -f base=main`.
+- **If a child was merged into a branch that had already been merged** (its commits are
+  not in `main`: `git log origin/main..<branch>` is not empty), open the next PR against
+  `main`. It carries the missing commits. Say so in the PR and to the user.
