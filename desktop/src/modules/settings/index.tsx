@@ -34,7 +34,7 @@ function SettingsPage() {
   )
 }
 
-export const settingsModule: FeatureModule = {
+export const featureModule: FeatureModule = {
   id: 'settings',
   nav: { label: 'Settings', icon: Settings, order: 100, shortcut: ',', bottom: true },
   path: 'settings',

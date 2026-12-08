@@ -1,23 +1,24 @@
-import { dashboardModule } from '@/modules/dashboard'
-import { incidentsModule } from '@/modules/incidents'
-import { performanceModule } from '@/modules/performance'
-import { reviewsModule } from '@/modules/reviews'
-import { settingsModule } from '@/modules/settings'
-import { studyModule } from '@/modules/study'
-import { tasksModule } from '@/modules/tasks'
-import { todosModule } from '@/modules/todos'
 import type { FeatureModule } from '@/shared/modules/types'
 
-/** Every feature module. Adding a section = one import + one entry here. */
-const registered: FeatureModule[] = [
-  dashboardModule,
-  todosModule,
-  tasksModule,
-  incidentsModule,
-  reviewsModule,
-  studyModule,
-  performanceModule,
-  settingsModule,
-]
+import { placeholderModule, plannedSections } from './placeholders'
 
-export const modules: FeatureModule[] = [...registered].sort((a, b) => a.nav.order - b.nav.order)
+/**
+ * Every feature module, discovered from src/modules/<id>/index.tsx (each exports
+ * `featureModule`). Adding a section needs no edit here. Planned sections without a module
+ * yet (sections.json) show a placeholder page.
+ */
+const discovered = import.meta.glob<FeatureModule>('../modules/*/index.tsx', {
+  eager: true,
+  import: 'featureModule',
+})
+
+export function buildRegistry(
+  implemented: FeatureModule[],
+  planned = plannedSections,
+): FeatureModule[] {
+  const ids = new Set(implemented.map((m) => m.id))
+  const placeholders = planned.filter((s) => !ids.has(s.id)).map(placeholderModule)
+  return [...implemented, ...placeholders].sort((a, b) => a.nav.order - b.nav.order)
+}
+
+export const modules: FeatureModule[] = buildRegistry(Object.values(discovered))

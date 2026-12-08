@@ -1,0 +1,65 @@
+[
+  {
+    "id": "dashboard",
+    "label": "Dashboard",
+    "icon": "LayoutDashboard",
+    "order": 1,
+    "shortcut": "1",
+    "description": "Everything you use most in one place: today's todos, goals, active tasks, running agents, reviews and incidents.",
+    "milestone": "M1"
+  },
+  {
+    "id": "todos",
+    "label": "Todos",
+    "icon": "ListTodo",
+    "order": 2,
+    "shortcut": "2",
+    "description": "A fast list of what to do today. Quick add, check off, reorder.",
+    "milestone": "M1"
+  },
+  {
+    "id": "tasks",
+    "label": "Tasks",
+    "icon": "Hammer",
+    "order": 3,
+    "shortcut": "3",
+    "description": "Take a Jira ticket to a merged PR with agents: plan, implement, follow progress and outcomes.",
+    "milestone": "M3"
+  },
+  {
+    "id": "incidents",
+    "label": "Incidents",
+    "icon": "Siren",
+    "order": 4,
+    "shortcut": "4",
+    "description": "Analyze bugs and incidents: collect signals, let agents form hypotheses, find the root cause.",
+    "milestone": "M6"
+  },
+  {
+    "id": "reviews",
+    "label": "Reviews",
+    "icon": "GitPullRequest",
+    "order": 5,
+    "shortcut": "5",
+    "description": "Your review queue with AI pre-reviews and draft comments you post when ready.",
+    "milestone": "M5"
+  },
+  {
+    "id": "study",
+    "label": "Study",
+    "icon": "BookOpen",
+    "order": 6,
+    "shortcut": "6",
+    "description": "Research a subject with agents and get summaries of the best articles, posts and books.",
+    "milestone": "M7"
+  },
+  {
+    "id": "performance",
+    "label": "Performance",
+    "icon": "TrendingUp",
+    "order": 7,
+    "shortcut": "7",
+    "description": "Daily review, suggestions for tomorrow, and goals for the day, week and month.",
+    "milestone": "M1/M4"
+  }
+]
