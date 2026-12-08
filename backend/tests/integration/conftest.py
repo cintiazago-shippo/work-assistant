@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from work_assistant.app.bootstrap import migration_sources_for
-from work_assistant.app.module_registry import discover_modules
+from work_assistant.app.module_registry import discover_installed, discover_modules
 from work_assistant.shared_kernel.infrastructure.db import Database
 from work_assistant.shared_kernel.infrastructure.migrator import MigrationSource, upgrade_all
 
@@ -27,8 +27,9 @@ JOB_TABLES = [
 
 
 def all_migration_sources() -> list[MigrationSource]:
-    """Core, the real modules and the example module."""
-    return migration_sources_for(discover_modules() + discover_modules(EXAMPLE_PACKAGE))
+    """Core, the platform contexts, the real modules and the example module."""
+    platform, features = discover_installed()
+    return migration_sources_for(platform + features + discover_modules(EXAMPLE_PACKAGE))
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

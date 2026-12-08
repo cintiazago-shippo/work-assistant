@@ -10,6 +10,8 @@ import time
 import uuid
 from typing import ClassVar, Self
 
+from work_assistant.shared_kernel.domain.errors import NotFound
+
 _lock = threading.Lock()
 _last_ms = 0
 _counter = 0
@@ -59,7 +61,12 @@ class EntityId:
 
     @classmethod
     def parse(cls, raw: str) -> Self:
-        return cls(uuid.UUID(raw))
+        """An id from outside (URL, request body). One that is not a UUIDv7 cannot name
+        anything, so it is reported as ``NotFound`` (HTTP 404), not as a server error."""
+        try:
+            return cls(uuid.UUID(raw))
+        except ValueError:
+            raise NotFound(f"no {cls.prefix} with id {raw!r}") from None
 
     def __eq__(self, other: object) -> bool:
         return type(other) is type(self) and other.value == self.value

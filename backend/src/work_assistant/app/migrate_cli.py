@@ -12,7 +12,7 @@ import sys
 from collections.abc import Sequence
 
 from work_assistant.app.bootstrap import migration_sources_for
-from work_assistant.app.module_registry import discover_modules
+from work_assistant.app.module_registry import discover_installed
 from work_assistant.shared_kernel.infrastructure.migrator import (
     MigrationSource,
     create_revision,
@@ -22,7 +22,8 @@ from work_assistant.shared_kernel.infrastructure.migrator import (
 
 def migration_sources() -> list[MigrationSource]:
     """Core first, then every installed module."""
-    return migration_sources_for(discover_modules())
+    platform, features = discover_installed()
+    return migration_sources_for(platform + features)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

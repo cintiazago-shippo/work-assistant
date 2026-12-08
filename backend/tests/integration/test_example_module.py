@@ -43,7 +43,7 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
 
 
 def notifier(app: FastAPI) -> InMemoryNotifier:
-    [loaded] = app.state.application.modules
+    [loaded] = [m for m in app.state.application.modules if m.module.name == "bookmarks"]
     container: BookmarksContainer = loaded.container
     result: InMemoryNotifier = container.notifier()
     return result

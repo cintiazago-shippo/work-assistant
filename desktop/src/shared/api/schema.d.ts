@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+  '/api/v1/activity': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Entries */
+    get: operations['listActivity']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/events/stream': {
     parameters: {
       query?: never
@@ -38,10 +55,249 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/todos': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Items
+     * @description Today (overdue first), upcoming, overdue, or done today (TOD-FR-02).
+     */
+    get: operations['listTodos']
+    put?: never
+    /**
+     * Add Item
+     * @description Quick add: `!priority`, `#tag`, `@date`, Jira keys and PR links (TOD-FR-01).
+     */
+    post: operations['addTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos:move-overdue-to-today': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Move Overdue To Today */
+    post: operations['moveOverdueToToday']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos:parse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Parse Item
+     * @description Preview what a quick-add line would create, without creating it.
+     */
+    post: operations['parseTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos/{todo_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Item */
+    get: operations['getTodo']
+    put?: never
+    post?: never
+    /**
+     * Delete Item
+     * @description Soft delete: `:restore` undoes it for a week (TOD-FR-03).
+     */
+    delete: operations['deleteTodo']
+    options?: never
+    head?: never
+    /** Edit Item */
+    patch: operations['editTodo']
+    trace?: never
+  }
+  '/api/v1/todos/{todo_id}:complete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Check a todo */
+    post: operations['completeTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos/{todo_id}:drop': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Decide not to do it */
+    post: operations['dropTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos/{todo_id}:move': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Move Item
+     * @description Reorder: place the todo between two neighbours (TOD-FR-03).
+     */
+    post: operations['moveTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos/{todo_id}:reopen': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Uncheck a done (or dropped) todo */
+    post: operations['reopenTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos/{todo_id}:restore': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Undo a delete */
+    post: operations['restoreTodo']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/todos/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Summary */
+    get: operations['getTodoSummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** ActivityEntryResponse */
+    ActivityEntryResponse: {
+      /** Id */
+      id: string
+      item: components['schemas']['WorkItemRefResponse']
+      /** Kind */
+      kind: string
+      /** Metadata */
+      metadata: {
+        [key: string]: string | number | boolean | null
+      }
+      /**
+       * Occurred At
+       * Format: date-time
+       */
+      occurred_at: string
+      /**
+       * Recorded At
+       * Format: date-time
+       */
+      recorded_at: string
+      /** Summary */
+      summary: string
+    }
+    /** ActivityPage */
+    ActivityPage: {
+      /** Items */
+      items: components['schemas']['ActivityEntryResponse'][]
+      /** Next Cursor */
+      next_cursor: string | null
+    }
+    /**
+     * EditTodoRequest
+     * @description Only the fields present are changed. ``notes: null`` clears the notes.
+     */
+    EditTodoRequest: {
+      /** Due Date */
+      due_date?: string | null
+      /** Notes */
+      notes?: string | null
+      priority?: components['schemas']['Priority'] | null
+      /** Tags */
+      tags?: string[] | null
+      /** Title */
+      title?: string | null
+    }
+    /**
+     * ExternalSystem
+     * @enum {string}
+     */
+    ExternalSystem: 'jira' | 'github' | 'slack' | 'newrelic' | 'incidentio' | 'confluence' | 'url'
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -57,6 +313,49 @@ export interface components {
       /** Version */
       version: string
     }
+    /** LinkResponse */
+    LinkResponse: {
+      /** Key */
+      key: string
+      system: components['schemas']['ExternalSystem']
+      /** Url */
+      url: string | null
+    }
+    /** MovedCount */
+    MovedCount: {
+      /** Moved */
+      moved: number
+    }
+    /**
+     * MoveTodoRequest
+     * @description The neighbours in the list as shown; null = start / end of the list.
+     */
+    MoveTodoRequest: {
+      /** After Id */
+      after_id?: string | null
+      /** Before Id */
+      before_id?: string | null
+    }
+    /** ParsedTodoResponse */
+    ParsedTodoResponse: {
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string
+      /** Links */
+      links: components['schemas']['LinkResponse'][]
+      priority: components['schemas']['Priority']
+      /** Tags */
+      tags: string[]
+      /** Title */
+      title: string
+    }
+    /**
+     * Priority
+     * @enum {string}
+     */
+    Priority: 'low' | 'medium' | 'high' | 'urgent'
     /**
      * Problem
      * @description RFC 9457 error body returned by every endpoint (specs/05-api-conventions.md).
@@ -73,6 +372,80 @@ export interface components {
       /** Type */
       type: string
     }
+    /** QuickAddRequest */
+    QuickAddRequest: {
+      /**
+       * Text
+       * @example Review CET-88 !high #reviews @tomorrow
+       */
+      text: string
+    }
+    /** TodoList */
+    TodoList: {
+      /** Items */
+      items: components['schemas']['TodoResponse'][]
+    }
+    /**
+     * TodoListView
+     * @enum {string}
+     */
+    TodoListView: 'today' | 'upcoming' | 'overdue' | 'done'
+    /** TodoResponse */
+    TodoResponse: {
+      /** Completed At */
+      completed_at: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Deleted */
+      deleted: boolean
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string
+      /** Id */
+      id: string
+      /** Links */
+      links: components['schemas']['LinkResponse'][]
+      /** Notes */
+      notes: string | null
+      /** Overdue */
+      overdue: boolean
+      priority: components['schemas']['Priority']
+      status: components['schemas']['TodoStatus']
+      /** Tags */
+      tags: string[]
+      /** Title */
+      title: string
+      /** Version */
+      version: number
+    }
+    /**
+     * TodoStatus
+     * @enum {string}
+     */
+    TodoStatus: 'open' | 'done' | 'dropped'
+    /** TodoSummaryResponse */
+    TodoSummaryResponse: {
+      /** Done Today */
+      done_today: number
+      /** Open Today */
+      open_today: number
+      /** Overdue */
+      overdue: number
+    }
+    /** WorkItemRefResponse */
+    WorkItemRefResponse: {
+      /** Id */
+      id: string
+      /** Module */
+      module: string
+      /** Type */
+      type: string
+    }
   }
   responses: never
   parameters: never
@@ -80,10 +453,65 @@ export interface components {
   headers: never
   pathItems: never
 }
+export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
+export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
+export type SchemaExternalSystem = components['schemas']['ExternalSystem']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
+export type SchemaLinkResponse = components['schemas']['LinkResponse']
+export type SchemaMovedCount = components['schemas']['MovedCount']
+export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
+export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
+export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
+export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
+export type SchemaTodoList = components['schemas']['TodoList']
+export type SchemaTodoListView = components['schemas']['TodoListView']
+export type SchemaTodoResponse = components['schemas']['TodoResponse']
+export type SchemaTodoStatus = components['schemas']['TodoStatus']
+export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
+export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
 export type $defs = Record<string, never>
 export interface operations {
+  listActivity: {
+    parameters: {
+      query?: {
+        cursor?: string | null
+        /** @description Inclusive */
+        from?: string | null
+        /** @description e.g. todos.todo_completed */
+        kind?: string[] | null
+        limit?: number
+        /** @description Exclusive */
+        to?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActivityPage']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   streamEvents: {
     parameters: {
       query?: {
@@ -134,6 +562,449 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listTodos: {
+    parameters: {
+      query?: {
+        view?: components['schemas']['TodoListView']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoList']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addTodo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuickAddRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  moveOverdueToToday: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MovedCount']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  parseTodo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuickAddRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ParsedTodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getTodo: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  deleteTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditTodoRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  completeTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  dropTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  moveTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveTodoRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reopenTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  restoreTodo: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getTodoSummary: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TodoSummaryResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

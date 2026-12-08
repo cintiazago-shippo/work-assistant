@@ -2,6 +2,7 @@ import uuid
 
 import pytest
 
+from work_assistant.shared_kernel.domain.errors import NotFound
 from work_assistant.shared_kernel.domain.ids import EntityId, uuid7
 
 
@@ -44,3 +45,9 @@ def test_entity_id_round_trips_through_string() -> None:
     todo_id = TodoId.new()
 
     assert TodoId.parse(str(todo_id)) == todo_id
+
+
+@pytest.mark.parametrize("raw", ["nope", "", "550e8400-e29b-41d4-a716-446655440000"])
+def test_ids_that_cannot_exist_are_not_found(raw: str) -> None:
+    with pytest.raises(NotFound, match="no todo with id"):
+        TodoId.parse(raw)

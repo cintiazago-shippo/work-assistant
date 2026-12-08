@@ -19,6 +19,22 @@ Deliberately **not** a project manager (that's Tasks).
 | TOD-FR-08 | P1 | Optional time estimate; Today header shows "planned time vs available". |
 | TOD-FR-09 | P1 | Available via the app's MCP server (`todos_add`, `todos_list`, `todos_complete`) so Claude Code can add/check todos. |
 
+## Behaviour details (M1, docs/plans/M1-daily-core.md)
+- **Quick-add syntax**: `!low|!med|!medium|!high|!urgent`; `#tag` (lowercase, max 10);
+  `@today`, `@tomorrow`/`@tmr`, `@mon`…`@sun` (or full names) = the *next* such day, never
+  today; `@YYYY-MM-DD` (not in the past). No `@`: today. Unknown `!x`/`@x` stay in the title.
+- **Links** stay in the title: Jira keys (`CET-88` → `<jira_base_url>/browse/CET-88`,
+  `WA_JIRA_BASE_URL`, default `https://shippo.atlassian.net`), GitHub PRs (`org/repo#42`;
+  a PR URL is shortened to that), Jira issue URLs (shortened to the key), other URLs.
+  Standards that look like keys (`UTF-8`, `SHA-256`, `RFC-…`) are not linked. Editing the
+  title finds the links again.
+- **Drop** sets status `dropped`; **delete** is soft (Undo = `:restore`; purged after 7 days).
+- **TOD-FR-05 in M1**: external links only; links to app items arrive with those modules.
+- **API**: `GET /todos?view=today|upcoming|overdue|done`, `POST /todos` `{text}`,
+  `POST /todos:parse` (preview), `GET /todos/summary`, `PATCH /todos/{id}` (If-Match),
+  `DELETE /todos/{id}`, `POST /todos/{id}:complete|:reopen|:drop|:restore|:move`
+  (`{after_id, before_id}`), `POST /todos:move-overdue-to-today`.
+
 ## Non-functional
 - TOD-NFR-01: Add/check feels instant (optimistic UI, < 50 ms perceived).
 - TOD-NFR-02: Works fully offline / without any integration configured.

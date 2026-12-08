@@ -42,10 +42,14 @@ Status: Draft
 ## 3. Aggregates per context
 
 ### Todos (F7)
-- **Todo** (AR): `id, title, notes?, status(open|done|cancelled), due_date(day), priority,
-  order_key (fractional index), link: WorkItemRef?, external: ExternalRef?, tags, completed_at`.
-- Invariant: `completed_at` set iff `status=done`. Carry-over: open todos with past
-  `due_date` are "overdue", never silently moved.
+- **Todo** (AR): `id, title, notes?, status(open|done|dropped), due_date(day), priority,
+  order_key (fractional index, C collation), links: [ExternalRef] (found in the title),
+  link: WorkItemRef? (when Tasks/Reviews/... exist), tags, completed_at, deleted_at`.
+- Invariant: `completed_at` set iff `status=done`; a deleted todo can only be restored
+  (purged after 7 days). Carry-over: open todos with past `due_date` are "overdue", never
+  silently moved. A done todo is reopened before it can be dropped.
+- Events: `TodoAdded`, `TodoCompleted`, `TodoReopened`, `TodoDropped`, `TodoRescheduled`
+  (also activity: `todos.todo_*`), `TodoEdited`, `TodoMoved`, `TodoDeleted`, `TodoRestored`.
 
 ### Tasks (F3)
 - **Task** (AR): `id, title, description_md, source: ExternalRef? (Jira), status
@@ -91,8 +95,11 @@ Status: Draft
 - **AgentProfile** (entity/config): see 04.
 
 ### Platform: Activity
-- **ActivityEntry**: `id, occurred_at, kind, item: WorkItemRef, summary, metadata` —
-  an append-only log fed by domain events from all modules. Source of truth for F6.
+- **ActivityEntry**: `id, source_event_id (unique), source_event_type, occurred_at,
+  recorded_at, kind, item: WorkItemRef, summary, metadata` — an append-only log fed by every
+  `ActivityEvent` from all modules, recorded once per source event. Source of truth for F6.
+- Read via `GET /api/v1/activity?from&to&kind` (newest first, cursor pagination) and the
+  `ActivityQueries` facade (`entries`, `count_by_kind` for a period).
 
 ## 4. Domain events (integration events)
 
@@ -100,7 +107,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 
 | Event | Emitted when | Main consumers |
 |-------|--------------|---------------|
-| `Todos.TodoCompleted` | todo done | Activity, Performance, Dashboard |
+| `Todos.TodoCompleted` | todo done | Activity, Dashboard |
 | `Tasks.TaskStatusChanged` | status changes | Activity, Dashboard |
 | `Tasks.OutcomeAdded` | PR/doc linked | Activity, Performance |
 | `Agents.AgentRunStarted/Progressed/Finished/ApprovalRequested` | agent lifecycle | owning module, Dashboard, notifications |
@@ -109,6 +116,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Study.SubjectReady` | research finished | Activity, notifications |
 | `Performance.DailyReviewCompleted` | day closed | Dashboard |
 | `Performance.GoalProgressed` | | Dashboard |
+| `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 
 All events are persisted via the outbox and forwarded to the UI over SSE.
 
