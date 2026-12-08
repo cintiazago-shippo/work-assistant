@@ -3,8 +3,14 @@
 Status: Draft
 
 The backend API is internal (renderer ↔ sidecar) but treated as a real contract:
-OpenAPI is generated from FastAPI and the TypeScript client is generated from it
-(`make gen-api`). CI fails if the committed client is out of date.
+OpenAPI is generated from FastAPI (`work-assistant-openapi`) and TypeScript types from it
+(`openapi-typescript` → `desktop/src/shared/api/schema.d.ts`), used by an `openapi-fetch`
+client: `await unwrap(api().GET('/api/v1/todos'))`. Run `make gen-api` after any API change
+and commit both files; CI's `api-drift` job fails if they are out of date. Every route has
+an `operation_id` and documents errors as `Problem`.
+
+**Query keys.** Frontend queries of a module start with the module id
+(`['todos', 'list', filters]`): each streamed event refetches `[event.module]`.
 
 ## Transport
 - Base URL `http://127.0.0.1:<port>/api/v1`, header `Authorization: Bearer <session token>`.

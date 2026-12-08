@@ -51,6 +51,8 @@ try {
   await window.getByRole('navigation').first().waitFor({ timeout: 90_000 })
   await window.getByText('Database: ok').waitFor({ timeout: 30_000 })
   check(true, 'backend started and status bar shows the database as ok')
+  await window.getByText('Live', { exact: true }).waitFor({ timeout: 15_000 })
+  check(true, 'live event stream connected')
   await screenshot(window, 'dashboard.png')
 
   const labels = await window.getByRole('navigation').getByRole('link').allInnerTexts()

@@ -1,11 +1,13 @@
 """Map domain errors to RFC 9457 problem+json responses (specs/05-api-conventions.md)."""
 
 import re
+from typing import Any
 
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from work_assistant.shared_kernel.domain.errors import (
     ConcurrencyConflict,
@@ -16,6 +18,26 @@ from work_assistant.shared_kernel.domain.errors import (
 )
 
 PROBLEM_JSON = "application/problem+json"
+
+
+class Problem(BaseModel):
+    """RFC 9457 error body returned by every endpoint (specs/05-api-conventions.md)."""
+
+    type: str
+    title: str
+    status: int
+    code: str
+    detail: str | None = None
+
+
+#: Documents ``Problem`` as the error response of every route (for the generated client).
+PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
+    "default": {
+        "model": Problem,
+        "description": "Error (RFC 9457 problem details)",
+        "content": {PROBLEM_JSON: {"schema": {"$ref": "#/components/schemas/Problem"}}},
+    }
+}
 _STATUS: dict[type[DomainError], int] = {
     NotFound: 404,
     InvariantViolation: 409,

@@ -4,6 +4,9 @@ import type { ComponentType } from 'react'
 /**
  * What a frontend feature module plugs into the app (specs/01-architecture.md §4).
  * Registered in src/app/modules.ts; one module per backend module.
+ *
+ * Query keys of a module must start with its `id` (e.g. `['todos', 'list']`): live
+ * events refetch `[event.module]` (src/shared/events/live.ts).
  */
 export interface FeatureModule {
   /** Same as the backend module name, e.g. "todos". */

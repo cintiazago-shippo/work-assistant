@@ -93,6 +93,33 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  api-drift:
+    # The generated client must match the backend's API: run `make gen-api` and commit.
+    runs-on: ubuntu-latest
+    needs: detect
+    if: needs.detect.outputs.desktop == 'true' && needs.detect.outputs.backend == 'true'
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13 && uv sync --frozen
+        working-directory: backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: make gen-api
+      - name: Generated client is up to date
+        run: |
+          if ! git diff --exit-code -- desktop/src/shared/api; then
+            echo "::error::The API changed but the client was not regenerated. Run 'make gen-api' and commit."
+            exit 1
+          fi
+
   desktop-e2e:
     # Launches the built Electron app under a virtual display; it starts the real backend.
     runs-on: ubuntu-latest

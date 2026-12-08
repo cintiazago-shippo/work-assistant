@@ -155,7 +155,10 @@ migration: ## New migration: make migration schema=<schema> m="<message>"
 
 # ---------------------------------------------------------------- codegen
 .PHONY: gen-api new-module
-gen-api: ## Regenerate OpenAPI schema + TypeScript client (slice S0.9)
-	@echo "available after slice S0.9"
+API_DIR := $(DESKTOP)/src/shared/api
+gen-api: ## Regenerate the OpenAPI schema and the TypeScript API types (commit both)
+	cd $(BACKEND) && uv run work-assistant-openapi > ../$(API_DIR)/openapi.json
+	cd $(DESKTOP) && npx openapi-typescript src/shared/api/openapi.json -o src/shared/api/schema.d.ts --root-types --alphabetize \
+		&& npx prettier --write src/shared/api/openapi.json src/shared/api/schema.d.ts >/dev/null
 new-module: ## Scaffold a module: make new-module name=<name> (slice S0.10)
 	@echo "available after slice S0.10"
