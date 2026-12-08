@@ -36,10 +36,12 @@ jobs:
         run: make backend-binary
       - name: Smoke test the frozen backend (no database)
         run: |
-          WA_SESSION_TOKEN=smoke-token-1234567890 WA_PORT=58799 \
-            backend/dist/work-assistant-server/work-assistant-server & pid=$!
+          # Random per-run session token (never a fixed value in the repo).
+          WA_SESSION_TOKEN="$(openssl rand -hex 24)"
+          export WA_SESSION_TOKEN WA_PORT=58799
+          backend/dist/work-assistant-server/work-assistant-server & pid=$!
           for _ in $(seq 1 30); do
-            if curl -fs -H "Authorization: Bearer smoke-token-1234567890" \
+            if curl -fs -H "Authorization: Bearer ${WA_SESSION_TOKEN}" \
                  http://127.0.0.1:58799/api/v1/health; then ok=1; break; fi
             sleep 1
           done
@@ -57,6 +59,10 @@ jobs:
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # electron-builder skips signing on PR builds by default (to protect real
+          # certificates). Ours is an ad-hoc signature with no secrets, and an unsigned app
+          # does not run on Apple Silicon, so sign PR builds too.
+          CSC_FOR_PULL_REQUEST: "true"
       - name: Check the app's signature is valid (ad-hoc)
         run: codesign --verify --deep --strict --verbose=2 "desktop/release/mac${{ matrix.arch == 'arm64' && '-arm64' || '' }}/Work Assistant.app"
       - uses: actions/upload-artifact@v4
