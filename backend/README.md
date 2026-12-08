@@ -4,7 +4,7 @@ Python 3.13 FastAPI sidecar started by the desktop app. Architecture: `specs/01-
 
 ```bash
 uv sync                      # install
-make dev-backend             # from repo root: run with reload on 127.0.0.1:8765, token "dev-token"
+make dev-backend             # from repo root: run with reload on 127.0.0.1:58765 (WA_BACKEND_DEV_PORT), token "dev-token"
 make check                   # lint, types, architecture rules, tests
 ```
 

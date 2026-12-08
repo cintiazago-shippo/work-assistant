@@ -3,7 +3,7 @@
 Electron + React (TypeScript). Architecture: `specs/01-architecture.md` §5–6.
 
 ```bash
-make db-up        # from the repo root: dev Postgres in Docker (port 5433)
+make db-up        # from the repo root: dev Postgres in Docker (port 54330; `make ports` checks)
 make dev          # Electron + Vite dev server; the app starts the backend with `uv`
 make dev-managed-db   # same, but the app runs its own Postgres container (like the real app)
 make check        # lint, format, types, unit tests (backend + desktop)
