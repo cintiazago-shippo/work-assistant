@@ -1,0 +1,36 @@
+# Packages the app with the frozen backend (backend/dist/work-assistant-server) inside.
+#   make package   (builds the backend first)
+appId: com.cintiazago.workassistant
+productName: Work Assistant
+copyright: Copyright © 2026 Cintia Zago
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+  # The renderer and main process are bundled by electron-vite: no node_modules at runtime.
+  - '!node_modules/**'
+extraResources:
+  # Resolved by electron/main/backend.ts: <resources>/backend/work-assistant-server
+  - from: ../backend/dist/work-assistant-server
+    to: backend
+asar: true
+npmRebuild: false
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+  # No Apple Developer account: ad-hoc signature ("-") so the app runs on Apple Silicon.
+  # macOS still warns on first open (right-click → Open). Notarization is off.
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+dmg:
+  artifactName: Work-Assistant-${version}-${arch}.${ext}
+linux:
+  # Used for CI smoke tests of the packaged app; not a supported platform yet.
+  target: dir
+  category: Development
+publish: null

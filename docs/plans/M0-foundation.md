@@ -1,6 +1,6 @@
 # Plan — M0 Foundation
 
-Status: **Awaiting approval** · Milestone: M0 (specs/12-roadmap.md)
+Status: **Done** (S0.11 in review) · Milestone: M0 (specs/12-roadmap.md)
 
 Goal: an app that opens on macOS, starts its Docker Postgres and Python backend, and
 shows an empty shell with navigation. CI is green, and the architecture rules are enforced
@@ -14,7 +14,7 @@ from the first commit.
 | Task runner | **make** |
 | Python | **3.13** (managed by uv) |
 | Frontend lint/format | **ESLint + Prettier** (+ `eslint-plugin-boundaries`) |
-| Build targets | **macOS Intel + Apple Silicon** (universal); unsigned until signing is decided |
+| Build targets | **macOS Intel + Apple Silicon**: one DMG per architecture (S0.11: the frozen backend is a native binary per arch); ad-hoc signed, not notarized (no Apple Developer account); **built locally** with `make package` (release workflow deferred) |
 | Backend DI | **dependency-injector**, wired only in `app/bootstrap.py` |
 | Week start | **Monday** (weekly goals and reports) |
 | App name | **Work Assistant** |

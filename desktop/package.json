@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Work Assistant desktop app (Electron + React)",
+  "author": "Cintia Zago",
   "main": "./out/main/index.js",
   "type": "module",
   "engines": {
@@ -43,6 +44,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "eslint": "^10.16.0",
     "eslint-import-resolver-typescript": "^4.4.6",

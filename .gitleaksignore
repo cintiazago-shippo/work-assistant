@@ -1,0 +1,5 @@
+# Confirmed false positives (gitleaks fingerprints). Add an entry only after checking that
+# the value is not a real secret, with a comment saying why.
+
+# Dummy session token in a smoke test of a since-removed release workflow (S0.11, PR #14).
+41ee25d01183c18d3cce40d0e52ef9a96d1a9480:.github/workflows/release.yml:curl-auth-header:42

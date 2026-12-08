@@ -31,5 +31,10 @@ release/
 # TypeScript build caches
 *.tsbuildinfo
 
+# Packaging output
+backend/build/
+backend/dist/
+desktop/release/
+
 # Local data
 pgdata/
