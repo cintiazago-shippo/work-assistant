@@ -1,0 +1,60 @@
+"""Shared services every module can depend on (wired in ``app/bootstrap.py``).
+
+A module's own container declares ``core = providers.DependenciesContainer()`` and is
+created with this container, e.g. ``BookmarksContainer(core=core)``.
+"""
+
+from collections.abc import Callable
+from zoneinfo import ZoneInfo
+
+from dependency_injector import containers, providers
+
+from work_assistant.shared_kernel.infrastructure.clock import SystemClock
+from work_assistant.shared_kernel.infrastructure.db import Database
+from work_assistant.shared_kernel.infrastructure.event_bus import InProcessEventBus
+from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
+from work_assistant.shared_kernel.infrastructure.outbox import OutboxDispatcher
+from work_assistant.shared_kernel.infrastructure.uow import SqlAlchemyUnitOfWork
+
+
+def _database(url: str | None) -> Database | None:
+    return Database(url) if url else None
+
+
+def _dispatcher(
+    db: Database | None, registry: EventRegistry, bus: InProcessEventBus
+) -> OutboxDispatcher | None:
+    return OutboxDispatcher(db, registry, bus) if db is not None else None
+
+
+def _required_db(db: Database | None) -> Database:
+    if db is None:
+        raise RuntimeError("this operation needs a database: set WA_DATABASE_URL")
+    return db
+
+
+def _notify(dispatcher: OutboxDispatcher | None) -> Callable[[], None] | None:
+    return dispatcher.notify if dispatcher is not None else None
+
+
+class CoreContainer(containers.DeclarativeContainer):
+    config = providers.Configuration(strict=True)
+
+    clock = providers.Singleton(SystemClock, timezone=providers.Factory(ZoneInfo, config.timezone))
+    event_registry = providers.Singleton(EventRegistry)
+    event_bus = providers.Singleton(InProcessEventBus)
+    database = providers.Singleton(_database, config.database_url)
+    outbox_dispatcher = providers.Singleton(_dispatcher, database, event_registry, event_bus)
+
+    # Building blocks for module units of work (see SqlAlchemyUnitOfWork subclasses).
+    required_database = providers.Callable(_required_db, database)
+    commit_notifier = providers.Callable(_notify, outbox_dispatcher)
+
+    # A new unit of work per use case invocation (modules usually subclass it to expose
+    # their repositories).
+    unit_of_work = providers.Factory(
+        SqlAlchemyUnitOfWork,
+        db=required_database,
+        registry=event_registry,
+        on_committed=commit_notifier,
+    )

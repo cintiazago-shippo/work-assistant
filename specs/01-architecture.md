@@ -120,22 +120,31 @@ A module is registered by implementing one `ModuleDefinition` (backend) and one
 
 ### Backend contract
 
+Implemented in `shared_kernel/module.py` as the `Module` base class. Every extension point
+has a default, so new ones can be added without breaking existing modules.
+
 ```python
-class ModuleDefinition(Protocol):
-    name: str                                   # "study"
-    db_schema: str                              # "study"
-    def routers(self) -> list[APIRouter]: ...
-    def register_dependencies(self, c: Container) -> None: ...
-    def event_handlers(self) -> list[EventSubscription]: ...
-    def jobs(self) -> list[JobDefinition]: ...            # background/periodic jobs
-    def agent_profiles(self) -> list[AgentProfile]: ...   # agents this module offers
-    def mcp_tools(self) -> list[McpToolDefinition]: ...   # tools exposed by the app's MCP server
-    def dashboard_widgets(self) -> list[WidgetProvider]: ...  # data providers for F1
-    def search_providers(self) -> list[SearchProvider]: ...   # for command palette search
+class Module[C: DeclarativeContainer](ABC):
+    name: ClassVar[str]                          # "study" (= folder name)
+    schema: ClassVar[str | None] = None          # "study" (= name) if it has tables
+    def create_container(self, core: CoreContainer) -> C: ...   # required
+    def metadata(self) -> MetaData | None: ...                  # its tables
+    def migrations(self) -> MigrationSource | None: ...         # <module>/infrastructure/migrations/
+    def routers(self, container: C) -> Sequence[APIRouter]: ...  # mounted at /api/v1/<name>
+    def event_types(self) -> Sequence[type[DomainEvent]]: ...
+    def event_handlers(self, container: C) -> Sequence[EventSubscription]: ...
+    # Added by later slices: jobs (S0.6), agent_profiles, mcp_tools,
+    # dashboard_widgets, search_providers.
 ```
 
-`bootstrap.py` loads modules from a list in settings (`enabled_modules`), so a module
-can be disabled without code changes.
+A module's folder contains `domain/ application/ infrastructure/ interface/`, plus
+`container.py` (its dependency-injector container, built on the core container),
+`module.py` (defines `MODULE`) and `api.py` (public facade for other modules).
+`tests/support/modules/bookmarks/` is the complete reference example.
+
+The registry discovers every package in `work_assistant/modules/`. `enabled_modules`
+(None = all) limits which ones are wired; every installed module is still migrated, so a
+disabled module's schema stays consistent.
 
 ### Frontend contract
 
