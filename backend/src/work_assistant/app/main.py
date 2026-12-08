@@ -9,36 +9,36 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from work_assistant.app import health
+from work_assistant.app.bootstrap import Application, bootstrap
 from work_assistant.app.logging import configure_logging
-from work_assistant.app.migrate_cli import migration_sources
+from work_assistant.app.module_registry import DEFAULT_PACKAGE
 from work_assistant.app.security import SessionTokenMiddleware
 from work_assistant.app.settings import Settings
-from work_assistant.shared_kernel.infrastructure.db import Database
-from work_assistant.shared_kernel.infrastructure.event_bus import InProcessEventBus
-from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
 from work_assistant.shared_kernel.infrastructure.migrator import upgrade_all
-from work_assistant.shared_kernel.infrastructure.outbox import OutboxDispatcher
 from work_assistant.shared_kernel.interface.problems import install_problem_handlers
 
 API_PREFIX = "/api/v1"
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> FastAPI:
     configure_logging(settings.log_level, json=settings.log_json)
     log = structlog.get_logger()
-
-    # Wiring moves to app/bootstrap.py (dependency-injector) in slice S0.5.
-    registry = EventRegistry()
-    bus = InProcessEventBus()
-    db = Database(settings.database_url) if settings.database_url else None
-    dispatcher = OutboxDispatcher(db, registry, bus) if db else None
+    application = bootstrap(settings, modules_package)
+    core = application.core
+    db = core.database()
+    dispatcher = core.outbox_dispatcher()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        if db is not None and dispatcher is not None and settings.database_url:
-            await asyncio.to_thread(upgrade_all, settings.database_url, migration_sources())
+        if db is not None and dispatcher is not None:
+            await asyncio.to_thread(upgrade_all, db.url, application.migration_sources())
             dispatcher.start()
-        log.info("backend.started", port=settings.port, database=db is not None)
+        log.info(
+            "backend.started",
+            port=settings.port,
+            database=db is not None,
+            modules=[m.module.name for m in application.modules],
+        )
         try:
             yield
         finally:
@@ -56,10 +56,8 @@ def create_app(settings: Settings) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    app.state.application = application
     app.state.db = db
-    app.state.event_registry = registry
-    app.state.event_bus = bus
-    app.state.outbox_dispatcher = dispatcher
 
     # Order matters: CORS must wrap auth so browser preflights get CORS headers.
     app.add_middleware(SessionTokenMiddleware, token=settings.session_token.get_secret_value())
@@ -72,4 +70,14 @@ def create_app(settings: Settings) -> FastAPI:
 
     install_problem_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    _mount_modules(app, application)
     return app
+
+
+def _mount_modules(app: FastAPI, application: Application) -> None:
+    """Each module's routes live under /api/v1/<module name>, so modules cannot collide."""
+    for loaded in application.modules:
+        for router in loaded.routers:
+            app.include_router(
+                router, prefix=f"{API_PREFIX}/{loaded.module.name}", tags=[loaded.module.name]
+            )

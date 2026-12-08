@@ -11,14 +11,18 @@ from collections.abc import AsyncIterator
 import pytest
 from sqlalchemy import create_engine, text
 
+from work_assistant.app.bootstrap import migration_sources_for
+from work_assistant.app.module_registry import discover_modules
 from work_assistant.shared_kernel.infrastructure.db import Database
-from work_assistant.shared_kernel.infrastructure.migrator import (
-    core_migration_source,
-    upgrade_all,
-)
+from work_assistant.shared_kernel.infrastructure.migrator import MigrationSource, upgrade_all
 
 TEST_DB_URL = os.environ.get("WA_TEST_DATABASE_URL")
-OWNED_SCHEMAS = ["core"]
+EXAMPLE_PACKAGE = "tests.support.modules"
+
+
+def all_migration_sources() -> list[MigrationSource]:
+    """Core, the real modules and the example module."""
+    return migration_sources_for(discover_modules() + discover_modules(EXAMPLE_PACKAGE))
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -41,19 +45,27 @@ def database_url() -> str:
 @pytest.fixture(scope="session")
 def migrated(database_url: str) -> str:
     """Fresh schemas, migrated to head once per test session."""
+    sources = all_migration_sources()
     engine = create_engine(database_url)
     with engine.begin() as conn:
-        for schema in OWNED_SCHEMAS:
-            conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        for source in sources:
+            conn.execute(text(f'DROP SCHEMA IF EXISTS "{source.schema}" CASCADE'))
     engine.dispose()
-    upgrade_all(database_url, [core_migration_source()])
+    upgrade_all(database_url, sources)
     return database_url
 
 
 @pytest.fixture
 async def db(migrated: str) -> AsyncIterator[Database]:
+    """A database with every table emptied."""
     database = Database(migrated)
+    tables = [
+        f'"{t.schema}"."{t.name}"'
+        for source in all_migration_sources()
+        if source.metadata is not None
+        for t in source.metadata.tables.values()
+    ]
     async with database.engine.begin() as conn:
-        await conn.execute(text("TRUNCATE core.outbox RESTART IDENTITY"))
+        await conn.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY"))
     yield database
     await database.dispose()

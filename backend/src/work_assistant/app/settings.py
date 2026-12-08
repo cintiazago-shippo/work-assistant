@@ -8,6 +8,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Literal
 
+import tzlocal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,7 +25,10 @@ class Settings(BaseSettings):
     log_json: bool = True
     data_dir: Path = Path.home() / ".work-assistant"
     database_url: str | None = None
-    enabled_modules: list[str] = Field(default_factory=list)
+    #: IANA timezone for day boundaries; the desktop app passes the OS timezone.
+    timezone: str = Field(default_factory=tzlocal.get_localzone_name)
+    #: None = every installed module. A list enables only those (others stay migrated).
+    enabled_modules: list[str] | None = None
     allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "app://work-assistant"]
     )

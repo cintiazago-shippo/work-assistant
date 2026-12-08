@@ -11,17 +11,18 @@ import os
 import sys
 from collections.abc import Sequence
 
+from work_assistant.app.bootstrap import migration_sources_for
+from work_assistant.app.module_registry import discover_modules
 from work_assistant.shared_kernel.infrastructure.migrator import (
     MigrationSource,
-    core_migration_source,
     create_revision,
     upgrade_all,
 )
 
 
 def migration_sources() -> list[MigrationSource]:
-    """Every schema owner, in upgrade order. Modules are added by the registry in S0.5."""
-    return [core_migration_source()]
+    """Core first, then every installed module."""
+    return migration_sources_for(discover_modules())
 
 
 def main(argv: Sequence[str] | None = None) -> int:
