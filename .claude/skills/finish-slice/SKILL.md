@@ -1,0 +1,45 @@
+---
+name: finish-slice
+description: Finish a Work Assistant implementation slice - run make check, commit with the slice and requirement IDs, push the branch and open a draft PR using the repo template. Use when a slice from docs/plans/ is implemented and ready for review, or the user says "open the PR for this slice".
+---
+
+# Finish a slice
+
+A slice is one row of a plan in `docs/plans/` (e.g. `S0.3` in `M0-foundation.md`).
+One slice = one branch = one draft PR. Never push to `main`.
+
+## 1. Check the branch
+- Name: `<type>/s<milestone>.<n>-<short-kebab-title>`, e.g. `feat/s0.3-shared-kernel`.
+  `<type>`: `feat` (new behavior), `chore` (tooling), `fix`, `refactor`, `docs`, `test`.
+- Slices are stacked: branch from the previous slice's branch if it is not merged yet,
+  otherwise from `main`.
+
+## 2. Verify
+```bash
+make format
+make check          # lint + types + architecture rules + all tests
+```
+- Integration tests need Postgres. If Docker is unavailable, start a local cluster:
+  `bash .claude/skills/finish-slice/scripts/local-postgres.sh` and export the
+  `WA_TEST_DATABASE_URL` it prints.
+- Do not continue with failures. Fix them; never skip or weaken a test to pass.
+- If behavior differs from the spec, update the spec in the same branch.
+
+## 3. Commit
+Use `templates/commit-message.txt`: Conventional Commit subject (≤ 72 chars, imperative),
+a short body of bullets, and the trailer lines `Slice:` and `Covers:` (requirement IDs, or
+`-` for pure tooling). Commit as one or a few logical commits.
+
+## 4. Push and open a draft PR
+```bash
+git push -u origin HEAD
+gh pr create --draft --base <previous-slice-branch-or-main> \
+  --title "<same as commit subject>" --body-file <filled templates/pr-body.md>
+```
+Fill `templates/pr-body.md` (it mirrors `.github/pull_request_template.md`); tick only the
+boxes that are actually true. Base a stacked PR on the previous slice branch.
+
+## 5. Report
+Tell the user: PR link, what the slice delivers, test results, and any decision you took
+that the spec did not cover (ask instead of deciding when it is not obvious).
+Mark the slice done in the plan's table only after the PR is merged.
