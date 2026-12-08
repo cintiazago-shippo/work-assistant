@@ -50,3 +50,8 @@ Push with `git -c push.negotiate=true push -u origin <branch>` from a shallow cl
 Tell the user: PR link, what the slice delivers, test results, and any decision you took
 that the spec did not cover (ask instead of deciding when it is not obvious).
 Mark the slice done in the plan's table only after the PR is merged.
+
+For stacked PRs, remind the user of the merge order: merge the bottom PR into `main`
+and **delete its branch** before merging the next one. Deleting the branch is what makes
+GitHub retarget the next PR to `main`. Otherwise the next PR merges into the old slice
+branch and never reaches `main`. After each merge, check that the next PR's base is `main`.
