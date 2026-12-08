@@ -14,7 +14,7 @@ export WA_TEST_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistan
 
 .PHONY: help
 help: ## Show available commands
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- setup
 .PHONY: setup
@@ -44,13 +44,13 @@ db-psql: ## Open psql on the local database
 	docker compose exec db psql -U work_assistant work_assistant
 
 # ---------------------------------------------------------------- dev
-.PHONY: dev dev-backend dev-desktop
-dev: ## Run the desktop app in dev mode (it starts the backend itself)
-ifneq ($(HAS_DESKTOP),)
+.PHONY: dev dev-managed-db dev-backend e2e
+dev: ## Run the desktop app (uses the dev database: run make db-up first)
 	cd $(DESKTOP) && npm run dev
-else
-	@echo "desktop/ not created yet (slice S0.8)"
-endif
+dev-managed-db: ## Run the desktop app with the database it manages itself in Docker (like the real app)
+	cd $(DESKTOP) && WA_DATABASE_URL= npm run dev
+e2e: ## Build the desktop app and run the end-to-end smoke test (needs make db-up)
+	cd $(DESKTOP) && npm run build && npm run e2e
 dev-backend: ## Run only the backend with auto-reload
 ifneq ($(HAS_BACKEND),)
 	cd $(BACKEND) && uv run work-assistant-server --reload --port 8765 --token dev-token

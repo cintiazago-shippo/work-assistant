@@ -183,13 +183,20 @@ desktop/
 - Client/UI state: **Zustand** (small per-module stores).
 - Real-time: a single SSE connection `/events/stream` delivers app events
   (agent progress, entity changes); a client-side dispatcher invalidates queries.
-- Renderer is sandboxed: `contextIsolation: true`, `nodeIntegration: false`; only the
-  preload bridge exposes a minimal API (`getBackendInfo`, `openExternal`,
-  `showNotification`, `selectFolder`, `openInEditor`).
+- Renderer is sandboxed: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`;
+  only the preload bridge (`window.workAssistant`, typed in `electron/shared/bridge.ts`)
+  exposes a minimal API: startup status + retry, `openExternal` (https only). Later slices
+  add `showNotification`, `selectFolder`, `openInEditor`.
+- The packaged renderer is served from `app://work-assistant` (custom protocol) with a strict
+  CSP; routing uses a hash router so it works the same from the dev server.
+- Feature modules (`src/modules/<id>/`) export a `FeatureModule` registered in
+  `src/app/modules.ts`; eslint-plugin-boundaries enforces that they import only
+  `src/shared` and themselves.
 
 ## 6. Process lifecycle
 
-1. Electron main starts → ensures Postgres is reachable (see 06) → picks a free port →
+1. Electron main starts → ensures Postgres is reachable (`WA_DATABASE_URL`, or the managed
+   Docker container on `127.0.0.1:54329` with a keychain-protected password; see 06) → picks a free port →
    generates a random session token → spawns backend `work-assistant-server` with
    `WA_PORT=N` and `WA_SESSION_TOKEN=T` in its environment (not on the command line, which
    other processes can read) → waits on `/api/v1/health`.
