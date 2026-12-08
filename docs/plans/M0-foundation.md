@@ -29,7 +29,7 @@ from the first commit.
 | S0.1 | Repo tooling | `Makefile` (`dev`, `check`, `test`, `lint`, `gen-api`, `new-module`, `db-up`), `docker-compose.yml` (pgvector pg16 on 127.0.0.1), `.editorconfig`, `.pre-commit-config.yaml` (ruff, eslint, prettier, gitleaks), PR template with requirement IDs, CI skeleton, spec updates for the decisions above | `make db-up` starts Postgres; CI runs |
 | S0.2 | Backend skeleton | `backend/` uv project (Python 3.13), FastAPI app factory, `pydantic-settings`, structlog, `GET /api/v1/health`, token auth middleware, CLI entry `work-assistant-server --port --token`, ruff + mypy strict, pytest | `make test` green; server starts and answers health with token |
 | S0.3 | Shared kernel | `Entity`, `AggregateRoot`, `ValueObject`, `DomainEvent`, UUIDv7 ids, `ExternalRef`, `WorkItemRef`, `Period`, `Clock`, `UnitOfWork` and `EventBus` ports, domain errors → problem+json mapping | Unit tests (with hypothesis) for VOs and invariants |
-| S0.4 | Persistence + outbox | Async SQLAlchemy engine/session, Alembic with one version table per schema, `core.outbox`, after-commit dispatcher, in-process event bus | Integration tests against real Postgres (testcontainers) |
+| S0.4 | Persistence + outbox | Async SQLAlchemy engine/session, Alembic with one version table per schema, `core.outbox`, after-commit dispatcher, in-process event bus | Integration tests against real Postgres |
 | S0.5 | Module system | `ModuleDefinition` protocol, module registry + `enabled_modules`, dependency-injector container, architecture tests + **import-linter** contracts (layers, module isolation, pure domain) | A dummy module plugs in with zero edits outside its folder; arch tests fail on a forbidden import |
 | S0.6 | Jobs | procrastinate on Postgres, worker started with the server, `JobDefinition` from modules, periodic job support | Test job runs and retries |
 | S0.7 | Events stream | `GET /api/v1/events/stream` (SSE) fed by the outbox, `Last-Event-ID` replay | Integration test receives replayed + live events |
@@ -45,8 +45,10 @@ from the first commit.
 Each skill lives in `.claude/skills/<name>/SKILL.md` with templates next to it.
 
 ## Testing in this environment
-Integration tests need Docker (testcontainers). Where Docker is not available to Claude,
-those tests run in CI (GitHub Actions Postgres service) and on Cintia's Mac.
+Integration tests run against the Postgres in `WA_TEST_DATABASE_URL` (decided in S0.4,
+instead of testcontainers): `make db-up` locally, the Postgres service in CI, or
+`.claude/skills/finish-slice/scripts/local-postgres.sh` where Docker Hub is unreachable.
+CI sets `WA_REQUIRE_DB=1`, so a missing database fails the run instead of skipping tests.
 
 ## Not in M0
 Real feature modules (M1+), code signing/notarization, auto-update, the agent runtime.

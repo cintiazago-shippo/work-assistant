@@ -7,6 +7,11 @@ DESKTOP := desktop
 HAS_BACKEND := $(wildcard $(BACKEND)/pyproject.toml)
 HAS_DESKTOP := $(wildcard $(DESKTOP)/package.json)
 
+# Local databases (docker compose `db` service). Override in the environment if needed.
+WA_DB_PORT ?= 5433
+export WA_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistant@127.0.0.1:$(WA_DB_PORT)/work_assistant
+export WA_TEST_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistant@127.0.0.1:$(WA_DB_PORT)/work_assistant_test
+
 .PHONY: help
 help: ## Show available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -27,7 +32,10 @@ endif
 db-up: ## Start local Postgres (Docker)
 	docker compose up -d db
 	@until docker compose exec -T db pg_isready -U work_assistant >/dev/null 2>&1; do sleep 1; done
-	@echo "Postgres ready on 127.0.0.1:$${WA_DB_PORT:-5433}"
+	@docker compose exec -T db psql -U work_assistant -d postgres -tAc \
+		"SELECT 1 FROM pg_database WHERE datname='work_assistant_test'" | grep -q 1 \
+		|| docker compose exec -T db createdb -U work_assistant work_assistant_test
+	@echo "Postgres ready on 127.0.0.1:$(WA_DB_PORT) (databases: work_assistant, work_assistant_test)"
 db-down: ## Stop local Postgres (data is kept in the volume)
 	docker compose down
 db-logs: ## Tail Postgres logs
@@ -77,7 +85,7 @@ arch: ## Architecture rules (import-linter, boundaries)
 ifneq ($(HAS_BACKEND),)
 	cd $(BACKEND) && if [ -f .importlinter ]; then uv run lint-imports; fi
 endif
-test: ## All tests
+test: ## All tests (start the database first: make db-up)
 ifneq ($(HAS_BACKEND),)
 	cd $(BACKEND) && uv run pytest
 endif
@@ -93,6 +101,14 @@ ifneq ($(HAS_BACKEND),)
 	cd $(BACKEND) && uv run pytest -m integration
 endif
 check: lint typecheck arch test ## Everything CI runs — run before opening a PR
+
+# ---------------------------------------------------------------- migrations
+.PHONY: migrate migration
+migrate: ## Apply all migrations to the dev database
+	cd $(BACKEND) && uv run work-assistant-migrate upgrade
+migration: ## New migration: make migration schema=<schema> m="<message>"
+	@test -n "$(schema)" -a -n "$(m)" || (echo 'usage: make migration schema=<schema> m="<message>"'; exit 1)
+	cd $(BACKEND) && uv run work-assistant-migrate upgrade && uv run work-assistant-migrate revision --schema $(schema) -m "$(m)"
 
 # ---------------------------------------------------------------- codegen
 .PHONY: gen-api new-module

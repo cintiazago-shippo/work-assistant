@@ -6,8 +6,9 @@ set -euo pipefail
 base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
 [ -z "$base" ] && exit 0
 
-changed="$(git diff --name-only --diff-filter=MD "$base" -- 'backend/migrations/versions/' || true)"
-staged="$(git diff --cached --name-only --diff-filter=MD -- 'backend/migrations/versions/' || true)"
+pattern=':(glob)backend/src/**/migrations/versions/*.py'
+changed="$(git diff --name-only --diff-filter=MD "$base" -- "$pattern" || true)"
+staged="$(git diff --cached --name-only --diff-filter=MD -- "$pattern" || true)"
 all="$(printf '%s\n%s\n' "$changed" "$staged" | sed '/^$/d' | sort -u)"
 
 if [ -n "$all" ]; then

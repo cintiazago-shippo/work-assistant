@@ -12,7 +12,13 @@ TEST_TOKEN = "test-token-0123456789abcdef"
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(session_token=SecretStr(TEST_TOKEN), log_json=False)
+    # Explicit values + no .env file: unit tests must not depend on the environment.
+    return Settings(
+        session_token=SecretStr(TEST_TOKEN),
+        database_url=None,
+        log_json=False,
+        _env_file=None,
+    )
 
 
 @pytest.fixture

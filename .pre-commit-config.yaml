@@ -47,5 +47,5 @@ repos:
         name: merged migrations are immutable
         entry: scripts/check-migrations-immutable.sh
         language: script
-        files: ^backend/migrations/versions/
+        files: ^backend/src/.*/migrations/versions/
         pass_filenames: false

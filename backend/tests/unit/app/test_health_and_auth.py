@@ -14,6 +14,7 @@ async def test_health_returns_ok_and_version(client: httpx.AsyncClient) -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert body["version"]
+    assert body["database"] == "not_configured"
 
 
 async def test_request_without_token_is_rejected(client: httpx.AsyncClient) -> None:
