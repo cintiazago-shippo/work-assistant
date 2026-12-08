@@ -1,0 +1,125 @@
+# 03 — Domain Model
+
+Status: Draft
+
+## 1. Bounded contexts (context map)
+
+```
+                    ┌──────────────┐
+                    │  Dashboard   │  (read-only composition / BFF)
+                    └──────▲───────┘
+        widgets/queries via module facades + events
+ ┌────────┬────────┬───────┴──┬─────────┬──────────┬──────────┐
+ │ Todos  │ Tasks  │Incidents │ Reviews │  Study   │Performance│
+ └───┬────┴───┬────┴────┬─────┴────┬────┴────┬─────┴────▲─────┘
+     │        │ uses    │ uses     │ uses    │ uses     │ consumes
+     │        ▼         ▼          ▼         ▼          │ ActivityRecorded
+     │   ┌─────────────────────────────────────────┐    │
+     │   │ Platform: Agents · MCP hub · Integrations│    │
+     │   └─────────────────────────────────────────┘    │
+     └──────────────── domain events ──▶ Activity log ──┘
+```
+
+- **Shared kernel**: ids, `WorkItemRef`, `ExternalRef`, `Outcome`, time/period value objects,
+  `DomainEvent` base. Kept deliberately small.
+- **Platform contexts** (Agents, Integrations, Activity) are *capabilities* used by
+  feature modules; they know nothing about features.
+- **Performance** is downstream of everyone: it only consumes `ActivityRecorded` events
+  and module facades. It never calls into features to change them.
+
+## 2. Shared kernel
+
+| Type | Kind | Description |
+|------|------|-------------|
+| `EntityId` (UUIDv7) | VO | Time-sortable ids for all aggregates |
+| `ExternalRef` | VO | `{system: jira|github|slack|sentry|newrelic|incidentio|url, key, url}` e.g. Jira `CET-123`, PR `org/repo#42` |
+| `WorkItemRef` | VO | Polymorphic pointer to any item in the app: `{module, type, id}` — used by todos, activity, links |
+| `Outcome` | Entity (owned) | Result of work: `{kind: pull_request|document|summary|commit|comment|report|other, title, ref: ExternalRef?, content_md?, created_at}` |
+| `Priority` | VO | `low|medium|high|urgent` |
+| `Period` | VO | `{kind: day|week|month, start, end}` in user TZ |
+| `Tag` | VO | free text label, normalized lowercase |
+
+## 3. Aggregates per context
+
+### Todos (F7)
+- **Todo** (AR): `id, title, notes?, status(open|done|cancelled), due_date(day), priority,
+  order_key (fractional index), link: WorkItemRef?, external: ExternalRef?, tags, completed_at`.
+- Invariant: `completed_at` set iff `status=done`. Carry-over: open todos with past
+  `due_date` are "overdue", never silently moved.
+
+### Tasks (F3)
+- **Task** (AR): `id, title, description_md, source: ExternalRef? (Jira), status
+  (backlog|planning|in_progress|in_review|done|cancelled), repos: [RepoRef], plan: Plan?,
+  checklist: [ChecklistItem], outcomes: [Outcome], agent_runs: [AgentRunId], time_spent`.
+- **Plan** (VO): ordered `steps[]{title, description, status, agent_run_id?}` + `spec_md`.
+- Invariant: cannot move to `done` while an agent run is `running`.
+
+### Incidents (F2)
+- **Investigation** (AR): `id, kind(incident|bug), title, severity(SEV1..SEV4 | P1..P4),
+  source: ExternalRef?, status(open|investigating|mitigated|resolved|closed), signals: [Signal],
+  timeline: [TimelineEntry], hypotheses: [Hypothesis], root_cause_md?, outcomes`.
+- **Signal** (VO): evidence like stack trace, log query, metric link, Slack thread.
+- **Hypothesis** (Entity): `statement, confidence(0-1), evidence_refs, status(open|confirmed|rejected)`.
+- Invariant: `resolved` requires a `root_cause_md` or explicit "unknown" flag.
+
+### Reviews (F4)
+- **ReviewRequest** (AR): `id, pr: ExternalRef(github), repo, author, title, size(+/-),
+  requested_at, status(pending|in_progress|commented|approved|changes_requested|dismissed),
+  ai_review: AiReview?, my_comments_draft: [DraftComment], waited_time`.
+- **AiReview** (VO): `summary, risk_level, findings[]{file, line, severity, category, message,
+  suggestion?}`, produced by an agent run.
+- Invariant: draft comments are never posted without explicit user action.
+
+### Study (F5)
+- **StudySubject** (AR): `id, title, goal, depth(overview|deep), status(researching|ready|archived),
+  sources: [Source], summary_md?, notes: [Note], questions: [string]`.
+- **Source** (Entity): `kind(article|blog_post|paper|book|video|docs|repo), title, url,
+  author?, published_at?, summary_md, key_points[], relevance(0-1), read_status`.
+- **Note** (Entity): user-authored markdown, embedding for semantic search.
+
+### Performance (F6)
+- **Goal** (AR): `id, period: Period, title, metric?{type, target}, progress, status, links: [WorkItemRef]`.
+- **DailyReview** (AR): `id, date, activity_snapshot, accomplishments_md, blockers_md,
+  ai_suggestions[]{title, rationale, action}, mood/energy (1-5, optional), plan_for_tomorrow[]`.
+- **FocusSession** (Entity, P1): start/end, linked item.
+
+### Platform: Agents
+- **AgentRun** (AR): `id, profile_id, owner: WorkItemRef, status(queued|running|waiting_approval
+  |succeeded|failed|cancelled|interrupted), workspace (worktree path?), instructions,
+  transcript (stream of events), tool_calls, approvals_requested, outcomes, cost{tokens, usd},
+  started_at, finished_at`.
+- **AgentProfile** (entity/config): see 04.
+
+### Platform: Activity
+- **ActivityEntry**: `id, occurred_at, kind, item: WorkItemRef, summary, metadata` —
+  an append-only log fed by domain events from all modules. Source of truth for F6.
+
+## 4. Domain events (integration events)
+
+Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
+
+| Event | Emitted when | Main consumers |
+|-------|--------------|---------------|
+| `Todos.TodoCompleted` | todo done | Activity, Performance, Dashboard |
+| `Tasks.TaskStatusChanged` | status changes | Activity, Dashboard |
+| `Tasks.OutcomeAdded` | PR/doc linked | Activity, Performance |
+| `Agents.AgentRunStarted/Progressed/Finished/ApprovalRequested` | agent lifecycle | owning module, Dashboard, notifications |
+| `Incidents.InvestigationOpened/Resolved` | | Activity, Dashboard |
+| `Reviews.ReviewRequested/ReviewSubmitted` | | Activity, Dashboard |
+| `Study.SubjectReady` | research finished | Activity, notifications |
+| `Performance.DailyReviewCompleted` | day closed | Dashboard |
+| `Performance.GoalProgressed` | | Dashboard |
+
+All events are persisted via the outbox and forwarded to the UI over SSE.
+
+## 5. Ubiquitous language
+
+| Term | Meaning |
+|------|---------|
+| **Task** | A unit of engineering work to implement (usually a Jira ticket). |
+| **Investigation** | Analysis of an incident or bug. |
+| **Agent run** | One execution of an AI agent with a profile, owned by a work item. |
+| **Outcome** | A concrete deliverable produced by work: PR, doc, summary, comment. |
+| **Approval** | User consent required before an agent performs a side-effecting action. |
+| **Daily review** | End-of-day reflection: what happened, what to change tomorrow. |
+| **Subject** | A study topic researched by agents. |

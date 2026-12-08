@@ -1,0 +1,16 @@
+# 07 — Security & Privacy
+
+Status: Draft
+
+| ID | Requirement |
+|----|-------------|
+| SEC-NFR-01 | Backend binds to `127.0.0.1` only, random port, per-launch bearer token. CORS restricted to the app origin. |
+| SEC-NFR-02 | Secrets (LLM API key, MCP tokens) stored in the OS keychain (`keyring` in Python / `safeStorage` in Electron); never in Postgres, logs or config files. |
+| SEC-NFR-03 | Electron hardening: `contextIsolation`, `sandbox`, no `nodeIntegration`, strict CSP, `setWindowOpenHandler` → open external links in the default browser, validate IPC senders. |
+| SEC-NFR-04 | Agents run code only inside their worktree/temp dir; shell commands follow an allowlist per profile; network access for code agents limited to what MCP servers provide (P1: run in a container/sandbox). |
+| SEC-NFR-05 | Side-effecting external actions need explicit approval (see 04 §5); everything is audited in `agents.run_events`. |
+| SEC-NFR-06 | Logs redact tokens, emails and secrets (structlog processor + gitleaks-like patterns). |
+| SEC-NFR-07 | Incident data may contain customer data: incident signals are stored locally only and excluded from any telemetry; a "redact before sending to LLM" option for PII patterns. |
+| SEC-NFR-08 | Performance/personal data never leaves the machine except the LLM call for the daily review (can be disabled → local heuristics only). |
+| SEC-NFR-09 | Dependencies scanned in CI (pip-audit, npm audit / Dependabot); signed & notarized macOS builds. |
+| SEC-NFR-10 | Company policies: the user configures which LLM provider/account is allowed for work data (e.g. company Anthropic org key). |

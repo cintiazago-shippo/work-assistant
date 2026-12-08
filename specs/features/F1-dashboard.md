@@ -1,0 +1,53 @@
+# F1 — Dashboard
+
+Status: Draft · Module: `dashboard` · Context prefix: `DSH`
+
+## Purpose
+The home screen. In one glance: what to do now, what is waiting for me, what agents are
+doing, and how the day/week is going. Everything used most is **one click or one shortcut**
+away.
+
+## Layout (default)
+```
+┌ Greeting · date · "Start day" / "End day" button · focus timer ───────────────┐
+├─────────────────────────┬──────────────────────────┬──────────────────────────┤
+│ TODAY'S TODOS (F7)      │ WAITING FOR YOU          │ TODAY'S GOALS (F6)       │
+│ quick add · top 7       │ approvals · review reqs  │ progress bars            │
+│                         │ · mentions               │ week/month mini          │
+├─────────────────────────┼──────────────────────────┼──────────────────────────┤
+│ ACTIVE TASKS (F3)       │ RUNNING AGENTS           │ INCIDENTS (F2)           │
+│ status · next step ·    │ live status, cost,       │ open/active, severity,   │
+│ linked PRs + CI status  │ jump to log              │ on-call badge            │
+├─────────────────────────┴──────────────────────────┼──────────────────────────┤
+│ REVIEW QUEUE (F4) oldest first, size, wait time    │ STUDY: continue reading  │
+└────────────────────────────────────────────────────┴──────────────────────────┘
+```
+
+## Functional requirements
+| ID | P | Requirement |
+|----|---|-------------|
+| DSH-FR-01 | P0 | Show widgets contributed by modules (`WidgetProvider`) in a responsive grid. |
+| DSH-FR-02 | P0 | "Waiting for you" aggregates: pending agent approvals, review requests assigned to me, agent runs finished and not yet reviewed. Count also shown in status bar & tray. |
+| DSH-FR-03 | P0 | Quick actions bar: New todo, New task (from Jira key), New investigation, Review next PR, New study subject, End day. Each has a shortcut. |
+| DSH-FR-04 | P0 | Widgets update live via SSE events (no manual refresh). |
+| DSH-FR-05 | P1 | User can reorder, hide/show and resize widgets; layout persisted. |
+| DSH-FR-06 | P1 | "Most used" ranking: the app tracks navigation/actions (locally) and promotes the user's top 5 items/actions into a "Pinned & frequent" strip. Users can pin manually. |
+| DSH-FR-07 | P1 | Start-of-day flow: shows yesterday's suggestions + plan for today, carries over unfinished todos (with confirmation), asks to confirm today's goals. |
+| DSH-FR-08 | P2 | Calendar strip with today's meetings and free focus blocks. |
+
+## Non-functional
+- DSH-NFR-01: Dashboard API `GET /dashboard` responds < 300 ms using cached/synced data;
+  external data shows "last synced" time and never blocks rendering.
+- DSH-NFR-02: A failing widget provider renders an error tile, not a broken page.
+
+## Acceptance criteria
+- **Given** two agent runs waiting for approval **when** I open the dashboard **then**
+  "Waiting for you" shows 2 and clicking an item opens the approval card.
+- **Given** I press `⌘⇧T` while another app is focused **then** a quick-add todo window
+  appears and the new todo shows on the dashboard immediately.
+- **Given** a new module registers a widget **then** it appears on the dashboard without
+  changing dashboard module code.
+
+## Design notes
+- Dashboard module is a **read-only composition** (BFF): it calls module facades/widget
+  providers; it owns only the layout preferences and usage stats.

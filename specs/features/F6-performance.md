@@ -1,0 +1,48 @@
+# F6 — Performance & Goals
+
+Status: Draft · Module: `performance` · Context prefix: `PRF`
+
+## Purpose
+Close every day with a clear picture of what I accomplished, understand where time went,
+get concrete suggestions to accomplish more tomorrow, and keep day/week/month goals
+visible and measurable. Private to me.
+
+## Data sources (read-only)
+- Activity log (`platform/activity`): todos completed, tasks status changes, outcomes (PRs
+  opened/merged, docs), reviews submitted, investigations progressed, study sessions,
+  agent runs and their cost, manual activity entries (meetings, pairing, interruptions).
+- Optional: calendar (meetings vs focus time), focus sessions.
+
+## Goals
+| ID | P | Requirement |
+|----|---|-------------|
+| PRF-FR-01 | P0 | Create goals for **day / week / month**: title, optional measurable metric (e.g. "merge 3 PRs", "review 5 PRs", "study 2h", "close 10 todos") or manual checkbox; link goals to items (task, subject). |
+| PRF-FR-02 | P0 | Metric goals update progress automatically from activity events; manual goals updated by me. |
+| PRF-FR-03 | P0 | Goal hierarchy: daily goals can roll up into weekly, weekly into monthly (optional link). |
+| PRF-FR-04 | P1 | Templates of recurring goals (e.g. every week "review ≥ 8 PRs"). |
+
+## End-of-day review
+| ID | P | Requirement |
+|----|---|-------------|
+| PRF-FR-10 | P0 | "End day" (button / `⌘⇧E` / optional reminder at configured time) opens the Daily Review. |
+| PRF-FR-11 | P0 | **Day summary** auto-generated: accomplishments grouped by section, outcomes with links, goals hit/missed, todos done vs planned, carried-over items, agent runs and cost. |
+| PRF-FR-12 | P0 | I can add reflections: blockers, what went well, energy/mood (1–5, optional), interruptions. |
+| PRF-FR-13 | P0 | `day-coach` produces **3–5 concrete, actionable suggestions** for tomorrow with rationale based on data (e.g. "3 reviews waited > 24 h — block 30 min at 10:00 for reviews"; "planned 9 todos, finished 4 — plan max 5"; "2 agent runs failed on missing test setup — add CLAUDE.md test instructions to repo X"). |
+| PRF-FR-14 | P0 | Accept suggestions → become tomorrow's todos or goals in one click. Draft tomorrow's plan (top 3 priorities). |
+| PRF-FR-15 | P0 | Reviews are stored; history view by day. |
+| PRF-FR-16 | P1 | **Weekly & monthly reports**: trends (throughput, review latency, focus vs meetings, goal completion %), highlights; exportable markdown (e.g. for 1:1s / brag doc). |
+| PRF-FR-17 | P1 | Insights page with charts: outcomes per day, time per section, goal completion rate, carry-over rate. |
+| PRF-FR-18 | P2 | Focus sessions (Pomodoro-like) linked to items; DND during sessions. |
+
+## Non-functional
+- PRF-NFR-01: Works without LLM (heuristic suggestions) if the user disables AI for this module.
+- PRF-NFR-02: Suggestions must reference the data they are based on (no generic advice).
+- PRF-NFR-03: All data local; never shared (SEC-NFR-08).
+
+## Acceptance criteria
+- **Given** I completed 4 todos, merged 1 PR and submitted 2 reviews today **when** I end the
+  day **then** the summary lists all of them with links, and goal "review 2 PRs" is shown as hit.
+- **Given** the coach suggests an action **when** I accept it **then** a todo for tomorrow is
+  created and shown in the next start-of-day flow.
+- **Given** a weekly goal "merge 3 PRs" **when** the 3rd PR merges **then** progress shows
+  100 % and `Performance.GoalProgressed` is emitted.
