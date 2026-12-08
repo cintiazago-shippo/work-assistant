@@ -6,7 +6,7 @@ export const DATABASE = {
   container: 'work-assistant-db',
   image: 'pgvector/pgvector:pg16',
   volume: 'work_assistant_pgdata',
-  /** Host port, bound to 127.0.0.1 only. Unusual on purpose: avoids clashing with 5432/5433. */
+  /** Host port, bound to 127.0.0.1 only. Unusual on purpose: avoids clashing with other Postgres servers. */
   hostPort: 54329,
   user: 'work_assistant',
   database: 'work_assistant',

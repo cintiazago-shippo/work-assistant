@@ -7,8 +7,14 @@ DESKTOP := desktop
 HAS_BACKEND := $(wildcard $(BACKEND)/pyproject.toml)
 HAS_DESKTOP := $(wildcard $(DESKTOP)/package.json)
 
-# Local databases (docker compose `db` service). Override in the environment if needed.
-WA_DB_PORT ?= 5433
+# Local settings: copy .env.example to .env to change ports (check them with `make ports`).
+-include .env
+
+# Development ports. Unusual on purpose so they don't clash with other projects.
+WA_DB_PORT ?= 54330
+WA_RENDERER_PORT ?= 51730
+WA_BACKEND_DEV_PORT ?= 58765
+export WA_DB_PORT WA_RENDERER_PORT WA_BACKEND_DEV_PORT
 export WA_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistant@127.0.0.1:$(WA_DB_PORT)/work_assistant
 export WA_TEST_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistant@127.0.0.1:$(WA_DB_PORT)/work_assistant_test
 
@@ -26,6 +32,20 @@ ifneq ($(HAS_DESKTOP),)
 	cd $(DESKTOP) && npm ci
 endif
 	@command -v pre-commit >/dev/null && pre-commit install || echo "pre-commit not installed: 'brew install pre-commit' then re-run 'make setup'"
+
+# ---------------------------------------------------------------- ports
+.PHONY: ports
+ports: ## Show whether the development ports are free on this machine
+	@for entry in "WA_DB_PORT=$(WA_DB_PORT):dev Postgres (make db-up)" \
+		"WA_RENDERER_PORT=$(WA_RENDERER_PORT):Vite dev server (make dev)" \
+		"WA_BACKEND_DEV_PORT=$(WA_BACKEND_DEV_PORT):standalone backend (make dev-backend)" \
+		"54329=54329:the app's own Postgres container"; do \
+		name=$${entry%%=*}; rest=$${entry#*=}; port=$${rest%%:*}; what=$${rest#*:}; \
+		owner=$$(lsof -nP -iTCP:$$port -sTCP:LISTEN 2>/dev/null | awk 'NR==2 {print $$1 " (pid " $$2 ")"}'); \
+		if [ -z "$$owner" ]; then status="free"; else status="IN USE by $$owner"; fi; \
+		printf "  %-20s %-6s %-40s %s\n" "$$name" "$$port" "$$what" "$$status"; \
+	done
+	@echo "  Change a port by setting it in .env (see .env.example)."
 
 # ---------------------------------------------------------------- database
 .PHONY: db-up db-down db-logs db-psql
@@ -53,7 +73,7 @@ e2e: ## Build the desktop app and run the end-to-end smoke test (needs make db-u
 	cd $(DESKTOP) && npm run build && npm run e2e
 dev-backend: ## Run only the backend with auto-reload
 ifneq ($(HAS_BACKEND),)
-	cd $(BACKEND) && uv run work-assistant-server --reload --port 8765 --token dev-token
+	cd $(BACKEND) && uv run work-assistant-server --reload --port $(WA_BACKEND_DEV_PORT) --token dev-token
 else
 	@echo "backend/ not created yet (slice S0.2)"
 endif

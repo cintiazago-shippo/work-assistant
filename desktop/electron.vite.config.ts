@@ -21,7 +21,8 @@ export default defineConfig({
     root: resolve(import.meta.dirname, 'src'),
     resolve: { alias: { '@': resolve(import.meta.dirname, 'src') } },
     plugins: [react(), tailwindcss()],
-    server: { port: 5173, strictPort: true },
+    // Unusual default port (see .env.example / `make ports`); WA_RENDERER_PORT overrides it.
+    server: { port: Number(process.env['WA_RENDERER_PORT'] ?? 51730), strictPort: true },
     build: { rollupOptions: { input: resolve(import.meta.dirname, 'src/index.html') } },
   },
 })

@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: work_assistant
       POSTGRES_DB: work_assistant
     ports:
-      - "127.0.0.1:${WA_DB_PORT:-5433}:5432"
+      - "127.0.0.1:${WA_DB_PORT:-54330}:5432"
     volumes:
       - work_assistant_dev_pgdata:/var/lib/postgresql/data
     healthcheck:

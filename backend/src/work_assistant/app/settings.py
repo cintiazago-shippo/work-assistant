@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="WA_", env_file=".env", extra="ignore")
 
     host: Literal["127.0.0.1"] = "127.0.0.1"  # never bind to other interfaces (SEC-NFR-01)
-    port: int = Field(default=8765, ge=1, le=65535)
+    port: int = Field(default=58765, ge=1, le=65535)
     session_token: SecretStr = Field(min_length=16)
     log_level: LogLevel = "INFO"
     log_json: bool = True
@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     #: Background jobs run at the same time by the in-process worker.
     jobs_concurrency: int = Field(default=2, ge=1, le=16)
     allowed_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:5173", "app://work-assistant"]
+        default_factory=lambda: ["http://localhost:51730", "app://work-assistant"]
     )
 
     @cached_property

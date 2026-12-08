@@ -28,5 +28,8 @@ release/
 !.env.example
 .claude/settings.local.json
 
+# TypeScript build caches
+*.tsbuildinfo
+
 # Local data
 pgdata/

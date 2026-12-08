@@ -19,7 +19,7 @@ from the first commit.
 | Week start | **Monday** (weekly goals and reports) |
 | App name | **Work Assistant** |
 | macOS bundle id | **com.cintiazago.workassistant** |
-| Dev DB port | 5433 on 127.0.0.1 (avoids clashing with a Postgres on 5432); override with `WA_DB_PORT` |
+| Dev ports | Postgres 54330, Vite 51730, standalone backend 58765 (uncommon, to avoid clashing with other projects); override in `.env`, check with `make ports` |
 | Session token | Passed in `WA_SESSION_TOKEN` env var, not on the command line |
 | Managed database | Container `work-assistant-db` on `127.0.0.1:54329`, volume `work_assistant_pgdata`; password generated once, stored encrypted with the OS keychain (S0.8) |
 | TypeScript | 6.0.x (typescript-eslint does not support 7 yet) (S0.8) |
