@@ -72,12 +72,14 @@ async def test_save_get_rename_and_event_handler(app: FastAPI, client: httpx.Asy
     assert stale.status_code == 412
     assert stale.json()["code"] == "CONCURRENCY_CONFLICT"
 
-    # The outbox dispatcher delivers BookmarkSaved to the module's handler after commit.
-    for _ in range(50):
-        if notifier(app).messages:
+    # After commit the outbox delivers BookmarkSaved to the module's handlers; one of them
+    # enqueues the verify_link job, which the background worker then runs.
+    expected = {"Saved: Clean Arch", "Checked: https://ca.dev"}
+    for _ in range(100):
+        if set(notifier(app).messages) >= expected:
             break
         await asyncio.sleep(0.05)
-    assert notifier(app).messages == ["Saved: Clean Arch"]
+    assert sorted(notifier(app).messages) == sorted(expected)
 
 
 async def test_domain_errors_become_problem_responses(client: httpx.AsyncClient) -> None:

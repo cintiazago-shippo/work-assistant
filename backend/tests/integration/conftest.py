@@ -18,6 +18,12 @@ from work_assistant.shared_kernel.infrastructure.migrator import MigrationSource
 
 TEST_DB_URL = os.environ.get("WA_TEST_DATABASE_URL")
 EXAMPLE_PACKAGE = "tests.support.modules"
+JOB_TABLES = [
+    "procrastinate_events",
+    "procrastinate_periodic_defers",
+    "procrastinate_jobs",
+    "procrastinate_workers",
+]
 
 
 def all_migration_sources() -> list[MigrationSource]:
@@ -65,7 +71,8 @@ async def db(migrated: str) -> AsyncIterator[Database]:
         if source.metadata is not None
         for t in source.metadata.tables.values()
     ]
+    tables += [f"core.{t}" for t in JOB_TABLES]
     async with database.engine.begin() as conn:
-        await conn.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY"))
+        await conn.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
     yield database
     await database.dispose()

@@ -3,10 +3,13 @@
 from dependency_injector import containers, providers
 
 from tests.support.modules.bookmarks.application.use_cases import (
+    DailyDigest,
+    EnqueueLinkCheck,
     GetBookmarkHandler,
     NotifyWhenSaved,
     RenameBookmarkHandler,
     SaveBookmarkHandler,
+    VerifyLink,
 )
 from tests.support.modules.bookmarks.infrastructure.repository import (
     InMemoryNotifier,
@@ -33,3 +36,7 @@ class BookmarksContainer(containers.DeclarativeContainer):
     )
     get_bookmark = providers.Factory(GetBookmarkHandler, uow=unit_of_work.provider)
     notify_when_saved = providers.Factory(NotifyWhenSaved, notifier=notifier)
+    enqueue_link_check = providers.Factory(EnqueueLinkCheck, jobs=core.job_queue)
+
+    verify_link = providers.Factory(VerifyLink, notifier=notifier)
+    daily_digest = providers.Factory(DailyDigest, notifier=notifier)

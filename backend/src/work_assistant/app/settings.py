@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     timezone: str = Field(default_factory=tzlocal.get_localzone_name)
     #: None = every installed module. A list enables only those (others stay migrated).
     enabled_modules: list[str] | None = None
+    #: Background jobs run at the same time by the in-process worker.
+    jobs_concurrency: int = Field(default=2, ge=1, le=16)
     allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "app://work-assistant"]
     )

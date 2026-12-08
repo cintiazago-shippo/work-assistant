@@ -13,6 +13,7 @@ from work_assistant.shared_kernel.infrastructure.clock import SystemClock
 from work_assistant.shared_kernel.infrastructure.db import Database
 from work_assistant.shared_kernel.infrastructure.event_bus import InProcessEventBus
 from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
+from work_assistant.shared_kernel.infrastructure.jobs import ProcrastinateJobQueue
 from work_assistant.shared_kernel.infrastructure.outbox import OutboxDispatcher
 from work_assistant.shared_kernel.infrastructure.uow import SqlAlchemyUnitOfWork
 
@@ -25,6 +26,12 @@ def _dispatcher(
     db: Database | None, registry: EventRegistry, bus: InProcessEventBus
 ) -> OutboxDispatcher | None:
     return OutboxDispatcher(db, registry, bus) if db is not None else None
+
+
+def _job_queue(url: str | None, timezone: ZoneInfo, concurrency: int) -> ProcrastinateJobQueue:
+    if url:
+        return ProcrastinateJobQueue.for_database(url, timezone, concurrency=concurrency)
+    return ProcrastinateJobQueue.in_memory(timezone)
 
 
 def _required_db(db: Database | None) -> Database:
@@ -40,11 +47,15 @@ def _notify(dispatcher: OutboxDispatcher | None) -> Callable[[], None] | None:
 class CoreContainer(containers.DeclarativeContainer):
     config = providers.Configuration(strict=True)
 
-    clock = providers.Singleton(SystemClock, timezone=providers.Factory(ZoneInfo, config.timezone))
+    user_timezone = providers.Singleton(ZoneInfo, config.timezone)
+    clock = providers.Singleton(SystemClock, timezone=user_timezone)
     event_registry = providers.Singleton(EventRegistry)
     event_bus = providers.Singleton(InProcessEventBus)
     database = providers.Singleton(_database, config.database_url)
     outbox_dispatcher = providers.Singleton(_dispatcher, database, event_registry, event_bus)
+    job_queue = providers.Singleton(
+        _job_queue, config.database_url, user_timezone, config.jobs_concurrency
+    )
 
     # Building blocks for module units of work (see SqlAlchemyUnitOfWork subclasses).
     required_database = providers.Callable(_required_db, database)

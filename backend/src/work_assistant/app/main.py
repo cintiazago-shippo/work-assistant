@@ -27,21 +27,27 @@ def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Fa
     core = application.core
     db = core.database()
     dispatcher = core.outbox_dispatcher()
+    jobs = core.job_queue()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if db is not None and dispatcher is not None:
             await asyncio.to_thread(upgrade_all, db.url, application.migration_sources())
             dispatcher.start()
+        await jobs.open()
+        if db is not None:
+            jobs.start_worker()
         log.info(
             "backend.started",
             port=settings.port,
             database=db is not None,
             modules=[m.module.name for m in application.modules],
+            jobs=jobs.job_names,
         )
         try:
             yield
         finally:
+            await jobs.close()  # stops the worker first; running jobs get 5 s to finish
             if dispatcher is not None:
                 await dispatcher.stop()
             if db is not None:

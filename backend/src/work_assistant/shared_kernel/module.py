@@ -4,7 +4,7 @@ A module lives in ``work_assistant/modules/<name>/`` and exposes ``MODULE`` in i
 ``module.py``. Adding a module never requires editing other modules or the app: the
 registry discovers it, and ``app/bootstrap.py`` wires what it declares here.
 
-Every extension point has a default, so new extension points (jobs, agent profiles,
+Every extension point has a default, so new extension points (agent profiles,
 MCP tools, dashboard widgets, search providers) can be added later without breaking
 existing modules.
 """
@@ -20,9 +20,12 @@ from dependency_injector import containers
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
+from work_assistant.shared_kernel.application.jobs import JobDefinition
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.infrastructure.migrator import MigrationSource
+
+__all__ = ["EventSubscription", "JobDefinition", "Module"]
 
 
 @dataclass(frozen=True)
@@ -65,4 +68,8 @@ class Module[C: containers.DeclarativeContainer](ABC):
         return ()
 
     def event_handlers(self, container: C) -> Sequence[EventSubscription[Any]]:
+        return ()
+
+    def jobs(self, container: C) -> Sequence[JobDefinition]:
+        """Background and scheduled jobs. Names must start with ``<name>.``."""
         return ()

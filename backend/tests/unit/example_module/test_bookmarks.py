@@ -8,12 +8,15 @@ import pytest
 
 from tests.support.modules.bookmarks.application.ports import BookmarkRepository
 from tests.support.modules.bookmarks.application.use_cases import (
+    DailyDigest,
+    EnqueueLinkCheck,
     GetBookmarkHandler,
     NotifyWhenSaved,
     RenameBookmark,
     RenameBookmarkHandler,
     SaveBookmark,
     SaveBookmarkHandler,
+    VerifyLink,
 )
 from tests.support.modules.bookmarks.domain.bookmark import (
     Bookmark,
@@ -163,3 +166,31 @@ async def test_saved_event_notifies() -> None:
     await NotifyWhenSaved(notifier)(event)
 
     assert notifier.messages == ["Saved: Spec"]
+
+
+class FakeJobQueue:
+    def __init__(self) -> None:
+        self.enqueued: list[tuple[str, dict[str, Any]]] = []
+
+    async def enqueue(self, job: str, **kwargs: Any) -> None:
+        self.enqueued.append((job, kwargs))
+
+
+async def test_saved_event_enqueues_a_link_check() -> None:
+    jobs = FakeJobQueue()
+    event = BookmarkSaved(aggregate_id="b1", occurred_at=NOW, title="T", url="https://s.dev")
+
+    await EnqueueLinkCheck(jobs)(event)
+
+    assert jobs.enqueued == [
+        ("bookmarks.verify_link", {"bookmark_id": "b1", "url": "https://s.dev"})
+    ]
+
+
+async def test_jobs_notify() -> None:
+    notifier = InMemoryNotifier()
+
+    await VerifyLink(notifier)(bookmark_id="b1", url="https://s.dev")
+    await DailyDigest(notifier)(timestamp=1_800_000_000)
+
+    assert notifier.messages == ["Checked: https://s.dev", "Digest for 1800000000"]

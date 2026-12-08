@@ -10,7 +10,7 @@ from tests.support.modules.bookmarks.domain.bookmark import (
     BookmarkId,
     BookmarkSaved,
 )
-from work_assistant.shared_kernel.application.ports import Clock
+from work_assistant.shared_kernel.application.ports import Clock, JobQueue
 
 type UowFactory = Callable[[], BookmarksUnitOfWork]
 
@@ -102,3 +102,39 @@ class NotifyWhenSaved:
 
     async def __call__(self, event: BookmarkSaved) -> None:
         await self._notifier.notify(f"Saved: {event.title}")
+
+
+class EnqueueLinkCheck:
+    """Event handler that hands slow work to a background job."""
+
+    def __init__(self, jobs: JobQueue) -> None:
+        self._jobs = jobs
+
+    async def __call__(self, event: BookmarkSaved) -> None:
+        await self._jobs.enqueue(
+            "bookmarks.verify_link", bookmark_id=event.aggregate_id, url=event.url
+        )
+
+
+# ------------------------------------------------------------------ jobs
+
+
+class VerifyLink:
+    """Job ``bookmarks.verify_link``. Idempotent: checking twice is harmless."""
+
+    def __init__(self, notifier: Notifier) -> None:
+        self._notifier = notifier
+
+    async def __call__(self, bookmark_id: str, url: str) -> None:
+        # A real module would fetch the URL through a port here.
+        await self._notifier.notify(f"Checked: {url}")
+
+
+class DailyDigest:
+    """Scheduled job ``bookmarks.daily_digest`` (receives the scheduled Unix ``timestamp``)."""
+
+    def __init__(self, notifier: Notifier) -> None:
+        self._notifier = notifier
+
+    async def __call__(self, timestamp: int) -> None:
+        await self._notifier.notify(f"Digest for {timestamp}")
