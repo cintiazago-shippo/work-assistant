@@ -11,6 +11,7 @@ from work_assistant.app import health
 from work_assistant.app.logging import configure_logging
 from work_assistant.app.security import SessionTokenMiddleware
 from work_assistant.app.settings import Settings
+from work_assistant.shared_kernel.interface.problems import install_problem_handlers
 
 API_PREFIX = "/api/v1"
 
@@ -43,5 +44,6 @@ def create_app(settings: Settings) -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "If-Match", "Last-Event-ID"],
     )
 
+    install_problem_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
     return app

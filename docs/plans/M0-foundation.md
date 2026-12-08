@@ -16,6 +16,11 @@ from the first commit.
 | Frontend lint/format | **ESLint + Prettier** (+ `eslint-plugin-boundaries`) |
 | Build targets | **macOS Intel + Apple Silicon** (universal); unsigned until signing is decided |
 | Backend DI | **dependency-injector**, wired only in `app/bootstrap.py` |
+| Week start | **Monday** (weekly goals and reports) |
+| App name | **Work Assistant** |
+| macOS bundle id | **com.cintiazago.workassistant** |
+| Dev DB port | 5433 on 127.0.0.1 (avoids clashing with a Postgres on 5432); override with `WA_DB_PORT` |
+| Session token | Passed in `WA_SESSION_TOKEN` env var, not on the command line |
 
 ## Slices (one PR each, in order)
 
