@@ -25,6 +25,19 @@ const app = await electron.launch({
 })
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
+/** Screenshots are diagnostics: retry once, never fail the test (virtual displays are flaky). */
+async function screenshot(window, name) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await window.screenshot({ path: join(shots, name) })
+      return
+    } catch (error) {
+      if (attempt === 2) console.log(`note - screenshot ${name} skipped: ${error.message}`)
+      else await new Promise((r) => setTimeout(r, 1000))
+    }
+  }
+}
+
 function check(condition, message) {
   if (!condition) throw new Error(`FAILED: ${message}`)
   console.log(`ok - ${message}`)
@@ -38,7 +51,7 @@ try {
   await window.getByRole('navigation').first().waitFor({ timeout: 90_000 })
   await window.getByText('Database: ok').waitFor({ timeout: 30_000 })
   check(true, 'backend started and status bar shows the database as ok')
-  await window.screenshot({ path: join(shots, 'dashboard.png') })
+  await screenshot(window, 'dashboard.png')
 
   const labels = await window.getByRole('navigation').getByRole('link').allInnerTexts()
   check(
@@ -57,7 +70,7 @@ try {
     (await window.getByText(/http:\/\/127\.0\.0\.1:\d+\/api\/v1/).count()) === 1,
     'settings shows the backend address',
   )
-  await window.screenshot({ path: join(shots, 'settings.png') })
+  await screenshot(window, 'settings.png')
 
   const nodeIntegration = await window.evaluate(() => typeof window.require)
   check(nodeIntegration === 'undefined', 'renderer has no Node.js access')
