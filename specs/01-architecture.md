@@ -181,8 +181,9 @@ desktop/
 ## 6. Process lifecycle
 
 1. Electron main starts → ensures Postgres is reachable (see 06) → picks a free port →
-   generates a random session token → spawns backend `work-assistant-server --port N
-   --token T` → waits on `/health`.
+   generates a random session token → spawns backend `work-assistant-server` with
+   `WA_PORT=N` and `WA_SESSION_TOKEN=T` in its environment (not on the command line, which
+   other processes can read) → waits on `/api/v1/health`.
 2. Renderer receives `{url, token}` via preload and builds the API client.
 3. On quit: main sends `POST /admin/shutdown`, waits for graceful stop
    (agent runs are checkpointed, see 04), then kills process if needed.

@@ -1,0 +1,34 @@
+"""Application settings, loaded from environment variables prefixed with ``WA_``.
+
+The session token is passed by the Electron main process through the environment
+(``WA_SESSION_TOKEN``), not the command line, so it does not show up in process lists.
+"""
+
+from functools import cached_property
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="WA_", env_file=".env", extra="ignore")
+
+    host: Literal["127.0.0.1"] = "127.0.0.1"  # never bind to other interfaces (SEC-NFR-01)
+    port: int = Field(default=8765, ge=1, le=65535)
+    session_token: SecretStr = Field(min_length=16)
+    log_level: LogLevel = "INFO"
+    log_json: bool = True
+    data_dir: Path = Path.home() / ".work-assistant"
+    database_url: str | None = None
+    enabled_modules: list[str] = Field(default_factory=list)
+    allowed_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "app://work-assistant"]
+    )
+
+    @cached_property
+    def logs_dir(self) -> Path:
+        return self.data_dir / "logs"
