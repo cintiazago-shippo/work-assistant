@@ -1,9 +1,14 @@
+import textwrap
+from pathlib import Path
+
+import pytest
 from pydantic import SecretStr
 
 from tests.conftest import TEST_TOKEN
 from tests.support.modules.bookmarks.domain.bookmark import BookmarkSaved
 from work_assistant.app.bootstrap import bootstrap
 from work_assistant.app.main import create_app
+from work_assistant.app.module_registry import ModuleLoadError
 from work_assistant.app.settings import Settings
 
 EXAMPLE = "tests.support.modules"
@@ -49,3 +54,49 @@ def test_clock_uses_the_configured_timezone() -> None:
     application = bootstrap(settings(timezone="Asia/Tokyo"), EXAMPLE)
 
     assert str(application.core.clock().user_timezone()) == "Asia/Tokyo"
+
+
+def test_module_jobs_are_registered() -> None:
+    application = bootstrap(settings(), EXAMPLE)
+
+    assert application.core.job_queue().job_names == [
+        "bookmarks.daily_digest",
+        "bookmarks.verify_link",
+    ]
+
+
+def test_jobs_must_be_named_after_their_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "badjobs" / "sloppy").mkdir(parents=True)
+    (tmp_path / "badjobs" / "__init__.py").write_text("")
+    (tmp_path / "badjobs" / "sloppy" / "__init__.py").write_text("")
+    (tmp_path / "badjobs" / "sloppy" / "module.py").write_text(
+        textwrap.dedent(
+            """
+            from dependency_injector import containers
+            from work_assistant.shared_kernel.module import JobDefinition, Module
+
+            class C(containers.DeclarativeContainer):
+                pass
+
+            async def run() -> None:
+                pass
+
+            class M(Module[C]):
+                name = "sloppy"
+
+                def create_container(self, core):
+                    return C()
+
+                def jobs(self, container):
+                    return [JobDefinition("other.run", run)]
+
+            MODULE = M()
+            """
+        )
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    with pytest.raises(ModuleLoadError, match=r"must start with 'sloppy\.'"):
+        bootstrap(settings(), "badjobs")

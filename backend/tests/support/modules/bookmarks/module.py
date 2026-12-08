@@ -12,7 +12,7 @@ from tests.support.modules.bookmarks.infrastructure.tables import metadata
 from tests.support.modules.bookmarks.interface.router import build_router
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
-from work_assistant.shared_kernel.module import EventSubscription, Module
+from work_assistant.shared_kernel.module import EventSubscription, JobDefinition, Module
 
 
 class BookmarksModule(Module[BookmarksContainer]):
@@ -38,7 +38,16 @@ class BookmarksModule(Module[BookmarksContainer]):
         return [BookmarkSaved, BookmarkRenamed]
 
     def event_handlers(self, container: BookmarksContainer) -> Sequence[EventSubscription[Any]]:
-        return [EventSubscription(BookmarkSaved, container.notify_when_saved())]
+        return [
+            EventSubscription(BookmarkSaved, container.notify_when_saved()),
+            EventSubscription(BookmarkSaved, container.enqueue_link_check()),
+        ]
+
+    def jobs(self, container: BookmarksContainer) -> Sequence[JobDefinition]:
+        return [
+            JobDefinition("bookmarks.verify_link", container.verify_link(), retries=3),
+            JobDefinition("bookmarks.daily_digest", container.daily_digest(), cron="0 18 * * 1-5"),
+        ]
 
 
 MODULE = BookmarksModule()

@@ -7,6 +7,7 @@ from sqlalchemy import text
 from tests.conftest import TEST_TOKEN
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
+from work_assistant.shared_kernel.infrastructure.migrator import core_migration_source
 
 
 async def test_startup_migrates_and_health_reports_database_ok(migrated: str) -> None:
@@ -26,7 +27,9 @@ async def test_startup_migrates_and_health_reports_database_ok(migrated: str) ->
         ) as client:
             body = (await client.get("/api/v1/health")).json()
 
-    assert version == "0001"
+    versions = core_migration_source().script_location / "versions"
+    head = max(f.name[:4] for f in versions.glob("[0-9][0-9][0-9][0-9]_*.py"))
+    assert version == head
     assert body == {"status": "ok", "version": body["version"], "database": "ok"}
 
 

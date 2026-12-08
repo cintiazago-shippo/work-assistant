@@ -53,6 +53,22 @@ class UnitOfWork(Protocol):
     async def rollback(self) -> None: ...
 
 
+type JsonValue = str | int | float | bool | list["JsonValue"] | dict[str, "JsonValue"] | None
+
+
+class JobQueue(Protocol):
+    """Runs work in the background, outside the request (specs/01 §7).
+
+    Jobs are declared by modules (``Module.jobs``) and run by the in-process worker with
+    retries. Arguments must be JSON-serializable. Jobs may run more than once: make them
+    idempotent.
+    """
+
+    async def enqueue(self, job: str, **kwargs: JsonValue) -> None:
+        """Queue ``job`` (e.g. ``"bookmarks.verify_link"``). Raises ``LookupError`` if unknown."""
+        ...
+
+
 type EventHandler[E: DomainEvent] = Callable[[E], Awaitable[None]]
 
 

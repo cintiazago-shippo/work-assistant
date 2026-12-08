@@ -76,7 +76,9 @@ def include_name_for(schema: str) -> Callable[[str | None, str, object], bool]:
         if type_ == "schema":
             return name == schema
         if type_ == "table":
-            return name != "alembic_version"
+            # Alembic's own table and procrastinate's tables (created from vendored SQL,
+            # not from our metadata) are not compared.
+            return name != "alembic_version" and not (name or "").startswith("procrastinate_")
         return True
 
     return include_name

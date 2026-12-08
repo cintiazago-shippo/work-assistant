@@ -10,7 +10,12 @@ from typing import Any
 from dependency_injector import containers
 from fastapi import APIRouter
 
-from work_assistant.app.module_registry import DEFAULT_PACKAGE, discover_modules, select_enabled
+from work_assistant.app.module_registry import (
+    DEFAULT_PACKAGE,
+    ModuleLoadError,
+    discover_modules,
+    select_enabled,
+)
 from work_assistant.app.settings import Settings
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.infrastructure.migrator import (
@@ -49,19 +54,32 @@ def migration_sources_for(modules: list[Module[Any]]) -> list[MigrationSource]:
 
 def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Application:
     core = CoreContainer()
-    core.config.from_dict({"database_url": settings.database_url, "timezone": settings.timezone})
+    core.config.from_dict(
+        {
+            "database_url": settings.database_url,
+            "timezone": settings.timezone,
+            "jobs_concurrency": settings.jobs_concurrency,
+        }
+    )
 
     installed = discover_modules(modules_package)
     enabled = select_enabled(installed, settings.enabled_modules)
 
     registry = core.event_registry()
     bus = core.event_bus()
+    job_queue = core.job_queue()
     loaded: list[LoadedModule] = []
     for module in enabled:
         container = module.create_container(core)
         registry.register(*module.event_types())
         for subscription in module.event_handlers(container):
             bus.subscribe(subscription.event_type, subscription.handler)
+        for job in module.jobs(container):
+            if not job.name.startswith(f"{module.name}."):
+                raise ModuleLoadError(
+                    f"job {job.name!r} of module {module.name!r} must start with '{module.name}.'"
+                )
+            job_queue.register(job)
         loaded.append(LoadedModule(module, container, list(module.routers(container))))
 
     return Application(core=core, modules=loaded, installed=installed)

@@ -133,8 +133,8 @@ class Module[C: DeclarativeContainer](ABC):
     def routers(self, container: C) -> Sequence[APIRouter]: ...  # mounted at /api/v1/<name>
     def event_types(self) -> Sequence[type[DomainEvent]]: ...
     def event_handlers(self, container: C) -> Sequence[EventSubscription]: ...
-    # Added by later slices: jobs (S0.6), agent_profiles, mcp_tools,
-    # dashboard_widgets, search_providers.
+    def jobs(self, container: C) -> Sequence[JobDefinition]: ...  # "<name>.<job>", optional cron
+    # Added by later slices: agent_profiles, mcp_tools, dashboard_widgets, search_providers.
 ```
 
 A module's folder contains `domain/ application/ infrastructure/ interface/`, plus
@@ -203,7 +203,7 @@ desktop/
 | Concern | Approach |
 |---------|----------|
 | Events | Domain events collected on aggregates → dispatched after commit via **transactional outbox** → in-process bus → handlers & SSE. |
-| Background work | Postgres-backed job queue (`procrastinate`) — agent runs, syncs, daily review generation, schedulers. No Redis needed. |
+| Background work | Postgres-backed job queue (`procrastinate`, tables in `core`) — agent runs, syncs, daily review generation, schedulers. No Redis needed. Use cases enqueue through the `JobQueue` port; modules declare jobs (`JobDefinition`, optional cron in the user's timezone); the worker runs inside the backend process (`WA_JOBS_CONCURRENCY`, default 2). |
 | Config | `pydantic-settings` + `~/.work-assistant/config.toml`; secrets in OS keychain. |
 | Logging | `structlog` JSON logs to `~/.work-assistant/logs`, correlation id per request/agent run. |
 | Observability | OpenTelemetry traces optional (off by default), local metrics page in Settings. |
