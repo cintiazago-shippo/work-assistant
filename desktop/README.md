@@ -2,6 +2,8 @@
 
 Electron + React (TypeScript). Architecture: `specs/01-architecture.md` §5–6.
 
+Needs Node 22.12+ (`.nvmrc`); `make` stops with instructions on older versions.
+
 ```bash
 make db-up        # from the repo root: dev Postgres in Docker (port 54330; `make ports` checks)
 make dev          # Electron + Vite dev server; the app starts the backend with `uv`
