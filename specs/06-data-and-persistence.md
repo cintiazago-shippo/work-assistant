@@ -21,7 +21,12 @@ Status: Draft
 
 ## Migrations
 - Alembic with separate version tables per schema (`<schema>.alembic_version`),
-  so modules evolve independently. `make migrate` runs all in dependency order.
+  so modules evolve independently. Each owner keeps its history next to its code in
+  `<owner>/infrastructure/migrations/` (e.g. `shared_kernel/infrastructure/migrations/` for
+  `core`), so adding a module needs no edits elsewhere. Revision ids are sequential per
+  schema (`0001`, `0002`, ...).
+- `make migrate` applies all (core first); `make migration schema=<s> m="..."` autogenerates
+  one. A test fails if table definitions and migrations drift apart.
 - Backend runs pending migrations on startup (with a backup prompt before destructive ones).
 
 ## Search
