@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { type ComponentType, useState } from 'react'
 import { createHashRouter, Navigate, RouterProvider } from 'react-router'
 
+import { WINDOW_ROUTE_PREFIX } from '@/shared/bridge'
 import { useLiveUpdates } from '@/shared/events/live'
 import type { FeatureModule } from '@/shared/modules/types'
 
@@ -29,17 +30,37 @@ function LiveUpdates() {
   return null
 }
 
+/** `#/window/todos/quick-add` → the `quick-add` window of the `todos` module. */
+export function moduleWindow(
+  modules: FeatureModule[],
+  hash: string,
+): ComponentType | null | undefined {
+  if (!hash.startsWith(WINDOW_ROUTE_PREFIX)) return undefined // not a module window
+  const [moduleId, name] = hash.slice(WINDOW_ROUTE_PREFIX.length).split('/')
+  const module = modules.find((m) => m.id === moduleId)
+  return (name ? module?.windows?.[name] : undefined) ?? null
+}
+
 export function App({ modules = registeredModules }: { modules?: FeatureModule[] }) {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } }),
   )
-  const [router] = useState(() => createRouter(modules))
+  const [Window] = useState(() => moduleWindow(modules, window.location.hash))
+  const [router] = useState(() => (Window === undefined ? createRouter(modules) : null))
 
   return (
-    <StartupGate>
+    <StartupGate compact={Window !== undefined}>
       <QueryClientProvider client={queryClient}>
-        <LiveUpdates />
-        <RouterProvider router={router} />
+        {Window === undefined && router ? (
+          <>
+            <LiveUpdates />
+            <RouterProvider router={router} />
+          </>
+        ) : Window ? (
+          <Window />
+        ) : (
+          <p className="p-4 text-red-600">Unknown window {window.location.hash}</p>
+        )}
       </QueryClientProvider>
     </StartupGate>
   )

@@ -31,12 +31,28 @@ export interface WorkAssistantBridge {
   retryStartup(): Promise<void>
   /** Open an https URL in the default browser. */
   openExternal(url: string): Promise<void>
+  /**
+   * Tell the main process that data of `module` changed (a live event arrived), so the
+   * menu bar counters refresh. Fire and forget.
+   */
+  reportChange(module: string): void
+  /** Hide the window this page runs in (quick-add window). */
+  closeWindow(): void
+  /** Called each time this window is shown again (e.g. by the quick-add shortcut). */
+  onWindowShown(listener: () => void): () => void
   platform: 'darwin' | 'win32' | 'linux'
 }
+
+/** Small windows modules open, addressed as `<module>/<name>` (e.g. `todos/quick-add`). */
+export const WINDOW_ROUTE_PREFIX = '#/window/'
+export const QUICK_ADD_WINDOW = 'todos/quick-add'
 
 export const IPC = {
   getStartupStatus: 'startup:get-status',
   startupStatus: 'startup:status',
   retryStartup: 'startup:retry',
   openExternal: 'shell:open-external',
+  reportChange: 'events:changed',
+  closeWindow: 'window:close',
+  windowShown: 'window:shown',
 } as const

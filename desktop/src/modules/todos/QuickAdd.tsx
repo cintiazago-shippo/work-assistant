@@ -5,7 +5,7 @@ import { ApiError } from '@/shared/api/client'
 import { useDebounced } from '@/shared/lib/useDebounced'
 import { cn } from '@/shared/ui/cn'
 
-import { type ParsedTodo, useAddTodo, useParsedTodo } from './api'
+import { type ParsedTodo, type Todo, useAddTodo, useParsedTodo } from './api'
 import { formatDue } from './format'
 import { PriorityBadge } from './PriorityBadge'
 
@@ -44,12 +44,27 @@ export function QuickAdd({
   autoFocus,
   className,
   ref,
+  onAdded,
+  onEscape,
+  resetKey,
 }: {
   autoFocus?: boolean
   className?: string
   ref?: Ref<HTMLInputElement>
+  /** After a todo was added (the quick-add window closes itself). */
+  onAdded?: (todo: Todo) => void
+  /** Esc on an empty field. */
+  onEscape?: () => void
+  /** Changing it clears the field (window shown again). */
+  resetKey?: number
 }) {
   const [text, setText] = useState('')
+  const [lastReset, setLastReset] = useState(resetKey)
+  if (resetKey !== lastReset) {
+    // Reset during render (not in an effect) so the old text never flashes.
+    setLastReset(resetKey)
+    setText('')
+  }
   const debounced = useDebounced(text.trim())
   const preview = useParsedTodo(debounced)
   const add = useAddTodo()
@@ -57,7 +72,12 @@ export function QuickAdd({
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!text.trim() || add.isPending) return
-    add.mutate(text, { onSuccess: () => setText('') })
+    add.mutate(text, {
+      onSuccess: (todo) => {
+        setText('')
+        onAdded?.(todo)
+      },
+    })
   }
 
   const error = add.error ?? (debounced && preview.error instanceof ApiError ? preview.error : null)
@@ -77,7 +97,9 @@ export function QuickAdd({
             add.reset()
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setText('')
+            if (e.key !== 'Escape') return
+            if (text) setText('')
+            else onEscape?.()
           }}
           className="h-full flex-1 bg-transparent outline-none placeholder:text-zinc-400"
         />

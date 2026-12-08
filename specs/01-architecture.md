@@ -174,6 +174,9 @@ export interface FeatureModule {
 }
 ```
 
+A module can also contribute small **windows** (`windows: {name: Component}`), opened by the
+main process at `#/window/<module>/<name>` without the shell (e.g. `todos/quick-add`).
+
 Frontend modules are discovered from `src/modules/*/index.tsx` (each exports
 `featureModule`); planned sections without a module yet come from `src/app/sections.json`
 and show a placeholder page.

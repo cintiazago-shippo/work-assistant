@@ -23,7 +23,7 @@ const app = await electron.launch({
     ...(isLinuxCi ? ['--no-sandbox'] : []),
     ...(executablePath ? [] : [join(import.meta.dirname, '..', 'out', 'main', 'index.js')]),
   ],
-  env: { ...process.env, WA_DATABASE_URL: databaseUrl },
+  env: { ...process.env, WA_DATABASE_URL: databaseUrl, WA_E2E: '1' },
   timeout: 60_000,
 })
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -97,6 +97,44 @@ try {
   await window.getByRole('status').getByRole('button', { name: 'Undo' }).click()
   await window.getByRole('listitem', { name: `${title} CET-1` }).waitFor()
   check(true, 'delete then Undo restores the todo')
+
+  // Quick add from anywhere (TOD-FR-04): the window the global shortcut opens.
+  check(
+    await app.evaluate(({ globalShortcut }) =>
+      globalShortcut.isRegistered('CommandOrControl+Shift+T'),
+    ),
+    'the global quick-add shortcut is registered',
+  )
+  const [quickWindow] = await Promise.all([
+    app.waitForEvent('window'),
+    app.evaluate(() => globalThis.workAssistantE2E.showQuickAdd()),
+  ])
+  const quickTitle = `Quick ${Date.now()}`
+  const quickInput = quickWindow.getByRole('textbox', { name: 'New todo' })
+  await quickInput.waitFor()
+  await quickInput.fill(`${quickTitle} !high`)
+  await quickWindow.getByLabel('Preview').getByText('high').waitFor()
+  await screenshot(quickWindow, 'quick-add.png')
+  const leftBefore = await app.evaluate(() => globalThis.workAssistantE2E.todosLeft())
+  await quickInput.press('Enter')
+  await window.getByRole('tab', { name: /Today/ }).click()
+  await window.getByRole('listitem', { name: quickTitle }).waitFor({ timeout: 10_000 })
+  check(true, 'the quick-add window adds a todo that shows up in the main window live')
+  check(
+    (await app.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
+    )) === 1,
+    'the quick-add window closes after adding',
+  )
+  let leftAfter = leftBefore
+  for (let i = 0; i < 50 && leftAfter === leftBefore; i++) {
+    await window.waitForTimeout(100)
+    leftAfter = await app.evaluate(() => globalThis.workAssistantE2E.todosLeft())
+  }
+  check(
+    leftAfter === leftBefore + 1,
+    `the menu bar count goes up (${leftBefore} → ${leftAfter} todos left today)`,
+  )
 
   await window.keyboard.press(`${modifier}+,`)
   await window.getByText('Backend version').waitFor()
