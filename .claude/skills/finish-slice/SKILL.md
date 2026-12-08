@@ -39,6 +39,13 @@ gh pr create --draft --base <previous-slice-branch-or-main> \
 Fill `templates/pr-body.md` (it mirrors `.github/pull_request_template.md`); tick only the
 boxes that are actually true. Base a stacked PR on the previous slice branch.
 
+If `gh pr create` fails because GraphQL is unavailable (Claude cloud sessions), use REST:
+```bash
+gh api repos/cintiazago-shippo/work-assistant/pulls -f title="<title>" \
+  -f head=<branch> -f base=<base> -F draft=true -F body=@<pr-body-file> --jq .html_url
+```
+Push with `git -c push.negotiate=true push -u origin <branch>` from a shallow clone.
+
 ## 5. Report
 Tell the user: PR link, what the slice delivers, test results, and any decision you took
 that the spec did not cover (ask instead of deciding when it is not obvious).
