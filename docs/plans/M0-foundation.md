@@ -14,7 +14,7 @@ from the first commit.
 | Task runner | **make** |
 | Python | **3.13** (managed by uv) |
 | Frontend lint/format | **ESLint + Prettier** (+ `eslint-plugin-boundaries`) |
-| Build targets | **macOS Intel + Apple Silicon**: one DMG per architecture (S0.11: the frozen backend is a native binary per arch); ad-hoc signed, not notarized (no Apple Developer account) |
+| Build targets | **macOS Intel + Apple Silicon**: one DMG per architecture (S0.11: the frozen backend is a native binary per arch); ad-hoc signed, not notarized (no Apple Developer account); **built locally** with `make package` (release workflow deferred) |
 | Backend DI | **dependency-injector**, wired only in `app/bootstrap.py` |
 | Week start | **Monday** (weekly goals and reports) |
 | App name | **Work Assistant** |

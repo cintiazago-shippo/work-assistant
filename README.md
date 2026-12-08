@@ -18,19 +18,16 @@ docs/       # plans, guides
 .claude/    # Claude Code commands, sub-agents, settings
 ```
 
-## Install (macOS)
+## Install (macOS, local build)
 Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/) (the app keeps its
-data in a local Postgres container it manages).
+data in a local Postgres container it manages), plus the development tools below.
 
-1. Download the DMG for your Mac from the latest
-   [release](https://github.com/cintiazago-shippo/work-assistant/releases): `arm64` (Apple
-   Silicon) or `x64` (Intel). Or build it yourself: `make package`.
-2. Drag **Work Assistant** to Applications.
-3. The app is not signed with an Apple Developer account, so the first time: **right-click
-   the app → Open → Open**. If macOS says it "is damaged":
-   ```bash
-   xattr -dr com.apple.quarantine "/Applications/Work Assistant.app"
-   ```
+```bash
+make setup && make package     # builds desktop/release/Work-Assistant-<version>-<arch>.dmg
+```
+Open the DMG and drag **Work Assistant** to Applications. The app is ad-hoc signed (no Apple
+Developer account); a locally built app opens normally. If macOS ever blocks it: right-click
+the app → Open, or `xattr -dr com.apple.quarantine "/Applications/Work Assistant.app"`.
 
 ## Development
 Needs Node 22.12+ (`.nvmrc`), [uv](https://docs.astral.sh/uv/) and Docker.
@@ -42,4 +39,3 @@ make check               # lint, types, architecture rules, tests
 make new-module name=x   # new section (see .claude/skills/new-module)
 make package             # build the app for this Mac (desktop/release/*.dmg)
 ```
-Releases: push a tag `vX.Y.Z` → CI builds both DMGs and drafts a GitHub release.

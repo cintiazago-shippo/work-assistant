@@ -44,7 +44,7 @@ Status: Draft
 | API client | `openapi-typescript` + `openapi-fetch` generated from backend OpenAPI |
 | Tests | Vitest + Testing Library; Playwright (Electron) for E2E |
 | Lint/format | ESLint + Prettier + eslint-plugin-boundaries |
-| Packaging | electron-builder: one DMG per architecture (Apple Silicon `arm64`, Intel `x64`; the bundled backend is a native binary per arch, so no universal build), ad-hoc signed, not notarized (no Apple Developer account yet). Tag `v*` → release workflow drafts a GitHub release. Auto-update later |
+| Packaging | electron-builder: one DMG per architecture (Apple Silicon `arm64`, Intel `x64`; the bundled backend is a native binary per arch, so no universal build), ad-hoc signed, not notarized (no Apple Developer account yet). Built locally with `make package` for now; a release workflow (GitHub releases) and auto-update later |
 | Package manager | npm |
 
 ## Data
