@@ -52,3 +52,14 @@ Update the spec if behavior differs, and the plan's slice table after merge.
 - Never put SQLAlchemy/FastAPI/pydantic in `domain/`, or SQLAlchemy/FastAPI in `application/`.
 - The generated `title` field and "Add" form are only an example: replace them.
 - Reserved names: `core`, `public`, `settings`, `system`, `events`, `health`, `app`, `shared`.
+  Platform context names (`activity`, ...) are taken too.
+- Events the user would see in a day summary extend `ActivityEvent` (shared kernel) and
+  describe themselves in `activity()` (kind `<module>.<what_happened>`): the activity log
+  records them without importing the module.
+- Reading another module's queries: use its facade key from `api.py`
+  (`core.facades().get(KEY)`), never its internals.
+- In a module container, read core settings with `core.config.provided["key"]`
+  (`core.config.key` fails on the dependencies placeholder); helper functions in the class
+  body cannot see other providers, so write each provider out.
+- Fakes in unit tests must track loaded aggregates like the real repository does, or
+  committed events go missing.

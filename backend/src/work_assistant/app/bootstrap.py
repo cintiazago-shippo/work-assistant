@@ -63,6 +63,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "database_url": settings.database_url,
             "timezone": settings.timezone,
             "jobs_concurrency": settings.jobs_concurrency,
+            "jira_base_url": settings.jira_base_url,
         }
     )
 

@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     enabled_modules: list[str] | None = None
     #: Background jobs run at the same time by the in-process worker.
     jobs_concurrency: int = Field(default=2, ge=1, le=16)
+    #: Jira site: issue keys in todos link to ``<jira_base_url>/browse/<KEY>`` (M1-D1).
+    jira_base_url: str | None = "https://shippo.atlassian.net"
     allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:51730", "app://work-assistant"]
     )

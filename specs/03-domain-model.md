@@ -42,10 +42,14 @@ Status: Draft
 ## 3. Aggregates per context
 
 ### Todos (F7)
-- **Todo** (AR): `id, title, notes?, status(open|done|cancelled), due_date(day), priority,
-  order_key (fractional index), link: WorkItemRef?, external: ExternalRef?, tags, completed_at`.
-- Invariant: `completed_at` set iff `status=done`. Carry-over: open todos with past
-  `due_date` are "overdue", never silently moved.
+- **Todo** (AR): `id, title, notes?, status(open|done|dropped), due_date(day), priority,
+  order_key (fractional index, C collation), links: [ExternalRef] (found in the title),
+  link: WorkItemRef? (when Tasks/Reviews/... exist), tags, completed_at, deleted_at`.
+- Invariant: `completed_at` set iff `status=done`; a deleted todo can only be restored
+  (purged after 7 days). Carry-over: open todos with past `due_date` are "overdue", never
+  silently moved. A done todo is reopened before it can be dropped.
+- Events: `TodoAdded`, `TodoCompleted`, `TodoReopened`, `TodoDropped`, `TodoRescheduled`
+  (also activity: `todos.todo_*`), `TodoEdited`, `TodoMoved`, `TodoDeleted`, `TodoRestored`.
 
 ### Tasks (F3)
 - **Task** (AR): `id, title, description_md, source: ExternalRef? (Jira), status
