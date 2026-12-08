@@ -233,3 +233,38 @@ async def test_close_ends_open_subscriptions(db: Database) -> None:
 
     await asyncio.wait_for(task, 2)  # ends promptly instead of waiting for the 30 s poll
     assert received == []
+
+
+async def test_event_committed_right_after_connecting_is_delivered(
+    db: Database, registry: EventRegistry
+) -> None:
+    """Regression: the start position is fixed before the response starts, not lazily."""
+    from work_assistant.shared_kernel.interface.events import build_events_router  # noqa: PLC0415
+
+    signal = CommitSignal()
+    stream = EventStream(db, signal, poll_interval=0.05)
+    router = build_events_router(lambda: stream)
+    endpoint = next(r for r in router.routes if getattr(r, "path", "") == "/events/stream")
+
+    class FakeRequest:
+        async def is_disconnected(self) -> bool:
+            return False
+
+    response = await endpoint.endpoint(FakeRequest(), None, None)  # type: ignore[attr-defined]
+    # The client is "connected" now; an event commits before the body is read.
+    await write_note(db, registry, signal, "right after connect")
+
+    chunks: list[str] = []
+
+    async def read_until_delivered() -> None:
+        async for chunk in response.body_iterator:
+            chunks.append(str(chunk))
+            if "right after connect" in chunks[-1]:
+                return
+
+    try:
+        await asyncio.wait_for(read_until_delivered(), timeout=5)
+    except TimeoutError:
+        pytest.fail("the event committed right after connecting was never delivered")
+    finally:
+        stream.close()

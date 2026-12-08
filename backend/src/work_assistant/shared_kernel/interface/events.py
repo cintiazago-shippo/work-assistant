@@ -62,6 +62,10 @@ def build_events_router(stream: Callable[[], EventFeed | None]) -> APIRouter:
         start = last_event_id
         if last_event_id_header and last_event_id_header.isdigit():
             start = int(last_event_id_header)  # a reconnect wins over the initial query
+        if start is None:
+            # Fix the starting point now, before the client sees the response: an event
+            # committed after the client is connected must be delivered, not skipped.
+            start = await event_stream.latest_position()
 
         async def body() -> AsyncIterator[str]:
             yield f"retry: {RECONNECT_MS}\n\n"
