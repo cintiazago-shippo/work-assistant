@@ -30,5 +30,35 @@ export interface FeatureModule {
    * the shell; close with `bridge().closeWindow()`.
    */
   windows?: Record<string, ComponentType>
-  // Added by later slices: widgets (dashboard), commands (command palette), settingsPanel.
+  /** Dashboard widgets (DSH-FR-01): appear on the dashboard without changing it. */
+  widgets?: WidgetDefinition[]
+  /** Buttons in the dashboard's quick actions bar (DSH-FR-03). */
+  quickActions?: QuickAction[]
+  // Added by later slices: commands (command palette), settingsPanel.
+}
+
+/** A dashboard tile. Its data comes from the module's own API (M1-D2). */
+export interface WidgetDefinition {
+  /** Unique across modules, e.g. "todos.today". */
+  id: string
+  title: string
+  /** Position on the dashboard (lower first). */
+  order: number
+  /** Columns it spans on a wide screen (1-3). */
+  span?: 1 | 2 | 3
+  /** Where "View all" goes, e.g. "/todos". */
+  link?: string
+  component: ComponentType
+}
+
+/** A dashboard quick action: navigate to `to`, or `run` something. */
+export interface QuickAction {
+  id: string
+  label: string
+  icon: LucideIcon
+  /** Shown next to the label, e.g. "⌘⇧T". */
+  shortcut?: string
+  order: number
+  to?: string
+  run?: () => void
 }

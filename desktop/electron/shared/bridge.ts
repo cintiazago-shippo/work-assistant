@@ -36,6 +36,8 @@ export interface WorkAssistantBridge {
    * menu bar counters refresh. Fire and forget.
    */
   reportChange(module: string): void
+  /** Open the global quick-add todo window (same as the ⌘⇧T shortcut). */
+  showQuickAdd(): void
   /** Hide the window this page runs in (quick-add window). */
   closeWindow(): void
   /** Called each time this window is shown again (e.g. by the quick-add shortcut). */
@@ -54,5 +56,6 @@ export const IPC = {
   openExternal: 'shell:open-external',
   reportChange: 'events:changed',
   closeWindow: 'window:close',
+  showQuickAdd: 'window:show-quick-add',
   windowShown: 'window:shown',
 } as const

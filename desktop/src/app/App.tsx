@@ -4,6 +4,7 @@ import { createHashRouter, Navigate, RouterProvider } from 'react-router'
 
 import { WINDOW_ROUTE_PREFIX } from '@/shared/bridge'
 import { useLiveUpdates } from '@/shared/events/live'
+import { ModulesProvider } from '@/shared/modules/context'
 import type { FeatureModule } from '@/shared/modules/types'
 
 import { modules as registeredModules } from './modules'
@@ -51,16 +52,18 @@ export function App({ modules = registeredModules }: { modules?: FeatureModule[]
   return (
     <StartupGate compact={Window !== undefined}>
       <QueryClientProvider client={queryClient}>
-        {Window === undefined && router ? (
-          <>
-            <LiveUpdates />
-            <RouterProvider router={router} />
-          </>
-        ) : Window ? (
-          <Window />
-        ) : (
-          <p className="p-4 text-red-600">Unknown window {window.location.hash}</p>
-        )}
+        <ModulesProvider modules={modules}>
+          {Window === undefined && router ? (
+            <>
+              <LiveUpdates />
+              <RouterProvider router={router} />
+            </>
+          ) : Window ? (
+            <Window />
+          ) : (
+            <p className="p-4 text-red-600">Unknown window {window.location.hash}</p>
+          )}
+        </ModulesProvider>
       </QueryClientProvider>
     </StartupGate>
   )

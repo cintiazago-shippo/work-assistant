@@ -47,6 +47,7 @@ export function QuickAdd({
   onAdded,
   onEscape,
   resetKey,
+  placeholder = 'Add a todo…  e.g. Review CET-88 !high #reviews @tomorrow',
 }: {
   autoFocus?: boolean
   className?: string
@@ -57,6 +58,7 @@ export function QuickAdd({
   onEscape?: () => void
   /** Changing it clears the field (window shown again). */
   resetKey?: number
+  placeholder?: string
 }) {
   const [text, setText] = useState('')
   const [lastReset, setLastReset] = useState(resetKey)
@@ -89,7 +91,7 @@ export function QuickAdd({
         <input
           ref={ref}
           aria-label="New todo"
-          placeholder="Add a todo…  e.g. Review CET-88 !high #reviews @tomorrow"
+          placeholder={placeholder}
           autoFocus={autoFocus}
           value={text}
           onChange={(e) => {

@@ -185,6 +185,9 @@ function registerIpc(): void {
   ipcMain.on(IPC.reportChange, (event, module: unknown) => {
     if (fromOurWindow(event) && module === 'todos') counter.refresh()
   })
+  ipcMain.on(IPC.showQuickAdd, (event) => {
+    if (fromOurWindow(event)) quickAdd.show()
+  })
   ipcMain.on(IPC.closeWindow, (event) => {
     if (event.sender === quickAdd.webContents) quickAdd.hide()
   })

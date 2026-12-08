@@ -1,6 +1,6 @@
 # Plan — M1 Daily core
 
-Status: **Approved** (2026-12-08) · Milestone: M1 (specs/12-roadmap.md)
+Status: **Done** — all slices implemented (S1.7 in review), 2026-12-08 · Milestone: M1 (specs/12-roadmap.md)
 
 Goal: plan the day with todos and goals from the dashboard. Exit criteria from the roadmap:
 *can plan the day with todos & goals from the dashboard*.

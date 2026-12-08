@@ -51,14 +51,17 @@ try {
   check((await window.title()) === 'Work Assistant', 'window title is "Work Assistant"')
 
   // Startup screen, then the shell once the backend is healthy.
-  await window.getByRole('navigation').first().waitFor({ timeout: 90_000 })
+  await window.getByRole('complementary', { name: 'Sections' }).waitFor({ timeout: 90_000 })
   await window.getByText('Database: ok').waitFor({ timeout: 30_000 })
   check(true, 'backend started and status bar shows the database as ok')
   await window.getByText('Live', { exact: true }).waitFor({ timeout: 15_000 })
   check(true, 'live event stream connected')
   await screenshot(window, 'dashboard.png')
 
-  const labels = await window.getByRole('navigation').getByRole('link').allInnerTexts()
+  const labels = await window
+    .getByRole('complementary', { name: 'Sections' })
+    .getByRole('link')
+    .allInnerTexts()
   check(
     labels.map((l) => l.split('\n')[0].trim()).join(',') ===
       'Dashboard,Todos,Tasks,Incidents,Reviews,Study,Performance,Settings',
@@ -158,6 +161,31 @@ try {
     .waitFor({ timeout: 10_000 })
   check(true, `checking a todo moves a "close N todos" goal (${before} → ${before + 1})`)
   await screenshot(window, 'goals.png')
+
+  // Dashboard (F1): checking a todo there updates the todos and goals widgets live.
+  await window.keyboard.press(`${modifier}+2`)
+  const dashTodo = `Dashboard todo ${Date.now()}`
+  await window.getByRole('textbox', { name: 'New todo' }).fill(`${dashTodo} !high`)
+  await window.getByRole('textbox', { name: 'New todo' }).press('Enter')
+  await window.getByRole('listitem', { name: dashTodo }).waitFor()
+  await window.keyboard.press(`${modifier}+1`)
+  const todosWidget = window.getByRole('region', { name: "Today's todos" })
+  const goalsWidget = window.getByRole('region', { name: "Today's goals" })
+  await todosWidget.getByRole('listitem', { name: dashTodo }).waitFor()
+  const dashGoal = goalsWidget.getByRole('listitem', { name: 'Close 5 todos' })
+  const goalBefore = Number(await dashGoal.getByRole('progressbar').getAttribute('aria-valuenow'))
+  await screenshot(window, 'dashboard-m1.png')
+  await todosWidget.getByRole('checkbox', { name: `Check ${dashTodo}` }).click()
+  await todosWidget.getByRole('listitem', { name: dashTodo }).waitFor({ state: 'detached' })
+  await dashGoal
+    .getByRole('progressbar')
+    .and(window.locator(`[aria-valuenow="${goalBefore + 1}"]`))
+    .waitFor({ timeout: 10_000 })
+  await window
+    .getByRole('region', { name: 'Recent activity' })
+    .getByText(`Completed ${dashTodo}`)
+    .waitFor({ timeout: 10_000 })
+  check(true, 'checking a todo on the dashboard updates todos, goals and activity live')
 
   await window.keyboard.press(`${modifier}+,`)
   await window.getByText('Backend version').waitFor()
