@@ -154,6 +154,19 @@ migration: ## New migration: make migration schema=<schema> m="<message>"
 	@test -n "$(schema)" -a -n "$(m)" || (echo 'usage: make migration schema=<schema> m="<message>"'; exit 1)
 	cd $(BACKEND) && uv run work-assistant-migrate upgrade && uv run work-assistant-migrate revision --schema $(schema) -m "$(m)"
 
+# ---------------------------------------------------------------- packaging
+.PHONY: backend-binary package audit
+backend-binary: ## Freeze the backend into backend/dist/work-assistant-server (PyInstaller)
+	cd $(BACKEND)/packaging && uv run --group build pyinstaller --noconfirm --clean \
+		--distpath ../dist --workpath ../build work-assistant-server.spec
+package: check-node backend-binary ## Build the desktop app for this machine (macOS: a .dmg in desktop/release/)
+	cd $(DESKTOP) && npm run build && npx electron-builder --publish never
+audit: ## Check backend and desktop dependencies for known vulnerabilities
+	cd $(BACKEND) && uv export -q --no-dev --no-emit-project --format requirements-txt > ../build-requirements.txt \
+		&& uv run pip-audit -r ../build-requirements.txt --disable-pip --progress-spinner off; \
+		status=$$?; rm -f ../build-requirements.txt; exit $$status
+	cd $(DESKTOP) && npm audit --omit=dev --audit-level=high
+
 # ---------------------------------------------------------------- codegen
 .PHONY: gen-api new-module
 API_DIR := $(DESKTOP)/src/shared/api

@@ -35,6 +35,64 @@ jobs:
       - name: Merged migrations are immutable
         run: bash scripts/check-migrations-immutable.sh
 
+  security:
+    # Known vulnerabilities in dependencies (backend and the app's production deps).
+    runs-on: ubuntu-latest
+    needs: detect
+    if: needs.detect.outputs.backend == 'true' && needs.detect.outputs.desktop == 'true'
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13 && uv sync --frozen
+        working-directory: backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: make audit
+
+  package-smoke:
+    # Builds the packaged app (frozen backend inside) on Linux and runs the e2e test on it:
+    # catches missing hidden imports/data files before a macOS release.
+    runs-on: ubuntu-latest
+    needs: detect
+    if: needs.detect.outputs.backend == 'true' && needs.detect.outputs.desktop == 'true'
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: work_assistant
+          POSTGRES_PASSWORD: work_assistant
+          POSTGRES_DB: work_assistant_pkg
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U work_assistant"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.13 && uv sync --frozen --group build
+        working-directory: backend
+      - run: make backend-binary
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci && npm run build && npx electron-builder --linux dir --publish never
+        working-directory: desktop
+      - name: E2E on the packaged app
+        working-directory: desktop
+        env:
+          WA_DATABASE_URL: postgresql+psycopg://work_assistant:work_assistant@localhost:5432/work_assistant_pkg
+          WA_E2E_EXECUTABLE: ${{ github.workspace }}/desktop/release/linux-unpacked/work-assistant-desktop
+        run: xvfb-run -a npm run e2e
+
   backend:
     runs-on: ubuntu-latest
     needs: detect

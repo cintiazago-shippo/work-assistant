@@ -15,10 +15,13 @@ const shots = join(import.meta.dirname, '..', 'out', 'e2e')
 mkdirSync(shots, { recursive: true })
 
 const isLinuxCi = process.platform === 'linux'
+// WA_E2E_EXECUTABLE: test the packaged app (bundled backend) instead of the dev build.
+const executablePath = process.env.WA_E2E_EXECUTABLE
 const app = await electron.launch({
+  ...(executablePath ? { executablePath } : {}),
   args: [
     ...(isLinuxCi ? ['--no-sandbox'] : []),
-    join(import.meta.dirname, '..', 'out', 'main', 'index.js'),
+    ...(executablePath ? [] : [join(import.meta.dirname, '..', 'out', 'main', 'index.js')]),
   ],
   env: { ...process.env, WA_DATABASE_URL: databaseUrl },
   timeout: 60_000,

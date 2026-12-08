@@ -23,7 +23,7 @@ Status: Draft
 | Types | mypy strict | |
 | Tests | pytest, pytest-asyncio, testcontainers (Postgres), hypothesis (domain) | |
 | Arch rules | import-linter | layer + module isolation contracts |
-| Packaging | PyInstaller (one-dir) bundled into the Electron app | |
+| Packaging | PyInstaller one-folder build (`backend/packaging/`), copied into the app as `resources/backend/`; `make backend-binary` | |
 
 ## Desktop / Frontend
 
@@ -44,7 +44,7 @@ Status: Draft
 | API client | `openapi-typescript` + `openapi-fetch` generated from backend OpenAPI |
 | Tests | Vitest + Testing Library; Playwright (Electron) for E2E |
 | Lint/format | ESLint + Prettier + eslint-plugin-boundaries |
-| Packaging | electron-builder: macOS universal dmg (Intel + Apple Silicon) first; auto-update via GitHub Releases later |
+| Packaging | electron-builder: one DMG per architecture (Apple Silicon `arm64`, Intel `x64`; the bundled backend is a native binary per arch, so no universal build), ad-hoc signed, not notarized (no Apple Developer account yet). Tag `v*` → release workflow drafts a GitHub release. Auto-update later |
 | Package manager | npm |
 
 ## Data
