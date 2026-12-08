@@ -23,13 +23,36 @@ help: ## Show available commands
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 # ---------------------------------------------------------------- setup
-.PHONY: setup
+# The desktop build tools (Vite 8, electron-vite) need Node 22.12+ (see .nvmrc).
+NODE_MIN := 22.12.0
+
+.PHONY: check-node
+check-node:
+	@command -v node >/dev/null || { echo "Node.js is not installed. Install Node 22: brew install node@22 (or nvm/fnm: see .nvmrc)"; exit 1; }
+	@node -e 'const [a,b]=process.versions.node.split(".").map(Number),[x,y]="$(NODE_MIN)".split(".").map(Number); process.exit(a>x||(a===x&&b>=y)?0:1)' \
+		|| { echo "Node $$(node --version) is too old: the desktop app needs Node $(NODE_MIN) or newer."; \
+		     echo "  Homebrew: brew install node@22 && brew link --overwrite node@22"; \
+		     echo "  nvm/fnm:  nvm install && nvm use   (reads .nvmrc)"; \
+		     echo "Then reinstall: rm -rf desktop/node_modules && make setup"; exit 1; }
+
+# The electron npm package downloads the Electron app in an install script. If that was
+# skipped (npm ignore-scripts, network/proxy), download it now with a clear error.
+.PHONY: check-electron
+check-electron:
+	@cd $(DESKTOP) && node -e 'require("electron")' >/dev/null 2>&1 || { \
+		echo "Electron is not downloaded yet; downloading it now..."; \
+		node node_modules/electron/install.js || { \
+			echo "Electron download failed. Check your network/proxy (it downloads from github.com)"; \
+			echo "and that 'npm config get ignore-scripts' prints false, then run: make setup"; exit 1; }; }
+
 setup: ## Install all dependencies (backend + desktop) and git hooks
 ifneq ($(HAS_BACKEND),)
 	cd $(BACKEND) && uv sync
 endif
 ifneq ($(HAS_DESKTOP),)
+	@$(MAKE) --no-print-directory check-node
 	cd $(DESKTOP) && npm ci
+	@$(MAKE) --no-print-directory check-electron
 endif
 	@command -v pre-commit >/dev/null && pre-commit install || echo "pre-commit not installed: 'brew install pre-commit' then re-run 'make setup'"
 
@@ -65,11 +88,11 @@ db-psql: ## Open psql on the local database
 
 # ---------------------------------------------------------------- dev
 .PHONY: dev dev-managed-db dev-backend e2e
-dev: ## Run the desktop app (uses the dev database: run make db-up first)
+dev: check-node check-electron ## Run the desktop app (uses the dev database: run make db-up first)
 	cd $(DESKTOP) && npm run dev
-dev-managed-db: ## Run the desktop app with the database it manages itself in Docker (like the real app)
+dev-managed-db: check-node check-electron ## Run the desktop app with the database it manages itself in Docker (like the real app)
 	cd $(DESKTOP) && WA_DATABASE_URL= npm run dev
-e2e: ## Build the desktop app and run the end-to-end smoke test (needs make db-up)
+e2e: check-node check-electron ## Build the desktop app and run the end-to-end smoke test (needs make db-up)
 	cd $(DESKTOP) && npm run build && npm run e2e
 dev-backend: ## Run only the backend with auto-reload
 ifneq ($(HAS_BACKEND),)
