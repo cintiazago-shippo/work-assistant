@@ -7,8 +7,12 @@ DESKTOP := desktop
 HAS_BACKEND := $(wildcard $(BACKEND)/pyproject.toml)
 HAS_DESKTOP := $(wildcard $(DESKTOP)/package.json)
 
-# Local databases (docker compose `db` service). Override in the environment if needed.
+# Local settings: copy .env.example to .env (e.g. WA_DB_PORT=5434 if 5433 is taken).
+-include .env
+
+# Local databases (docker compose `db` service). The port is shared with docker compose.
 WA_DB_PORT ?= 5433
+export WA_DB_PORT
 export WA_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistant@127.0.0.1:$(WA_DB_PORT)/work_assistant
 export WA_TEST_DATABASE_URL ?= postgresql+psycopg://work_assistant:work_assistant@127.0.0.1:$(WA_DB_PORT)/work_assistant_test
 
