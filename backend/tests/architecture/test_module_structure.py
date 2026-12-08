@@ -9,7 +9,7 @@ import pytest
 from work_assistant.app.module_registry import discover_modules
 from work_assistant.shared_kernel.module import Module
 
-PACKAGES = ["work_assistant.modules", "tests.support.modules"]
+PACKAGES = ["work_assistant.platform", "work_assistant.modules", "tests.support.modules"]
 LAYERS = ["domain", "application", "infrastructure", "interface"]
 
 

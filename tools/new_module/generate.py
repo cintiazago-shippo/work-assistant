@@ -91,6 +91,8 @@ def resolve_names(
         raise GeneratorError(f"name {module!r} must be snake_case, e.g. todos or study_notes")
     if module in RESERVED:
         raise GeneratorError(f"name {module!r} is reserved")
+    if (root / "backend" / "src" / "work_assistant" / "platform" / module).is_dir():
+        raise GeneratorError(f"name {module!r} is already used by a platform context")
     entity = entity or singular(module)
     if not SNAKE.match(entity):
         raise GeneratorError(f"entity {entity!r} must be snake_case")

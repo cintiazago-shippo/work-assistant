@@ -14,7 +14,7 @@ from fastapi import APIRouter
 from work_assistant.app.module_registry import (
     DEFAULT_PACKAGE,
     ModuleLoadError,
-    discover_modules,
+    discover_installed,
     select_enabled,
 )
 from work_assistant.app.settings import Settings
@@ -47,7 +47,7 @@ class Application:
 
 
 def migration_sources_for(modules: list[Module[Any]]) -> list[MigrationSource]:
-    """Core first, then every *installed* module (enabled or not), by name.
+    """Core first, then every *installed* module (enabled or not), in the given order.
 
     Disabled modules are still migrated so their schema stays consistent when re-enabled.
     """
@@ -66,18 +66,23 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
         }
     )
 
-    installed = discover_modules(modules_package)
-    enabled = select_enabled(installed, settings.enabled_modules)
+    platform, features = discover_installed(modules_package)
+    installed = platform + features
+    # Platform contexts are always on; ``enabled_modules`` only selects feature modules.
+    enabled = platform + select_enabled(features, settings.enabled_modules)
 
     registry = core.event_registry()
     bus = core.event_bus()
     job_queue = core.job_queue()
+    facades = core.facades()
     for job in core_jobs(core.database()):
         job_queue.register(job)
     loaded: list[LoadedModule] = []
     for module in enabled:
         container = module.create_container(core)
         registry.register(*module.event_types())
+        for key, implementation in module.facades(container).items():
+            facades.register(key, implementation)
         for subscription in module.event_handlers(container):
             bus.subscribe(subscription.event_type, subscription.handler)
         for job in module.jobs(container):

@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import ClassVar
 
+from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.domain.ids import EntityId
+from work_assistant.shared_kernel.domain.values import WorkItemRef
 
 MAX_TITLE = 200
 
@@ -20,10 +22,20 @@ class BookmarkId(EntityId):
 
 
 @dataclass(frozen=True, kw_only=True)
-class BookmarkSaved(DomainEvent):
+class BookmarkSaved(ActivityEvent):
+    """Also part of the activity log: extend ``ActivityEvent`` and describe it."""
+
     event_type: ClassVar[str] = "Bookmarks.BookmarkSaved"
     title: str
     url: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            kind="bookmarks.bookmark_saved",
+            item=WorkItemRef("bookmarks", "bookmark", self.aggregate_id),
+            summary=f"Saved {self.title}",
+            metadata={"url": self.url},
+        )
 
 
 @dataclass(frozen=True, kw_only=True)

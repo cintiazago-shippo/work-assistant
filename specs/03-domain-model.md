@@ -91,8 +91,11 @@ Status: Draft
 - **AgentProfile** (entity/config): see 04.
 
 ### Platform: Activity
-- **ActivityEntry**: `id, occurred_at, kind, item: WorkItemRef, summary, metadata` —
-  an append-only log fed by domain events from all modules. Source of truth for F6.
+- **ActivityEntry**: `id, source_event_id (unique), source_event_type, occurred_at,
+  recorded_at, kind, item: WorkItemRef, summary, metadata` — an append-only log fed by every
+  `ActivityEvent` from all modules, recorded once per source event. Source of truth for F6.
+- Read via `GET /api/v1/activity?from&to&kind` (newest first, cursor pagination) and the
+  `ActivityQueries` facade (`entries`, `count_by_kind` for a period).
 
 ## 4. Domain events (integration events)
 
@@ -100,7 +103,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 
 | Event | Emitted when | Main consumers |
 |-------|--------------|---------------|
-| `Todos.TodoCompleted` | todo done | Activity, Performance, Dashboard |
+| `Todos.TodoCompleted` | todo done | Activity, Dashboard |
 | `Tasks.TaskStatusChanged` | status changes | Activity, Dashboard |
 | `Tasks.OutcomeAdded` | PR/doc linked | Activity, Performance |
 | `Agents.AgentRunStarted/Progressed/Finished/ApprovalRequested` | agent lifecycle | owning module, Dashboard, notifications |
@@ -109,6 +112,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Study.SubjectReady` | research finished | Activity, notifications |
 | `Performance.DailyReviewCompleted` | day closed | Dashboard |
 | `Performance.GoalProgressed` | | Dashboard |
+| `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 
 All events are persisted via the outbox and forwarded to the UI over SSE.
 

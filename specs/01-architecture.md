@@ -134,7 +134,8 @@ class Module[C: DeclarativeContainer](ABC):
     def event_types(self) -> Sequence[type[DomainEvent]]: ...
     def event_handlers(self, container: C) -> Sequence[EventSubscription]: ...
     def jobs(self, container: C) -> Sequence[JobDefinition]: ...  # "<name>.<job>", optional cron
-    # Added by later slices: agent_profiles, mcp_tools, dashboard_widgets, search_providers.
+    def facades(self, container: C) -> Mapping[FacadeKey[Any], object]: ...  # public queries
+    # Added by later slices: agent_profiles, mcp_tools, search_providers.
 ```
 
 A module's folder contains `domain/ application/ infrastructure/ interface/`, plus
@@ -142,9 +143,23 @@ A module's folder contains `domain/ application/ infrastructure/ interface/`, pl
 `module.py` (defines `MODULE`) and `api.py` (public facade for other modules).
 `tests/support/modules/bookmarks/` is the complete reference example.
 
-The registry discovers every package in `work_assistant/modules/`. `enabled_modules`
-(None = all) limits which ones are wired; every installed module is still migrated, so a
-disabled module's schema stays consistent.
+The registry discovers every package in `work_assistant/modules/` (feature modules) and
+`work_assistant/platform/` (platform contexts such as `activity`); both use this contract and
+their names are unique across both. Platform contexts are always on; `enabled_modules`
+(None = all) limits which feature modules are wired. Every installed module is still
+migrated, so a disabled module's schema stays consistent.
+
+**Facades at runtime.** A module's `api.py` declares a protocol and a typed key, e.g.
+`ACTIVITY_QUERIES = FacadeKey[ActivityQueries]("activity.queries")`; the module offers the
+implementation in `facades()` and bootstrap registers it in `core.facades()`. Consumers call
+`core.facades().get(ACTIVITY_QUERIES)` when they run. Feature modules may import a platform
+context only through its `api.py` (import-linter contract).
+
+**Activity.** An event becomes part of the activity log by extending `ActivityEvent`
+(shared kernel) and returning an `ActivityRecord` (`kind` like `todos.todo_completed`,
+`item: WorkItemRef`, `summary`, flat `metadata`) from `activity()`. The `activity` context
+subscribes to that base class, records each source event once and emits
+`Activity.ActivityRecorded`.
 
 ### Frontend contract
 

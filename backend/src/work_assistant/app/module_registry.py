@@ -1,5 +1,5 @@
-"""Discovers modules: every package in ``work_assistant/modules/`` with a ``module.py``
-that defines ``MODULE``."""
+"""Discovers modules: every package in ``work_assistant/modules/`` (feature modules) and
+``work_assistant/platform/`` (platform contexts) with a ``module.py`` that defines ``MODULE``."""
 
 import importlib
 import pkgutil
@@ -10,6 +10,7 @@ from typing import Any
 from work_assistant.shared_kernel.module import Module
 
 DEFAULT_PACKAGE = "work_assistant.modules"
+PLATFORM_PACKAGE = "work_assistant.platform"
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -35,6 +36,19 @@ def discover_modules(package: str = DEFAULT_PACKAGE) -> list[Module[Any]]:
         found.append(module)
     _check_reserved_schemas(found)
     return found
+
+
+def discover_installed(
+    modules_package: str = DEFAULT_PACKAGE,
+) -> tuple[list[Module[Any]], list[Module[Any]]]:
+    """``(platform contexts, feature modules)``. Names are unique across both."""
+    platform = discover_modules(PLATFORM_PACKAGE)
+    features = discover_modules(modules_package)
+    clashes = sorted({m.name for m in platform} & {m.name for m in features})
+    if clashes:
+        names = ", ".join(clashes)
+        raise ModuleLoadError(f"module names already used by platform contexts: {names}")
+    return platform, features
 
 
 def select_enabled(
