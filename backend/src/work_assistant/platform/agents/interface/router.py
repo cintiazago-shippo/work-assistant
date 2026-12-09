@@ -1,5 +1,6 @@
 """HTTP adapter of the agents platform (``/api/v1/agents``)."""
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -52,7 +53,7 @@ class ApprovalResponse(BaseModel):
 
     @staticmethod
     def of(approval: Approval) -> "ApprovalResponse":
-        return ApprovalResponse(**approval.__dict__)
+        return ApprovalResponse(**asdict(approval))
 
 
 class WorkspaceResponse(BaseModel):
@@ -204,37 +205,37 @@ def build_router(
     @router.get("/claude", response_model=ClaudeStatusResponse, operation_id="getClaudeStatus")
     async def claude_status() -> ClaudeStatusResponse:
         """Whether agents can reach Claude (token, Claude Code CLI)."""
-        return ClaudeStatusResponse(**(await claude.status()).__dict__)
+        return ClaudeStatusResponse(**asdict(await claude.status()))
 
     @router.put(
         "/claude/token", response_model=ClaudeStatusResponse, operation_id="saveClaudeToken"
     )
     async def save_claude_token(body: ClaudeTokenRequest) -> ClaudeStatusResponse:
         """Save the token from `claude setup-token` in the Keychain (M2-D1)."""
-        return ClaudeStatusResponse(**(await claude.save(body.token)).__dict__)
+        return ClaudeStatusResponse(**asdict(await claude.save(body.token)))
 
     @router.delete(
         "/claude/token", response_model=ClaudeStatusResponse, operation_id="removeClaudeToken"
     )
     async def remove_claude_token() -> ClaudeStatusResponse:
-        return ClaudeStatusResponse(**(await claude.remove()).__dict__)
+        return ClaudeStatusResponse(**asdict(await claude.remove()))
 
     @router.post("/claude:test", response_model=ClaudeTestResponse, operation_id="testClaude")
     async def test_claude() -> ClaudeTestResponse:
         """Send Claude a one-word question to check the connection."""
-        return ClaudeTestResponse(**(await claude.test()).__dict__)
+        return ClaudeTestResponse(**asdict(await claude.test()))
 
     @router.get("/profiles", response_model=list[ProfileResponse], operation_id="listAgentProfiles")
     async def list_profiles() -> list[ProfileResponse]:
         return [
-            ProfileResponse(**{**p.__dict__, "mcp_servers": list(p.mcp_servers)})
+            ProfileResponse(**{**asdict(p), "mcp_servers": list(p.mcp_servers)})
             for p in await profiles()
         ]
 
     @router.get("/summary", response_model=SummaryResponse, operation_id="getAgentsSummary")
     async def get_summary() -> SummaryResponse:
         """Approvals waiting for me, active/queued runs, today's estimated cost."""
-        return SummaryResponse(**(await summary()).__dict__)
+        return SummaryResponse(**asdict(await summary()))
 
     @router.get("/runs", response_model=RunPage, operation_id="listAgentRuns")
     async def list_items(
