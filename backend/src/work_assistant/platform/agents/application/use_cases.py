@@ -1,0 +1,281 @@
+"""Use cases of the agents platform: start, follow and control runs (specs/04)."""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta
+
+from work_assistant.platform.agents.application.ports import (
+    AgentsConfig,
+    AgentsUnitOfWork,
+    ProfileCatalog,
+    RunEvent,
+)
+from work_assistant.platform.agents.application.supervisor import RunSupervisor, append_log
+from work_assistant.platform.agents.domain.profile import AgentProfile, WorkspaceKind
+from work_assistant.platform.agents.domain.run import (
+    AgentRun,
+    AgentRunId,
+    Approval,
+    RunEventKind,
+    RunStatus,
+    Workspace,
+)
+from work_assistant.shared_kernel.application.pagination import Page, PageRequest
+from work_assistant.shared_kernel.application.ports import Clock
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
+from work_assistant.shared_kernel.domain.values import WorkItemRef
+
+type UowFactory = Callable[[], AgentsUnitOfWork]
+
+
+@dataclass(frozen=True)
+class RunView:
+    id: str
+    profile: str
+    title: str
+    instructions: str
+    owner: WorkItemRef | None
+    workspace: Workspace
+    status: RunStatus
+    status_reason: str | None
+    approvals: tuple[Approval, ...]
+    cost_usd: float
+    max_cost_usd: float
+    turns: int
+    summary: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    version: int
+
+    @staticmethod
+    def of(run: AgentRun) -> "RunView":
+        return RunView(
+            id=str(run.id),
+            profile=run.profile,
+            title=run.title,
+            instructions=run.instructions,
+            owner=run.owner,
+            workspace=run.workspace,
+            status=run.status,
+            status_reason=run.status_reason,
+            approvals=tuple(run.approvals),
+            cost_usd=round(run.cost_usd, 4),
+            max_cost_usd=run.limits.max_cost_usd,
+            turns=run.turns,
+            summary=run.summary,
+            created_at=run.created_at,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            version=run.version,
+        )
+
+
+class _Handler:
+    def __init__(
+        self,
+        *,
+        uow: UowFactory,
+        clock: Clock,
+        profiles: ProfileCatalog,
+        supervisor: RunSupervisor,
+        config: AgentsConfig,
+    ) -> None:
+        self._uow = uow
+        self._clock = clock
+        self._profiles = profiles
+        self._supervisor = supervisor
+        self._config = config
+
+
+# ------------------------------------------------------------------ commands
+
+
+@dataclass(frozen=True)
+class StartRun:
+    profile: str
+    instructions: str
+    title: str | None = None
+    repo_path: str | None = None
+    base_branch: str | None = None
+    owner: WorkItemRef | None = None
+
+
+class StartRunHandler(_Handler):
+    async def __call__(self, cmd: StartRun) -> RunView:
+        profile = self._profiles.get(cmd.profile)
+        run = AgentRun.queue(
+            profile=profile.id,
+            title=cmd.title or _title_from(cmd.instructions),
+            instructions=cmd.instructions,
+            workspace=_workspace(profile, cmd.repo_path, cmd.base_branch),
+            limits=profile.limits,
+            at=self._clock.now(),
+            owner=cmd.owner,
+        )
+        async with self._uow() as uow:
+            await uow.runs.add(run)
+            await uow.commit()
+        self._supervisor.submit(str(run.id))
+        return RunView.of(run)
+
+
+def _title_from(instructions: str) -> str:
+    first = " ".join(instructions.strip().splitlines()[0].split()) if instructions.strip() else ""
+    return first if len(first) <= 80 else first[:79] + "…"
+
+
+def _workspace(profile: AgentProfile, repo_path: str | None, base_branch: str | None) -> Workspace:
+    if profile.workspace is WorkspaceKind.GIT_WORKTREE:
+        if not repo_path:
+            raise InvalidValue(f"the {profile.name} profile works in a repository: choose one")
+        return Workspace(profile.workspace, repo_path=repo_path, base_branch=base_branch)
+    return Workspace(profile.workspace)
+
+
+@dataclass(frozen=True)
+class AnswerApproval:
+    run_id: str
+    approval_id: str
+    approved: bool
+    note: str | None = None
+
+
+class AnswerApprovalHandler(_Handler):
+    async def __call__(self, cmd: AnswerApproval) -> RunView:
+        run_id = AgentRunId.parse(cmd.run_id)
+        run = await self._supervisor.update_run(
+            run_id,
+            lambda r: r.resolve_approval(
+                cmd.approval_id, approved=cmd.approved, note=cmd.note, at=self._clock.now()
+            ),
+        )
+        self._supervisor.answer(cmd.run_id, cmd.approval_id, cmd.approved, cmd.note)
+        return RunView.of(run)
+
+
+class CancelRunHandler(_Handler):
+    async def __call__(self, run_id: str) -> RunView:
+        parsed = AgentRunId.parse(run_id)
+        async with self._uow() as uow:
+            current = await uow.runs.get(parsed)
+        if not current.status.is_finished:
+            await append_log(
+                self._uow, parsed, RunEventKind.STATUS, {"status": "cancelled"}, self._clock.now()
+            )
+        run = await self._supervisor.update_run(parsed, lambda r: r.cancel(self._clock.now()))
+        self._supervisor.cancel(run_id)
+        return RunView.of(run)
+
+
+class ResumeRunHandler(_Handler):
+    """Try a paused run again (e.g. after the budget was raised)."""
+
+    async def __call__(self, run_id: str) -> RunView:
+        async with self._uow() as uow:
+            run = await uow.runs.get(AgentRunId.parse(run_id))
+        if run.status is not RunStatus.PAUSED:
+            raise InvariantViolation(f"only paused runs resume; this one is {run.status}")
+        self._supervisor.submit(run_id)
+        return RunView.of(run)
+
+
+@dataclass(frozen=True)
+class SendMessage:
+    run_id: str
+    text: str
+
+
+class SendMessageHandler(_Handler):
+    """A follow-up while the run works ("also update the README")."""
+
+    async def __call__(self, cmd: SendMessage) -> None:
+        text = cmd.text.strip()
+        if not text:
+            raise InvalidValue("the message is empty")
+        async with self._uow() as uow:
+            run = await uow.runs.get(AgentRunId.parse(cmd.run_id))
+        if not run.status.is_active:
+            raise InvariantViolation(f"the run is {run.status}: it no longer takes messages")
+        await append_log(
+            self._uow, run.id, RunEventKind.USER_MESSAGE, {"text": text[:10_000]}, self._clock.now()
+        )
+        self._supervisor.deliver(cmd.run_id, text)
+
+
+# ------------------------------------------------------------------ queries
+
+
+class ListRunsHandler(_Handler):
+    async def __call__(self, statuses: Sequence[RunStatus], page: PageRequest) -> Page[RunView]:
+        async with self._uow() as uow:
+            runs = await uow.runs.page(statuses, page)
+        return Page([RunView.of(r) for r in runs.items], runs.next_cursor)
+
+
+class GetRunHandler(_Handler):
+    async def __call__(self, run_id: str) -> RunView:
+        async with self._uow() as uow:
+            return RunView.of(await uow.runs.get(AgentRunId.parse(run_id)))
+
+
+class RunLogHandler(_Handler):
+    async def __call__(self, run_id: str, after: int = 0, limit: int = 500) -> list[RunEvent]:
+        async with self._uow() as uow:
+            run = await uow.runs.get(AgentRunId.parse(run_id))
+            return await uow.log.after(run.id, after, limit)
+
+
+@dataclass(frozen=True)
+class AgentsSummary:
+    """For the status bar and the dashboard's "Waiting for you"."""
+
+    waiting_approvals: int
+    active_runs: int
+    queued_runs: int
+    cost_today_usd: float
+    daily_budget_usd: float
+
+
+class SummaryHandler(_Handler):
+    async def __call__(self) -> AgentsSummary:
+        start = datetime.combine(self._clock.today(), time.min, tzinfo=self._clock.user_timezone())
+        async with self._uow() as uow:
+            open_runs = await uow.runs.with_status(
+                [RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.WAITING_APPROVAL]
+            )
+            cost = await uow.runs.cost_between(start, start + timedelta(days=1))
+        return AgentsSummary(
+            waiting_approvals=sum(len(r.pending_approvals) for r in open_runs),
+            active_runs=sum(r.status.is_active for r in open_runs),
+            queued_runs=sum(r.status is RunStatus.QUEUED for r in open_runs),
+            cost_today_usd=round(cost, 2),
+            daily_budget_usd=self._config.daily_budget_usd,
+        )
+
+
+@dataclass(frozen=True)
+class ProfileView:
+    id: str
+    name: str
+    description: str
+    runtime: str
+    workspace: WorkspaceKind
+    max_cost_usd: float
+    mcp_servers: tuple[str, ...] = field(default_factory=tuple)
+
+
+class ListProfilesHandler(_Handler):
+    async def __call__(self) -> list[ProfileView]:
+        return [
+            ProfileView(
+                id=p.id,
+                name=p.name,
+                description=p.description,
+                runtime=p.runtime.value,
+                workspace=p.workspace,
+                max_cost_usd=p.limits.max_cost_usd,
+                mcp_servers=p.mcp_servers,
+            )
+            for p in self._profiles.all()
+        ]

@@ -32,6 +32,7 @@ class SqlAlchemyUnitOfWork:
         self._on_committed = on_committed
         self._session: AsyncSession | None = None
         self._tracked: list[AggregateRoot[Any]] = []
+        self._published: list[DomainEvent] = []
 
     @property
     def session(self) -> AsyncSession:
@@ -61,21 +62,27 @@ class SqlAlchemyUnitOfWork:
             await session.close()
             self._session = None
             self._tracked = []
+            self._published = []
 
     def track(self, aggregate: AggregateRoot[Any]) -> None:
         if aggregate not in self._tracked:
             self._tracked.append(aggregate)
+
+    def publish(self, event: DomainEvent) -> None:
+        self._published.append(event)
 
     async def commit(self) -> None:
         session = self.session
         events: list[DomainEvent] = []
         for aggregate in self._tracked:
             events.extend(aggregate.pending_events)
+        events.extend(self._published)
         await append_to_outbox(session, self._registry, events)
         await session.commit()
         # Only clear after a successful commit, so a failed commit keeps the events.
         for aggregate in self._tracked:
             aggregate.pull_events()
+        self._published = []
         if self._on_committed is not None and events:
             self._on_committed()
 

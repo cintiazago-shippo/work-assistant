@@ -16,6 +16,8 @@ dependencies = [
   "dependency-injector>=4.42",
   "tzlocal>=5.2",
   "procrastinate>=3.0",
+  "pyyaml>=6.0.4",
+  "jinja2>=3.1.6",
 ]
 
 [project.scripts]
@@ -37,6 +39,7 @@ dev = [
   "import-linter>=2.1",
   "types-croniter>=6.2.4.20261122",
   "pip-audit>=2.7",
+  "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]

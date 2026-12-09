@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     jobs_concurrency: int = Field(default=2, ge=1, le=16)
     #: Jira site: issue keys in todos link to ``<jira_base_url>/browse/<KEY>`` (M1-D1).
     jira_base_url: str | None = "https://shippo.atlassian.net"
+    #: Agent runs at the same time; more wait in the queue (specs/04 §4).
+    agents_max_parallel: int = Field(default=3, ge=1, le=10)
+    #: Estimated USD per day for all agent runs; reaching it pauses them (M2-D4).
+    agents_daily_budget_usd: float = Field(default=80.0, gt=0, le=1000)
+    #: Default per-run budget for profiles that don't set one.
+    agents_run_budget_usd: float = Field(default=5.0, gt=0, le=100)
     allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:51730", "app://work-assistant"]
     )

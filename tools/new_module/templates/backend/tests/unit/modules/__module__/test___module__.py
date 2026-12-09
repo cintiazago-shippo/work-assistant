@@ -83,6 +83,9 @@ class FakeUow:
     def track(self, aggregate: AggregateRoot[Any]) -> None:
         self._tracked.append(aggregate)
 
+    def publish(self, event: DomainEvent) -> None:
+        self.committed_events.append(event)
+
     async def commit(self) -> None:
         for aggregate in self._tracked:
             self.committed_events.extend(aggregate.pull_events())

@@ -1,0 +1,25 @@
+# General-purpose agent (M2-D9): does what the instructions say, in a git worktree,
+# asking before anything leaves the machine. Module profiles arrive with their modules.
+id: general
+name: General agent
+description: Works on a repository in its own worktree; asks before pushing or opening a PR.
+runtime: claude
+workspace: git_worktree
+shell_allowlist:
+  - pytest
+  - make check
+  - make test
+  - npm test
+  - npm run
+  - uv run
+  - ruff
+  - mypy
+mcp_servers: [github]
+prompt: |
+  You are working in a git worktree at {{ workspace }} on a branch made for this task.
+  Work only inside that directory. Commit your changes with clear messages.
+  When you open a pull request, always open it as a draft.
+
+  Task: {{ title }}
+
+  {{ instructions }}

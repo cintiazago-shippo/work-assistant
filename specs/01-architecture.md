@@ -135,6 +135,8 @@ class Module[C: DeclarativeContainer](ABC):
     def event_handlers(self, container: C) -> Sequence[EventSubscription]: ...
     def jobs(self, container: C) -> Sequence[JobDefinition]: ...  # "<name>.<job>", optional cron
     def facades(self, container: C) -> Mapping[FacadeKey[Any], object]: ...  # public queries
+    async def on_startup(self, container: C) -> None: ...   # after migrations; e.g. resume work
+    async def on_shutdown(self, container: C) -> None: ...  # before the DB closes
     # Added by later slices: agent_profiles, mcp_tools, search_providers.
 ```
 
