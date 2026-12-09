@@ -64,7 +64,7 @@ try {
     .allInnerTexts()
   check(
     labels.map((l) => l.split('\n')[0].trim()).join(',') ===
-      'Dashboard,Todos,Tasks,Incidents,Reviews,Study,Performance,Settings',
+      'Dashboard,Todos,Tasks,Incidents,Reviews,Study,Performance,Agents,Settings',
     'sidebar lists the sections in spec order',
   )
 
@@ -186,6 +186,29 @@ try {
     .getByText(`Completed ${dashTodo}`)
     .waitFor({ timeout: 10_000 })
   check(true, 'checking a todo on the dashboard updates todos, goals and activity live')
+
+  // Agents (M2 exit criterion, scripted runtime): start a run, approve the push, done.
+  await window.keyboard.press(`${modifier}+8`)
+  await window.getByRole('button', { name: 'New agent run' }).click()
+  const form = window.getByRole('form', { name: 'New agent run' })
+  await form.getByRole('combobox').selectOption('demo')
+  await form.getByRole('textbox', { name: 'Instructions' }).fill('Add a usage section')
+  await form.getByRole('button', { name: 'Start run' }).click()
+  const runView = window.getByRole('region', { name: 'Add a usage section' })
+  const approval = runView.getByRole('article', { name: 'Approval: git push' })
+  await approval.waitFor({ timeout: 20_000 })
+  check(
+    (await window.getByRole('contentinfo', { name: 'Status' }).innerText()).includes(
+      '1 waiting for you',
+    ),
+    'the status bar shows the approval waiting',
+  )
+  await screenshot(window, 'agent-approval.png')
+  await approval.getByRole('button', { name: 'Approve' }).click()
+  await runView.getByText('Done', { exact: true }).waitFor({ timeout: 20_000 })
+  await runView.getByText(/pushed branch wa\/demo/).waitFor()
+  check(true, 'an agent run asks before pushing, I approve, it finishes (M2 exit criterion)')
+  await screenshot(window, 'agent-run.png')
 
   await window.keyboard.press(`${modifier}+,`)
   await window.getByText('Backend version').waitFor()

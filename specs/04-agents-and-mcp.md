@@ -109,6 +109,17 @@ the runtime tracks the tree (`parent_run_id`).
 
 ## 5. Human-in-the-loop & approvals
 
+**UI (S2.3)**: section *Agents* (⌘8): runs list (status, cost, age) and the selected run —
+header (profile, cost of budget, turns, branch, Cancel / Resume / Delete worktree), **approval
+cards** (what, exact command or file, a note for the agent, Approve / Deny, ⌘↵ approves),
+the **live log** (messages, collapsible thinking / tool calls / results, approvals, my
+follow-ups, outcome, status changes) and a follow-up box while active. *New agent run*:
+profile, repository (folder picker; worktree profiles only), title, instructions.
+Elsewhere: a desktop notification per approval request (click opens the run), the status
+bar ("Agents: 1 waiting for you"), the dashboard widget *Waiting for you* (answer in place,
+DSH-FR-02 for agent approvals) and the quick action *New agent run*. `POST
+/runs/{id}:discard` deletes a finished run's worktree (the branch stays).
+
 Implemented as a pure policy (`platform/agents/domain/policy.py`) applied to every tool
 call: reads and edits inside the workspace are allowed; a shell allowlist per profile (plus
 safe git/gh reads); `gh pr create` without `--draft`, force pushes, remote/branch deletes,

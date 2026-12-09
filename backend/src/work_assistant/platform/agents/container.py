@@ -11,6 +11,7 @@ from work_assistant.platform.agents.application.use_cases import (
     AnswerApprovalHandler,
     CancelRunHandler,
     ClaudeAccess,
+    DiscardWorkspaceHandler,
     GetRunHandler,
     ListProfilesHandler,
     ListRunsHandler,
@@ -97,6 +98,7 @@ class AgentsContainer(containers.DeclarativeContainer):
     answer_approval = providers.Factory(AnswerApprovalHandler, **_deps)
     cancel_run = providers.Factory(CancelRunHandler, **_deps)
     resume_run = providers.Factory(ResumeRunHandler, **_deps)
+    discard_workspace = providers.Factory(DiscardWorkspaceHandler, workspaces=workspaces, **_deps)
     send_message = providers.Factory(SendMessageHandler, **_deps)
     list_runs = providers.Factory(ListRunsHandler, **_deps)
     get_run = providers.Factory(GetRunHandler, **_deps)

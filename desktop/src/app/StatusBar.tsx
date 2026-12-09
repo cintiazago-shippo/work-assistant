@@ -1,5 +1,6 @@
 import { useHealth } from '@/shared/api/health'
 import { useLiveState } from '@/shared/events/live'
+import { useModules } from '@/shared/modules/context'
 import type { LiveState } from '@/shared/events/types'
 import { StatusDot, type Tone } from '@/shared/ui/StatusDot'
 
@@ -12,6 +13,7 @@ const LIVE: Record<LiveState, { tone: Tone; label: string }> = {
 export function StatusBar() {
   const health = useHealth()
   const live = useLiveState((s) => s.state)
+  const items = useModules().flatMap((m) => m.statusItems ?? [])
 
   let backend: { tone: Tone; label: string }
   let database: { tone: Tone; label: string }
@@ -37,7 +39,9 @@ export function StatusBar() {
       <StatusDot {...backend} />
       <StatusDot {...database} />
       <StatusDot {...LIVE[live]} />
-      {/* Running agents and approvals waiting appear here in M2. */}
+      {items.map((Item, index) => (
+        <Item key={index} />
+      ))}
     </footer>
   )
 }

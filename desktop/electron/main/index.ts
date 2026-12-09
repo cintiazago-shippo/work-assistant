@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import {
   app,
   BrowserWindow,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -184,6 +185,17 @@ function registerIpc(): void {
   })
   ipcMain.on(IPC.reportChange, (event, module: unknown) => {
     if (fromOurWindow(event) && module === 'todos') counter.refresh()
+  })
+  ipcMain.handle(IPC.chooseFolder, async (event, defaultPath: unknown) => {
+    if (!fromOurWindow(event) || !mainWindow) return null
+    const result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openDirectory'],
+      defaultPath:
+        typeof defaultPath === 'string' && defaultPath
+          ? defaultPath
+          : join(app.getPath('home'), 'dev', 'projects'),
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   ipcMain.on(IPC.showQuickAdd, (event) => {
     if (fromOurWindow(event)) quickAdd.show()

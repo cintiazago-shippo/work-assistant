@@ -160,6 +160,14 @@ async def test_general_profile_in_a_worktree_asks_before_pushing(
             0.3,
         )
 
+        # Discard: the worktree goes, the branch stays.
+        discarded = (await client.post(f"{RUNS}/{run_id}:discard")).json()
+        assert discarded["workspace"]["path"] is None
+        assert discarded["workspace"]["branch"] == workspace["branch"]
+        assert not await asyncio.to_thread(Path(workspace["path"]).exists)
+        assert workspace["path"] not in git("worktree", "list", cwd=repo)
+        assert workspace["branch"] in git("branch", "--list", workspace["branch"], cwd=repo)
+
 
 async def test_a_folder_that_is_not_a_repository_fails_clearly(
     app: FastAPI, tmp_path: Path

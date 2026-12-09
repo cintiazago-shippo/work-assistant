@@ -13,6 +13,7 @@ from work_assistant.platform.agents.application.use_cases import (
     AnswerApprovalHandler,
     CancelRunHandler,
     ClaudeAccess,
+    DiscardWorkspaceHandler,
     GetRunHandler,
     ListProfilesHandler,
     ListRunsHandler,
@@ -192,6 +193,7 @@ def build_router(
     answer: AnswerApprovalHandler,
     cancel: CancelRunHandler,
     resume: ResumeRunHandler,
+    discard: DiscardWorkspaceHandler,
     message: SendMessageHandler,
     list_runs: ListRunsHandler,
     get_run: GetRunHandler,
@@ -299,6 +301,13 @@ def build_router(
     @router.post("/runs/{run_id}:resume", response_model=RunResponse, operation_id="resumeAgentRun")
     async def resume_item(run_id: str) -> RunResponse:
         return RunResponse.of(await resume(run_id))
+
+    @router.post(
+        "/runs/{run_id}:discard", response_model=RunResponse, operation_id="discardAgentWorkspace"
+    )
+    async def discard_item(run_id: str) -> RunResponse:
+        """Delete a finished run's worktree (its branch stays)."""
+        return RunResponse.of(await discard(run_id))
 
     @router.post(
         "/runs/{run_id}/messages",
