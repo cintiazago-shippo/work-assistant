@@ -1,6 +1,6 @@
 # Plan — M2 Agents platform
 
-Status: **Proposed** (waiting for approval) · Milestone: M2 (specs/12-roadmap.md)
+Status: **Approved** (2026-12-09) · Milestone: M2 (specs/12-roadmap.md)
 
 Goal: agents that work for me, under my control. Exit criterion from the roadmap:
 *can run a profile against a worktree and approve a side effect*.
@@ -14,7 +14,7 @@ Specs: 04 Agents & MCP, 07 Security, ADR-0002 (Claude Agent SDK behind a port),
 | M2-D1 | Claude access | **My Claude Code login** (Shippo subscription), not an API key: I run `claude setup-token` once and paste the token in Settings → Claude. It is stored in the macOS Keychain and given to the agent runtime as `CLAUDE_CODE_OAUTH_TOKEN`. Updates decision D1 / SEC-NFR-10 ("company API key"). |
 | M2-D2 | GitHub | **Reuse my `gh` login**: the token comes from `gh auth token` when a run starts (never stored by the app). Agents push with my existing git credentials. |
 | M2-D3 | Jira / Confluence | **Atlassian remote MCP with OAuth** (`https://mcp.atlassian.com/v2/mcp`): the app signs me in through the browser (OAuth 2.1 + PKCE, redirect to `127.0.0.1`), keeps the tokens in the Keychain and refreshes them. |
-| M2-D4 | Budget | Daily cap **$80** (to confirm), per run **$5** by default (profile can override). With a subscription the dollar figure is the SDK's *estimate* — it guards against runaway runs and quota use, it is not a bill. Reaching a cap pauses runs and notifies me. |
+| M2-D4 | Budget | Daily cap **$80**, per run **$5** by default (profile can override). With a subscription the dollar figure is the SDK's *estimate* — it guards against runaway runs and quota use, it is not a bill. Reaching a cap pauses runs and notifies me. |
 | M2-D5 | Where agents live | `platform/agents` (runs, events, approvals, profiles) and `platform/integrations` (MCP connections, secrets, gateways): platform contexts, always on, used by feature modules through their `api.py`. |
 | M2-D6 | Runtime | Claude Agent SDK (Python), which bundles the Claude Code CLI. One `ClaudeSDKClient` per run, executed by the job worker, never in a request. Approvals are the SDK's `can_use_tool` callback. |
 | M2-D7 | Approval policy (04 §5) | Reads: allowed. Edits and tests inside the run's worktree: allowed. Shell outside the profile's allowlist, `git push`, opening/updating a PR (always draft), comments, ticket transitions: **ask**. Destructive (force push, delete branch, `rm -rf` outside the worktree): **deny**. |
