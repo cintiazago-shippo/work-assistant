@@ -64,6 +64,10 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "timezone": settings.timezone,
             "jobs_concurrency": settings.jobs_concurrency,
             "jira_base_url": settings.jira_base_url,
+            "data_dir": str(settings.data_dir),
+            "agents_max_parallel": settings.agents_max_parallel,
+            "agents_daily_budget_usd": settings.agents_daily_budget_usd,
+            "agents_run_budget_usd": settings.agents_run_budget_usd,
         }
     )
 

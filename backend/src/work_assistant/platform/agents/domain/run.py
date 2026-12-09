@@ -1,0 +1,391 @@
+"""AgentRun aggregate (specs/04 §4-5): one execution of a profile, with its approvals.
+
+The detailed log (messages, tool calls, results) is an append-only stream of run events
+next to the aggregate (``agents.run_events``), not part of it.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import ClassVar
+from uuid import uuid4
+
+from work_assistant.platform.agents.domain.profile import RunLimits, WorkspaceKind
+from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
+from work_assistant.shared_kernel.domain.entity import AggregateRoot
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation, NotFound
+from work_assistant.shared_kernel.domain.events import DomainEvent
+from work_assistant.shared_kernel.domain.ids import EntityId
+from work_assistant.shared_kernel.domain.values import WorkItemRef
+
+MAX_TITLE = 200
+MAX_INSTRUCTIONS = 50_000
+
+
+class AgentRunId(EntityId):
+    prefix = "run"
+
+
+class RunStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING_APPROVAL = "waiting_approval"
+    #: Stopped by the daily budget; resumes when budget is available again.
+    PAUSED = "paused"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    #: The app stopped while it ran.
+    INTERRUPTED = "interrupted"
+
+    @property
+    def is_finished(self) -> bool:
+        return self in _FINISHED
+
+    @property
+    def is_active(self) -> bool:
+        return self in (RunStatus.RUNNING, RunStatus.WAITING_APPROVAL)
+
+
+_FINISHED = frozenset(
+    {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED, RunStatus.INTERRUPTED}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Workspace:
+    kind: WorkspaceKind
+    repo_path: str | None = None
+    base_branch: str | None = None
+    branch: str | None = None
+    #: Where the run works (the worktree); set when the workspace is prepared.
+    path: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind is WorkspaceKind.GIT_WORKTREE and not self.repo_path:
+            raise InvalidValue("a git worktree run needs a repository")
+
+
+class ApprovalDecision(StrEnum):
+    APPROVED = "approved"
+    DENIED = "denied"
+
+
+@dataclass
+class Approval:
+    """A side effect the agent wants to do, waiting for me (specs/04 §5)."""
+
+    id: str
+    action: str
+    reason: str
+    tool: str
+    #: What exactly (command, file, MCP call input), shortened for display.
+    detail: str
+    requested_at: datetime
+    decision: ApprovalDecision | None = None
+    note: str | None = None
+    decided_at: datetime | None = None
+
+    @property
+    def pending(self) -> bool:
+        return self.decision is None
+
+    @staticmethod
+    def new(*, action: str, reason: str, tool: str, detail: str, at: datetime) -> "Approval":
+        return Approval(uuid4().hex, action, reason, tool, detail[:4000], at)
+
+
+# ----------------------------------------------------------------------------- events
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunQueued(DomainEvent):
+    event_type: ClassVar[str] = "Agents.RunQueued"
+    profile: str
+    title: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunStatusChanged(DomainEvent):
+    event_type: ClassVar[str] = "Agents.RunStatusChanged"
+    status: RunStatus
+    reason: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ApprovalRequested(DomainEvent):
+    """Something waits for me: notifications and the "Waiting for you" count."""
+
+    event_type: ClassVar[str] = "Agents.ApprovalRequested"
+    approval_id: str
+    run_title: str
+    action: str
+    detail: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ApprovalResolved(DomainEvent):
+    event_type: ClassVar[str] = "Agents.ApprovalResolved"
+    approval_id: str
+    decision: ApprovalDecision
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunFinished(ActivityEvent):
+    event_type: ClassVar[str] = "Agents.RunFinished"
+    title: str
+    profile: str
+    status: RunStatus
+    cost_usd: float
+
+    def activity(self) -> ActivityRecord:
+        verb = {RunStatus.SUCCEEDED: "finished", RunStatus.FAILED: "failed"}.get(
+            self.status, str(self.status)
+        )
+        return ActivityRecord(
+            kind="agents.run_finished",
+            item=WorkItemRef("agents", "run", self.aggregate_id),
+            summary=f"Agent run {verb}: {self.title}",
+            metadata={
+                "profile": self.profile,
+                "status": self.status.value,
+                "cost_usd": self.cost_usd,
+            },
+        )
+
+
+EVENT_TYPES: tuple[type[DomainEvent], ...] = (
+    RunQueued,
+    RunStatusChanged,
+    ApprovalRequested,
+    ApprovalResolved,
+    RunFinished,
+)
+
+
+# ----------------------------------------------------------------------------- aggregate
+
+
+class AgentRun(AggregateRoot[AgentRunId]):
+    def __init__(
+        self,
+        id: AgentRunId,  # noqa: A002
+        *,
+        profile: str,
+        title: str,
+        instructions: str,
+        owner: WorkItemRef | None,
+        workspace: Workspace,
+        limits: RunLimits,
+        status: RunStatus,
+        created_at: datetime,
+        status_reason: str | None = None,
+        approvals: list[Approval] | None = None,
+        cost_usd: float = 0.0,
+        turns: int = 0,
+        session_id: str | None = None,
+        summary: str | None = None,
+        parent_id: AgentRunId | None = None,
+        started_at: datetime | None = None,
+        finished_at: datetime | None = None,
+        version: int = 0,
+    ) -> None:
+        super().__init__(id, version=version)
+        self.profile = profile
+        self.title = title
+        self.instructions = instructions
+        self.owner = owner
+        self.workspace = workspace
+        self.limits = limits
+        self.status = status
+        self.status_reason = status_reason
+        self.approvals = approvals or []
+        self.cost_usd = cost_usd
+        self.turns = turns
+        self.session_id = session_id
+        self.summary = summary
+        self.parent_id = parent_id
+        self.created_at = created_at
+        self.started_at = started_at
+        self.finished_at = finished_at
+
+    @classmethod
+    def queue(
+        cls,
+        *,
+        profile: str,
+        title: str,
+        instructions: str,
+        workspace: Workspace,
+        limits: RunLimits,
+        at: datetime,
+        owner: WorkItemRef | None = None,
+        parent_id: AgentRunId | None = None,
+    ) -> "AgentRun":
+        title = " ".join(title.split())
+        if not title or len(title) > MAX_TITLE:
+            raise InvalidValue(f"title must be 1-{MAX_TITLE} characters")
+        if not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS:
+            raise InvalidValue(f"instructions must be 1-{MAX_INSTRUCTIONS} characters")
+        run = cls(
+            AgentRunId.new(),
+            profile=profile,
+            title=title,
+            instructions=instructions.strip(),
+            owner=owner,
+            workspace=workspace,
+            limits=limits,
+            status=RunStatus.QUEUED,
+            created_at=at,
+            parent_id=parent_id,
+        )
+        run._record(
+            RunQueued(aggregate_id=str(run.id), occurred_at=at, profile=profile, title=title)
+        )
+        return run
+
+    # ------------------------------------------------------------------ queries
+
+    @property
+    def pending_approvals(self) -> list[Approval]:
+        return [a for a in self.approvals if a.pending]
+
+    def approval(self, approval_id: str) -> Approval:
+        for approval in self.approvals:
+            if approval.id == approval_id:
+                return approval
+        raise NotFound(f"approval {approval_id} not found in run {self.id}")
+
+    # ------------------------------------------------------------------ lifecycle
+
+    def start(self, at: datetime) -> None:
+        if self.status not in (RunStatus.QUEUED, RunStatus.PAUSED):
+            raise InvariantViolation(f"a {self.status} run cannot start")
+        if self.started_at is None:
+            self.started_at = at
+        self._status(RunStatus.RUNNING, at)
+
+    def prepared(self, workspace: Workspace) -> None:
+        """The workspace exists now (its path is known)."""
+        self.workspace = workspace
+
+    def pause(self, reason: str, at: datetime) -> None:
+        if self.status is not RunStatus.QUEUED and not self.status.is_active:
+            raise InvariantViolation(f"a {self.status} run cannot be paused")
+        self._status(RunStatus.PAUSED, at, reason)
+
+    def progress(self, *, cost_usd: float, turns: int, session_id: str | None) -> None:
+        """Running totals reported by the runtime (no event: the run log has the detail)."""
+        self.cost_usd = max(self.cost_usd, cost_usd)
+        self.turns = max(self.turns, turns)
+        if session_id:
+            self.session_id = session_id
+
+    def request_approval(self, approval: Approval) -> None:
+        if not self.status.is_active:
+            raise InvariantViolation(f"a {self.status} run cannot ask for approval")
+        self.approvals.append(approval)
+        self._record(
+            ApprovalRequested(
+                aggregate_id=str(self.id),
+                occurred_at=approval.requested_at,
+                approval_id=approval.id,
+                run_title=self.title,
+                action=approval.action,
+                detail=approval.detail[:300],
+            )
+        )
+        if self.status is not RunStatus.WAITING_APPROVAL:
+            self._status(RunStatus.WAITING_APPROVAL, approval.requested_at, approval.action)
+
+    def resolve_approval(
+        self, approval_id: str, *, approved: bool, note: str | None, at: datetime
+    ) -> Approval:
+        approval = self.approval(approval_id)
+        if not approval.pending:
+            raise InvariantViolation("this approval was already answered", code="APPROVAL_ANSWERED")
+        approval.decision = ApprovalDecision.APPROVED if approved else ApprovalDecision.DENIED
+        approval.note = (note or "").strip()[:2000] or None
+        approval.decided_at = at
+        self._record(
+            ApprovalResolved(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                approval_id=approval.id,
+                decision=approval.decision,
+            )
+        )
+        if self.status is RunStatus.WAITING_APPROVAL and not self.pending_approvals:
+            self._status(RunStatus.RUNNING, at)
+        return approval
+
+    def succeed(self, summary: str | None, at: datetime) -> None:
+        self._finish(RunStatus.SUCCEEDED, at, None)
+        self.summary = (summary or "").strip()[:20_000] or None
+
+    def fail(self, reason: str, at: datetime) -> None:
+        self._finish(RunStatus.FAILED, at, reason)
+
+    def cancel(self, at: datetime) -> None:
+        if self.status.is_finished:
+            return
+        self._finish(RunStatus.CANCELLED, at, "cancelled")
+
+    def interrupt(self, at: datetime) -> None:
+        """The app stopped while the run was active."""
+        if not self.status.is_active:
+            return
+        self._finish(RunStatus.INTERRUPTED, at, "the app stopped while this run was working")
+
+    # ------------------------------------------------------------------ internals
+
+    def _finish(self, status: RunStatus, at: datetime, reason: str | None) -> None:
+        if self.status.is_finished:
+            raise InvariantViolation(f"this run already {self.status}")
+        for approval in self.pending_approvals:  # nobody is waiting for them any more
+            approval.decision, approval.decided_at = ApprovalDecision.DENIED, at
+            approval.note = "the run ended"
+        self.finished_at = at
+        self._status(status, at, reason)
+        self._record(
+            RunFinished(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                profile=self.profile,
+                status=status,
+                cost_usd=round(self.cost_usd, 4),
+            )
+        )
+
+    def _status(self, status: RunStatus, at: datetime, reason: str | None = None) -> None:
+        self.status, self.status_reason = status, reason
+        self._record(
+            RunStatusChanged(
+                aggregate_id=str(self.id), occurred_at=at, status=status, reason=reason
+            )
+        )
+
+
+@dataclass(frozen=True)
+class RunEventKind:
+    """Kinds of entries in a run's log (specs/04 §4)."""
+
+    MESSAGE: ClassVar[str] = "message"
+    THINKING: ClassVar[str] = "thinking_summary"
+    TOOL_CALL: ClassVar[str] = "tool_call"
+    TOOL_RESULT: ClassVar[str] = "tool_result"
+    APPROVAL_REQUESTED: ClassVar[str] = "approval_requested"
+    APPROVAL_RESOLVED: ClassVar[str] = "approval_resolved"
+    USER_MESSAGE: ClassVar[str] = "user_message"
+    COST: ClassVar[str] = "cost_update"
+    STATUS: ClassVar[str] = "status_changed"
+    OUTCOME: ClassVar[str] = "outcome"
+    ERROR: ClassVar[str] = "error"
+    ALL: ClassVar[frozenset[str]] = frozenset(
+        {
+            "message", "thinking_summary", "tool_call", "tool_result", "approval_requested",
+            "approval_resolved", "user_message", "cost_update", "status_changed", "outcome",
+            "error",
+        }
+    )  # fmt: skip

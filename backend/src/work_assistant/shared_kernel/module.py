@@ -82,3 +82,9 @@ class Module[C: containers.DeclarativeContainer](ABC):
         Consumers resolve them with ``core.facades().get(KEY)``.
         """
         return {}
+
+    async def on_startup(self, container: C) -> None:  # noqa: B027 - optional hook
+        """Called once the database is migrated and the job worker runs (e.g. resume work)."""
+
+    async def on_shutdown(self, container: C) -> None:  # noqa: B027 - optional hook
+        """Called before the job worker and the database stop (e.g. checkpoint work)."""

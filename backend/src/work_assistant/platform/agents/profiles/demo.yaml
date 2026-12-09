@@ -1,0 +1,26 @@
+# A scripted run (no AI): try the agent screens and approvals without using Claude.
+id: demo
+name: Demo (no AI)
+description: Replays a short run that reads, changes a file and asks before pushing.
+runtime: scripted
+workspace: temp_dir
+prompt: "{{ instructions }}"
+limits:
+  max_cost_usd: 1
+script:
+  - say: "I'll look at the project first."
+  - tool: Bash
+    input: {command: "ls"}
+    result: "README.md  src  tests"
+  - cost: 0.02
+  - think: "The README needs a usage section."
+  - tool: Edit
+    input: {file_path: "README.md"}
+    result: "Added a Usage section."
+  - cost: 0.03
+  - say: "Ready to share the branch."
+  - tool: Bash
+    input: {command: "git push origin wa/demo"}
+    result: "To github.com:example/demo.git  * [new branch] wa/demo"
+  - say: "Done."
+  - summary: "Added a Usage section to the README and pushed branch wa/demo."

@@ -18,7 +18,9 @@ hiddenimports = (
 datas = (
     # Alembic reads env.py, script.py.mako and versions/* (incl. vendored SQL) from disk.
     collect_data_files(
-        "work_assistant", include_py_files=True, includes=["**/migrations/**"]
+        "work_assistant",
+        include_py_files=True,
+        includes=["**/migrations/**", "**/agents/profiles/*.yaml"],
     )
     + collect_data_files("procrastinate")  # its SQL files
     # importlib.metadata.version("work-assistant") is used by /health.

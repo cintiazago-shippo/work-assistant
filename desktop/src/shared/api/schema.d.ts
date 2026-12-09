@@ -21,6 +21,172 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/agents/profiles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Profiles */
+    get: operations['listAgentProfiles']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Items */
+    get: operations['listAgentRuns']
+    put?: never
+    /**
+     * Start Item
+     * @description Queue a run; it starts as soon as a slot and budget are free.
+     */
+    post: operations['startAgentRun']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs/{run_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Item */
+    get: operations['getAgentRun']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs/{run_id}:cancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Cancel Item */
+    post: operations['cancelAgentRun']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs/{run_id}:resume': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Resume Item */
+    post: operations['resumeAgentRun']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs/{run_id}/approvals/{approval_id}:answer': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Answer Item
+     * @description Approve or deny what the agent wants to do (specs/04 §5).
+     */
+    post: operations['answerAgentApproval']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs/{run_id}/log': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Log */
+    get: operations['getAgentRunLog']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/runs/{run_id}/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Message Item
+     * @description A follow-up message for a working run.
+     */
+    post: operations['sendAgentRunMessage']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Summary
+     * @description Approvals waiting for me, active/queued runs, today's estimated cost.
+     */
+    get: operations['getAgentsSummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/events/stream': {
     parameters: {
       query?: never
@@ -338,6 +504,41 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null
     }
+    /** AnswerApprovalRequest */
+    AnswerApprovalRequest: {
+      /** Approved */
+      approved: boolean
+      /** Note */
+      note?: string | null
+    }
+    /**
+     * ApprovalDecision
+     * @enum {string}
+     */
+    ApprovalDecision: 'approved' | 'denied'
+    /** ApprovalResponse */
+    ApprovalResponse: {
+      /** Action */
+      action: string
+      /** Decided At */
+      decided_at: string | null
+      decision: components['schemas']['ApprovalDecision'] | null
+      /** Detail */
+      detail: string
+      /** Id */
+      id: string
+      /** Note */
+      note: string | null
+      /** Reason */
+      reason: string
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string
+      /** Tool */
+      tool: string
+    }
     /** CreateGoalRequest */
     CreateGoalRequest: {
       /**
@@ -455,6 +656,11 @@ export interface components {
       /** Url */
       url: string | null
     }
+    /** MessageRequest */
+    MessageRequest: {
+      /** Text */
+      text: string
+    }
     /** MovedCount */
     MovedCount: {
       /** Moved */
@@ -525,6 +731,22 @@ export interface components {
       /** Type */
       type: string
     }
+    /** ProfileResponse */
+    ProfileResponse: {
+      /** Description */
+      description: string
+      /** Id */
+      id: string
+      /** Max Cost Usd */
+      max_cost_usd: number
+      /** Mcp Servers */
+      mcp_servers: string[]
+      /** Name */
+      name: string
+      /** Runtime */
+      runtime: string
+      workspace: components['schemas']['WorkspaceKind']
+    }
     /**
      * ProgressRequest
      * @description ``done`` for checkbox goals, ``progress`` for counter goals.
@@ -542,6 +764,115 @@ export interface components {
        * @example Review CET-88 !high #reviews @tomorrow
        */
       text: string
+    }
+    /** RunEventResponse */
+    RunEventResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Kind */
+      kind: string
+      /** Payload */
+      payload: {
+        [key: string]: unknown
+      }
+      /** Seq */
+      seq: number
+    }
+    /** RunLogResponse */
+    RunLogResponse: {
+      /** Items */
+      items: components['schemas']['RunEventResponse'][]
+    }
+    /** RunPage */
+    RunPage: {
+      /** Items */
+      items: components['schemas']['RunResponse'][]
+      /** Next Cursor */
+      next_cursor: string | null
+    }
+    /** RunResponse */
+    RunResponse: {
+      /** Approvals */
+      approvals: components['schemas']['ApprovalResponse'][]
+      /** Cost Usd */
+      cost_usd: number
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Finished At */
+      finished_at: string | null
+      /** Id */
+      id: string
+      /** Instructions */
+      instructions: string
+      /** Max Cost Usd */
+      max_cost_usd: number
+      /** Profile */
+      profile: string
+      /** Started At */
+      started_at: string | null
+      status: components['schemas']['RunStatus']
+      /** Status Reason */
+      status_reason: string | null
+      /** Summary */
+      summary: string | null
+      /** Title */
+      title: string
+      /** Turns */
+      turns: number
+      /** Version */
+      version: number
+      workspace: components['schemas']['WorkspaceResponse']
+    }
+    /**
+     * RunStatus
+     * @enum {string}
+     */
+    RunStatus:
+      | 'queued'
+      | 'running'
+      | 'waiting_approval'
+      | 'paused'
+      | 'succeeded'
+      | 'failed'
+      | 'cancelled'
+      | 'interrupted'
+    /** StartRunRequest */
+    StartRunRequest: {
+      /** Base Branch */
+      base_branch?: string | null
+      /** Instructions */
+      instructions: string
+      /**
+       * Profile
+       * @example general
+       */
+      profile: string
+      /**
+       * Repo Path
+       * @description For profiles that use a worktree
+       */
+      repo_path?: string | null
+      /** Title */
+      title?: string | null
+    }
+    /** SummaryResponse */
+    SummaryResponse: {
+      /** Active Runs */
+      active_runs: number
+      /** Cost Today Usd */
+      cost_today_usd: number
+      /** Daily Budget Usd */
+      daily_budget_usd: number
+      /** Queued Runs */
+      queued_runs: number
+      /** Waiting Approvals */
+      waiting_approvals: number
     }
     /** TodoList */
     TodoList: {
@@ -609,6 +940,23 @@ export interface components {
       /** Type */
       type: string
     }
+    /**
+     * WorkspaceKind
+     * @enum {string}
+     */
+    WorkspaceKind: 'git_worktree' | 'temp_dir' | 'none'
+    /** WorkspaceResponse */
+    WorkspaceResponse: {
+      /** Base Branch */
+      base_branch: string | null
+      /** Branch */
+      branch: string | null
+      kind: components['schemas']['WorkspaceKind']
+      /** Path */
+      path: string | null
+      /** Repo Path */
+      repo_path: string | null
+    }
   }
   responses: never
   parameters: never
@@ -618,6 +966,9 @@ export interface components {
 }
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
+export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
+export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
 export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
@@ -628,6 +979,7 @@ export type SchemaGoalsOverviewResponse = components['schemas']['GoalsOverviewRe
 export type SchemaGoalStatus = components['schemas']['GoalStatus']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
+export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
@@ -635,14 +987,24 @@ export type SchemaPeriodKind = components['schemas']['PeriodKind']
 export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
 export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
+export type SchemaProfileResponse = components['schemas']['ProfileResponse']
 export type SchemaProgressRequest = components['schemas']['ProgressRequest']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
+export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
+export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
+export type SchemaRunPage = components['schemas']['RunPage']
+export type SchemaRunResponse = components['schemas']['RunResponse']
+export type SchemaRunStatus = components['schemas']['RunStatus']
+export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
+export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
 export type SchemaTodoResponse = components['schemas']['TodoResponse']
 export type SchemaTodoStatus = components['schemas']['TodoStatus']
 export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
 export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
+export type SchemaWorkspaceKind = components['schemas']['WorkspaceKind']
+export type SchemaWorkspaceResponse = components['schemas']['WorkspaceResponse']
 export type $defs = Record<string, never>
 export interface operations {
   listActivity: {
@@ -670,6 +1032,339 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ActivityPage']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listAgentProfiles: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ProfileResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listAgentRuns: {
+    parameters: {
+      query?: {
+        cursor?: string | null
+        limit?: number
+        status?: components['schemas']['RunStatus'][] | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunPage']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  startAgentRun: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartRunRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getAgentRun: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  cancelAgentRun: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  resumeAgentRun: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  answerAgentApproval: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        approval_id: string
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnswerApprovalRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getAgentRunLog: {
+    parameters: {
+      query?: {
+        /** @description Lines after this seq */
+        after?: number
+        limit?: number
+      }
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunLogResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  sendAgentRunMessage: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MessageRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getAgentsSummary: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SummaryResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

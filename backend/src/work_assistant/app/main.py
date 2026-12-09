@@ -41,6 +41,8 @@ def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Fa
         await jobs.open()
         if db is not None:
             jobs.start_worker()
+            for loaded in application.modules:
+                await loaded.module.on_startup(loaded.container)
         log.info(
             "backend.started",
             port=settings.port,
@@ -51,6 +53,9 @@ def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Fa
         try:
             yield
         finally:
+            if db is not None:
+                for loaded in reversed(application.modules):
+                    await loaded.module.on_shutdown(loaded.container)
             await jobs.close()  # stops the worker first; running jobs get 5 s to finish
             if dispatcher is not None:
                 await dispatcher.stop()

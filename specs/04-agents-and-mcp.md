@@ -7,13 +7,20 @@ Performance. Modules never talk to an LLM SDK directly; they go through ports.
 
 ## 1. Ports (application layer)
 
+As built (S2.1, `platform/agents/application/ports.py`): the platform owns runs, approvals,
+budgets and the log; a runtime adapter only executes one run through a `RunSession`.
+
 ```python
-class AgentRunnerPort(Protocol):
-    async def start(self, spec: AgentRunSpec) -> AgentRunHandle: ...
-    async def send_message(self, run_id: AgentRunId, text: str) -> None: ...   # follow-up / steer
-    async def resolve_approval(self, run_id: AgentRunId, approval_id: str, approved: bool, note: str | None) -> None: ...
-    async def cancel(self, run_id: AgentRunId) -> None: ...
-    def events(self, run_id: AgentRunId) -> AsyncIterator[AgentEvent]: ...
+class AgentRunner(Protocol):          # one per runtime: claude (S2.2), scripted (demo/tests)
+    runtime: Runtime
+    async def run(self, session: RunSession) -> RunResult: ...   # raises RunFailure
+
+class RunSession(Protocol):           # given by the RunSupervisor to the runtime
+    prompt: str; profile: AgentProfile; workspace: Workspace
+    async def log(self, kind, payload) -> None                    # a line of the live log
+    async def authorize(self, tool, tool_input) -> (allowed, note)  # policy; asks me if needed
+    async def progress(self, *, cost_usd, turns, session_id) -> None  # enforces budgets
+    def messages(self) -> AsyncIterator[str]                       # my follow-ups
 
 class LlmPort(Protocol):              # for single-shot calls (summaries, suggestions)
     async def complete(self, prompt: Prompt, schema: type[T] | None = None) -> T | str: ...
@@ -66,7 +73,12 @@ the runtime tracks the tree (`parent_run_id`).
 
 ## 4. Execution model
 
-- Runs are executed by background workers (job queue), never inside a request.
+- Runs are executed in the background by the **RunSupervisor** (asyncio tasks in the
+  backend, at most `WA_AGENTS_MAX_PARALLEL`=3 at once; others stay `queued`), never inside
+  a request. Not job-queue jobs: a run lasts up to an hour and would hold a worker slot.
+  State is in Postgres; on start, runs left active by a crash become `interrupted` and
+  queued runs are picked up. Statuses: queued → running ⇄ waiting_approval →
+  succeeded | failed | cancelled | interrupted, plus `paused` (daily budget).
 - Each run streams `AgentEvent`s: `message`, `thinking_summary`, `tool_call`,
   `tool_result`, `approval_requested`, `outcome`, `cost_update`, `status_changed`.
   Events are persisted (`agents.run_events`) and pushed to UI via SSE.
@@ -76,9 +88,25 @@ the runtime tracks the tree (`parent_run_id`).
 - **Resilience**: on app shutdown runs are checkpointed (session id saved); on restart
   they are resumed if the SDK supports it, else marked `interrupted` with a "Resume"
   action that starts a new run with the transcript summary as context.
-- **Cost control**: per-run and per-day budget; exceeding it pauses runs and notifies.
+- **Cost control** (M2-D4): per-run budget (`limits.max_cost_usd`, default
+  `WA_AGENTS_RUN_BUDGET_USD`=5) stops the run (failed); the daily budget
+  (`WA_AGENTS_DAILY_BUDGET_USD`=80, runs started today) pauses running and new runs
+  (`paused`, *Resume* tries again). With a subscription login the cost is the SDK's
+  estimate.
+- **API** (`/api/v1/agents`): `GET /profiles`, `GET /summary` (waiting approvals, active,
+  queued, cost today), `GET|POST /runs`, `GET /runs/{id}`, `GET /runs/{id}/log?after=`,
+  `POST /runs/{id}/approvals/{approval_id}:answer`, `POST /runs/{id}:cancel|:resume`,
+  `POST /runs/{id}/messages`. Each log line emits `Agents.RunLogged {seq}` on the live stream.
+- **Scripted runtime**: the `demo` profile replays a script (no AI) through the same
+  policy and approvals — to try the screens and for end-to-end tests.
 
 ## 5. Human-in-the-loop & approvals
+
+Implemented as a pure policy (`platform/agents/domain/policy.py`) applied to every tool
+call: reads and edits inside the workspace are allowed; a shell allowlist per profile (plus
+safe git/gh reads); `gh pr create` without `--draft`, force pushes, remote/branch deletes,
+`gh pr merge`, MCP delete/merge tools and edits outside the workspace are denied; the rest
+asks. Compound commands take the strictest verdict.
 
 | Action class | Default policy |
 |--------------|---------------|
