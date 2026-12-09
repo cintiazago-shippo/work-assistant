@@ -17,8 +17,11 @@ from work_assistant.platform.agents.application.ports import (
     AgentRunner,
     AgentsConfig,
     AgentsUnitOfWork,
+    McpServerResolver,
+    McpServerSpec,
     ProfileCatalog,
     RunFailure,
+    RunMcpServers,
     WorkspaceManager,
 )
 from work_assistant.platform.agents.domain.events import RunLogged
@@ -65,8 +68,10 @@ class RunSupervisor:
         runners: Mapping[Runtime, AgentRunner],
         workspaces: WorkspaceManager,
         config: AgentsConfig,
+        mcp: McpServerResolver | None = None,
     ) -> None:
         self._uow = uow
+        self._mcp = mcp
         self._clock = clock
         self._profiles = profiles
         self._runners = runners
@@ -167,7 +172,8 @@ class RunSupervisor:
             runner = self._runners.get(profile.runtime)
             if runner is None:
                 raise RunFailure(f"the {profile.runtime} runtime is not available yet")
-            session = _Session(self, run, profile, workspace)
+            servers = await self._mcp_servers(run)
+            session = _Session(self, run, profile, workspace, servers)
             result = await asyncio.wait_for(
                 runner.run(session), timeout=run.limits.timeout_min * 60
             )
@@ -191,6 +197,24 @@ class RunSupervisor:
             await self._log_now(str(run_id), RunEventKind.OUTCOME, {"summary": result.summary})
         await self._log_now(str(run_id), RunEventKind.STATUS, {"status": "succeeded"})
         await self.update_run(run_id, lambda r: r.succeed(result.summary, self._clock.now()))
+
+    async def _mcp_servers(self, run: AgentRun) -> RunMcpServers:
+        """The run's MCP servers; the ones that can't be used are named in the log."""
+        if not run.mcp_servers:
+            return RunMcpServers()
+        if self._mcp is None:
+            servers = RunMcpServers(
+                skipped=tuple((n, "integrations are off") for n in run.mcp_servers)
+            )
+        else:
+            servers = await self._mcp.resolve(run.mcp_servers)
+        for name, why in servers.skipped:
+            await self._log_now(
+                str(run.id),
+                RunEventKind.WARNING,
+                {"message": f"Working without the {name} MCP server: {why}."},
+            )
+        return servers
 
     async def _fail(self, run_id: AgentRunId, reason: str) -> None:
         await self._log_now(str(run_id), RunEventKind.ERROR, {"message": reason})
@@ -259,9 +283,15 @@ class _Session:
     """``RunSession`` for one run (see ports)."""
 
     def __init__(
-        self, supervisor: RunSupervisor, run: AgentRun, profile: AgentProfile, workspace: Workspace
+        self,
+        supervisor: RunSupervisor,
+        run: AgentRun,
+        profile: AgentProfile,
+        workspace: Workspace,
+        mcp: RunMcpServers | None = None,
     ) -> None:
         self._supervisor = supervisor
+        self._mcp = mcp or RunMcpServers()
         self._run = run
         self._profile = profile
         self._workspace = workspace
@@ -286,6 +316,10 @@ class _Session:
     def workspace(self) -> Workspace:
         return self._workspace
 
+    @property
+    def mcp_servers(self) -> tuple[McpServerSpec, ...]:
+        return self._mcp.servers
+
     async def log(self, kind: str, payload: Mapping[str, JsonValue]) -> None:
         await self._supervisor._log_now(self.run_id, kind, payload)
 
@@ -295,6 +329,7 @@ class _Session:
             tool_input,
             workspace=self._workspace.path,
             shell_allowlist=self._profile.shell_allowlist,
+            read_only_tools=self._mcp.read_only_tools,
         )
 
     async def authorize(

@@ -1,0 +1,313 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useConnection } from '@/shared/api/connection'
+import type { WorkAssistantBridge } from '@/shared/bridge'
+import { renderShell } from '@/test/render'
+
+import { featureModule } from '.'
+import type { ImportCandidate, McpServer } from './integrationsApi'
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+function server(name: string, extra: Partial<McpServer> = {}): McpServer {
+  return {
+    id: `id-${name}`,
+    name,
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', `${name}-mcp`],
+    cwd: null,
+    url: null,
+    env_names: [],
+    header_names: [],
+    oauth: false,
+    oauth_client_id: null,
+    source: 'manual',
+    source_path: null,
+    source_name: null,
+    enabled: true,
+    status: 'connected',
+    checked_at: '2026-12-09T22:00:00Z',
+    error: null,
+    tools: [
+      { name: 'get_issue', description: 'Get an issue', read_only: true },
+      { name: 'create_issue', description: '', read_only: false },
+    ],
+    version: 1,
+    created_at: '2026-12-09T22:00:00Z',
+    updated_at: '2026-12-09T22:00:00Z',
+    ...extra,
+  }
+}
+
+function candidate(name: string, extra: Partial<ImportCandidate> = {}): ImportCandidate {
+  return {
+    key: `claude_code_user::${name}`,
+    name,
+    scope: 'user',
+    path: null,
+    original_name: name,
+    transport: 'stdio',
+    command: 'npx',
+    args: [`${name}-mcp`],
+    url: null,
+    env_names: [],
+    header_names: [],
+    oauth: false,
+    problems: [],
+    existing_id: null,
+    name_taken: false,
+    ...extra,
+  }
+}
+
+let servers: McpServer[] = []
+let preview: ImportCandidate[] = []
+let calls: { method: string; path: string; query: string; body?: unknown }[] = []
+
+beforeEach(() => {
+  servers = []
+  preview = []
+  calls = []
+  useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const url = new URL(request.url)
+    const path = decodeURIComponent(url.pathname)
+    const body = ['POST', 'PATCH'].includes(request.method)
+      ? await request.json().catch(() => undefined)
+      : undefined
+    calls.push({ method: request.method, path, query: url.search, body })
+    const base = '/api/v1/integrations/mcp-servers'
+    if (path === '/api/v1/agents/claude') {
+      return json({
+        connected: true,
+        source: 'keychain',
+        kind: 'oauth_token',
+        cli_path: '/c',
+        cli_version: '2',
+      })
+    }
+    if (path === base && request.method === 'GET') return json(servers)
+    if (path === base && request.method === 'POST') {
+      const added = server((body as { name: string }).name, { status: 'unknown', tools: [] })
+      servers.push(added)
+      return json(added, 201)
+    }
+    if (path === `${base}/import-preview`) {
+      if (url.searchParams.get('repo') === '/no-mcp-json') {
+        return json(
+          {
+            status: 422,
+            code: 'INVALID_VALUE',
+            title: 'Invalid',
+            type: 'x',
+            detail: 'there is no .mcp.json in /no-mcp-json',
+          },
+          422,
+        )
+      }
+      return json(preview)
+    }
+    if (path === `${base}:import`) {
+      const items = (body as { items: { key: string; name: string }[] }).items
+      const imported = items.map((i) =>
+        server(i.name, { source: 'claude_code_user', status: 'unknown' }),
+      )
+      servers.push(...imported)
+      return json(imported)
+    }
+    const one = /mcp-servers\/([^/:]+)(:check)?$/.exec(path)
+    if (one) {
+      const item = servers.find((s) => s.id === one[1])
+      if (!item) return json({ status: 404, code: 'NOT_FOUND', title: 'x', type: 'x' }, 404)
+      if (one[2]) return json(Object.assign(item, { status: 'connected' }))
+      if (request.method === 'DELETE') {
+        servers = servers.filter((s) => s !== item)
+        return new Response(null, { status: 204 })
+      }
+      return json(Object.assign(item, body as object, { version: item.version + 1 }))
+    }
+    return json({ status: 'ok', version: '0.1.0', database: 'ok' })
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useConnection.setState({ backend: null })
+  delete window.workAssistant
+})
+
+async function section() {
+  renderShell([featureModule], '/settings')
+  return screen.findByRole('region', { name: 'Integrations' })
+}
+
+describe('Settings → Integrations (specs/04 §6)', () => {
+  it('lists servers with their status, tools and errors', async () => {
+    servers = [
+      server('linear', { source: 'claude_code_user' }),
+      server('sentry', { status: 'failed', error: "couldn't start npx: not found" }),
+      server('newrelic', {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: 'https://mcp.newrelic.com/mcp/',
+        status: 'needs_sign_in',
+        tools: [],
+      }),
+    ]
+    const integrations = await section()
+
+    const linear = await within(integrations).findByRole('listitem', { name: 'linear' })
+    expect(within(linear).getByText('Connected')).toBeInTheDocument()
+    expect(within(linear).getByText('from Claude Code')).toBeInTheDocument()
+    await userEvent.click(within(linear).getByRole('button', { name: /2 tools/ }))
+    const tools = within(linear).getByRole('list', { name: 'Tools of linear' })
+    expect(within(tools).getByText(/reads only/)).toBeInTheDocument()
+
+    const sentry = within(integrations).getByRole('listitem', { name: 'sentry' })
+    expect(within(sentry).getByText("couldn't start npx: not found")).toBeInTheDocument()
+    const newrelic = within(integrations).getByRole('listitem', { name: 'newrelic' })
+    expect(within(newrelic).getByText('Sign in needed')).toBeInTheDocument()
+  })
+
+  it('adds a local server with a secret (sent once, then only its name)', async () => {
+    const integrations = await section()
+    await userEvent.click(within(integrations).getByRole('button', { name: /Add server/ }))
+    const form = screen.getByRole('form', { name: 'Add MCP server' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'linear')
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Command' }), 'npx')
+    await userEvent.type(
+      within(form).getByRole('textbox', { name: 'Arguments' }),
+      '-y linear-mcp --label "my team"',
+    )
+    await userEvent.click(within(form).getByRole('button', { name: 'Add' }))
+    await userEvent.type(
+      within(form).getByLabelText('Environment variables: name'),
+      'LINEAR_API_KEY',
+    )
+    await userEvent.type(
+      within(form).getByLabelText('Environment variables: value of LINEAR_API_KEY'),
+      'lin_secret',
+    )
+    await userEvent.click(within(form).getByRole('button', { name: 'Add server' }))
+
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: 'POST',
+        path: '/api/v1/integrations/mcp-servers',
+        query: '',
+        body: {
+          name: 'linear',
+          transport: 'stdio',
+          command: 'npx',
+          args: ['-y', 'linear-mcp', '--label', 'my team'],
+          url: null,
+          env: [{ name: 'LINEAR_API_KEY', value: 'lin_secret' }],
+          headers: [],
+          oauth: false,
+        },
+      }),
+    )
+    expect(
+      await within(integrations).findByRole('listitem', { name: 'linear' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Add MCP server' })).not.toBeInTheDocument()
+  })
+
+  it('editing keeps saved secrets unless retyped', async () => {
+    servers = [server('linear', { env_names: ['LINEAR_API_KEY'] })]
+    const integrations = await section()
+    const row = await within(integrations).findByRole('listitem', { name: 'linear' })
+    await userEvent.click(within(row).getByRole('button', { name: 'Edit' }))
+    const form = screen.getByRole('form', { name: 'Edit linear' })
+    expect(
+      within(form).getByLabelText('Environment variables: value of LINEAR_API_KEY'),
+    ).toHaveAttribute('placeholder', expect.stringMatching(/saved/))
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+        version: 1,
+        env: [{ name: 'LINEAR_API_KEY', value: null }],
+      }),
+    )
+  })
+
+  it('checks, turns off and removes a server', async () => {
+    servers = [server('linear', { status: 'failed', error: 'boom' })]
+    const integrations = await section()
+    const row = await within(integrations).findByRole('listitem', { name: 'linear' })
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Check now' }))
+    expect(await within(row).findByText('Connected')).toBeInTheDocument()
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Turn off' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, enabled: false }),
+    )
+    expect(await within(row).findByText('Off')).toBeInTheDocument()
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Remove' }))
+    await userEvent.click(within(row).getByRole('button', { name: 'Remove linear' }))
+    await waitFor(() =>
+      expect(
+        within(integrations).queryByRole('listitem', { name: 'linear' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it('M2-D12: imports chosen servers from Claude Code', async () => {
+    window.workAssistant = {
+      platform: 'darwin',
+      chooseFolder: async () => '/no-mcp-json',
+    } as unknown as WorkAssistantBridge
+    servers = [server('github')]
+    preview = [
+      candidate('linear', { env_names: ['LINEAR_API_KEY'] }),
+      candidate('github', { name_taken: true }),
+      candidate('db', {
+        scope: 'local',
+        path: '/Users/cintia/dev/projects/api',
+        problems: ["it needs $DB_URL, which isn't set"],
+      }),
+    ]
+    const integrations = await section()
+    await userEvent.click(
+      within(integrations).getByRole('button', { name: /Import from Claude Code/ }),
+    )
+    const panel = await screen.findByRole('region', { name: 'Import from Claude Code' })
+
+    expect(await within(panel).findByText('To the Keychain: LINEAR_API_KEY')).toBeInTheDocument()
+    expect(within(panel).getByText('Project ~/dev/projects/api')).toBeInTheDocument()
+    expect(within(panel).getByText(/Can’t import: it needs \$DB_URL/)).toBeInTheDocument()
+    expect(within(panel).getByRole('checkbox', { name: 'Import db' })).toBeDisabled()
+    expect(within(panel).getByRole('checkbox', { name: 'Import linear' })).toBeChecked()
+    expect(within(panel).getByRole('button', { name: 'Import 1 server' })).toBeEnabled()
+    expect(within(panel).getByText(/Another server is called github/)).toBeInTheDocument()
+
+    // Rename the clashing one and pick it too.
+    const name = within(panel).getByRole('textbox', { name: 'Name for github' })
+    await userEvent.clear(name)
+    await userEvent.type(name, 'github-cc')
+    await userEvent.click(within(panel).getByRole('checkbox', { name: 'Import github' }))
+
+    // A folder without .mcp.json shows the backend's message.
+    await userEvent.click(within(panel).getByRole('button', { name: /Add a repo’s .mcp.json/ }))
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('no .mcp.json')
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Import 2 servers' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith(':import'))?.body).toEqual({
+        items: [
+          { key: 'claude_code_user::linear', name: 'linear' },
+          { key: 'claude_code_user::github', name: 'github-cc' },
+        ],
+        repo: null,
+      }),
+    )
+  })
+})

@@ -46,8 +46,12 @@ forbidden_modules =
     pydantic_settings
     dependency_injector
     httpx
+    httpx2
     uvicorn
     structlog
+    mcp
+    keyring
+    claude_agent_sdk
 
 [importlinter:contract:application-is-framework-free]
 name = Application layers depend on ports, not frameworks
@@ -63,7 +67,11 @@ forbidden_modules =
     psycopg
     dependency_injector
     httpx
+    httpx2
     uvicorn
+    mcp
+    keyring
+    claude_agent_sdk
 
 [importlinter:contract:modules-are-independent]
 name = Modules only talk through events or each other's api.py facade
@@ -74,6 +82,14 @@ ignore_imports =
     work_assistant.modules.** -> work_assistant.modules.*.api
 # No module uses another's facade yet; don't fail on an unmatched ignore.
 unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:platform-contexts-are-independent]
+name = Platform contexts only talk through events or each other's api.py facade
+type = independence
+modules =
+    work_assistant.platform.*
+ignore_imports =
+    work_assistant.platform.** -> work_assistant.platform.*.api
 
 [importlinter:contract:inner-rings-ignore-the-app]
 name = Kernel, platform and modules never import the composition root

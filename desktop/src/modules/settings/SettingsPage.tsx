@@ -2,6 +2,7 @@ import { useConnection } from '@/shared/api/connection'
 import { useHealth } from '@/shared/api/health'
 
 import { ClaudeSection } from './ClaudeSection'
+import { IntegrationsSection } from './IntegrationsSection'
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -19,6 +20,7 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6 py-8">
       <ClaudeSection />
+      <IntegrationsSection />
       <section>
         <h2 className="mb-2 text-sm font-semibold">System</h2>
         <dl className="rounded-lg border border-zinc-200 px-4 dark:border-zinc-800">
@@ -28,7 +30,7 @@ export function SettingsPage() {
         </dl>
       </section>
       <p className="text-zinc-500 dark:text-zinc-400">
-        Integrations (GitHub, Atlassian, MCP servers) arrive later in M2.
+        GitHub and Atlassian connections arrive later in M2.
       </p>
     </div>
   )

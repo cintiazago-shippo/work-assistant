@@ -28,6 +28,7 @@ from work_assistant.platform.agents.infrastructure.claude_access import (
     SdkClaudeProbe,
 )
 from work_assistant.platform.agents.infrastructure.claude_runtime import ClaudeSdkRunner
+from work_assistant.platform.agents.infrastructure.mcp_servers import IntegrationsMcpServers
 from work_assistant.platform.agents.infrastructure.profiles import BUILT_IN, YamlProfileCatalog
 from work_assistant.platform.agents.infrastructure.repository import SqlAgentsUnitOfWork
 from work_assistant.platform.agents.infrastructure.scripted import ScriptedRunner
@@ -84,6 +85,7 @@ class AgentsContainer(containers.DeclarativeContainer):
         runners=runners,
         workspaces=workspaces,
         config=config,
+        mcp=providers.Singleton(IntegrationsMcpServers, facades=core.facades),
     )
 
     # Every handler takes the same dependencies.

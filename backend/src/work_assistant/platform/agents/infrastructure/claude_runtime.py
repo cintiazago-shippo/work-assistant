@@ -13,7 +13,7 @@
 
 import asyncio
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -37,6 +37,7 @@ from claude_agent_sdk import (
 from work_assistant.platform.agents.application.ports import (
     ClaudeCliLocator,
     ClaudeCredentials,
+    McpServerSpec,
     RunFailure,
     RunResult,
     RunSession,
@@ -103,6 +104,7 @@ class ClaudeSdkRunner:
             setting_sources=[],
             permission_mode="default",
             can_use_tool=self._permission(session),
+            mcp_servers=sdk_mcp_servers(session.mcp_servers),
             max_turns=profile.limits.max_turns,
             max_budget_usd=profile.limits.max_cost_usd,
             model=profile.model,
@@ -184,6 +186,26 @@ async def _log_message(session: RunSession, message: object, tools: dict[str, st
         model = message.data.get("model")
         if model:
             await session.log(RunEventKind.MESSAGE, {"text": f"Started with {model}."})
+
+
+def sdk_mcp_servers(servers: Sequence[McpServerSpec]) -> dict[str, Any]:
+    """The run's MCP servers in the SDK's config shape (the CLI connects to them)."""
+    config: dict[str, Any] = {}
+    for server in servers:
+        if server.transport == "stdio":
+            config[server.name] = {
+                "type": "stdio",
+                "command": server.command or "",
+                "args": list(server.args),
+                "env": dict(server.env),
+            }
+        else:
+            config[server.name] = {
+                "type": server.transport,
+                "url": server.url or "",
+                "headers": dict(server.headers),
+            }
+    return config
 
 
 def _repo_instructions(workspace: str | None) -> str:

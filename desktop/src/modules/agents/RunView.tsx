@@ -1,4 +1,4 @@
-import { FolderGit2, Send } from 'lucide-react'
+import { FolderGit2, Plug, Send } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
@@ -72,6 +72,12 @@ export function RunView({ runId }: { runId: string }) {
             <span className="flex items-center gap-1 font-mono">
               <FolderGit2 className="size-3" aria-hidden />
               {ws.branch}
+            </span>
+          )}
+          {r.mcp_servers.length > 0 && (
+            <span className="flex items-center gap-1" title="MCP servers">
+              <Plug className="size-3" aria-hidden />
+              {r.mcp_servers.join(', ')}
             </span>
           )}
         </p>

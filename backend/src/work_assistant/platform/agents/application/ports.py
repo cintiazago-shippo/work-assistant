@@ -1,7 +1,7 @@
 """Ports of the agents platform (specs/04 §1, ADR-0002)."""
 
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -85,6 +85,36 @@ class WorkspaceManager(Protocol):
         ...
 
 
+# ----------------------------------------------------------------------------- MCP servers
+
+
+@dataclass(frozen=True, slots=True)
+class McpServerSpec:
+    """A connected MCP server for one run, with its secret values (never logged)."""
+
+    name: str
+    transport: str  # stdio | http | sse
+    command: str | None = None
+    args: tuple[str, ...] = ()
+    cwd: str | None = None
+    url: str | None = None
+    env: Mapping[str, str] = field(default_factory=dict)
+    headers: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class RunMcpServers:
+    servers: tuple[McpServerSpec, ...] = ()
+    #: ``mcp__<server>__<tool>`` that the server marks read-only: allowed without asking.
+    read_only_tools: frozenset[str] = frozenset()
+    #: ``(name, why)`` for requested servers that can't be used now.
+    skipped: tuple[tuple[str, str], ...] = ()
+
+
+class McpServerResolver(Protocol):
+    async def resolve(self, names: Sequence[str]) -> RunMcpServers: ...
+
+
 # ----------------------------------------------------------------------------- runtime
 
 
@@ -106,6 +136,11 @@ class RunSession(Protocol):
 
     @property
     def workspace(self) -> Workspace: ...
+
+    @property
+    def mcp_servers(self) -> Sequence[McpServerSpec]:
+        """The run's connected MCP servers (M2-D13)."""
+        ...
 
     async def log(self, kind: str, payload: Mapping[str, JsonValue]) -> None:
         """Add a line to the run's log (shown live)."""

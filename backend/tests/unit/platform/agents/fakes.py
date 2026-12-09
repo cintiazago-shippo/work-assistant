@@ -16,7 +16,11 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from work_assistant.platform.agents.application.ports import ClaudeCli, ClaudeCredential
+from work_assistant.platform.agents.application.ports import (
+    ClaudeCli,
+    ClaudeCredential,
+    McpServerSpec,
+)
 from work_assistant.platform.agents.domain.policy import PolicyDecision, decide
 from work_assistant.platform.agents.domain.profile import AgentProfile, Runtime
 from work_assistant.platform.agents.domain.run import Workspace
@@ -141,7 +145,9 @@ class RecordingSession:
         answers: dict[str, bool] | None = None,
         follow_ups: list[str] | None = None,
         profile: AgentProfile = GENERAL,
+        mcp_servers: tuple[McpServerSpec, ...] = (),
     ) -> None:
+        self.mcp_servers = mcp_servers
         self.lines: list[tuple[str, Mapping[str, object]]] = []
         self.asked: list[str] = []
         self.progress_calls: list[tuple[float, int, str | None]] = []

@@ -2,8 +2,9 @@ import { FolderOpen } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
+import { cn } from '@/shared/ui/cn'
 
-import { type Run, useProfiles, useStartRun } from './api'
+import { type McpServer, type Run, useMcpServers, useProfiles, useStartRun } from './api'
 
 const LAST_REPO = 'wa.agents.lastRepo'
 
@@ -13,6 +14,69 @@ function remembered(): string {
   } catch {
     return ''
   }
+}
+
+function unavailable(server: McpServer | undefined): string | null {
+  if (!server) return 'not set up'
+  if (!server.enabled) return 'off'
+  if (server.status === 'needs_sign_in') return 'needs sign-in'
+  if (server.status === 'failed') return 'check failed'
+  if (server.status !== 'connected') return 'checking'
+  return null
+}
+
+/** MCP servers for the run (M2-D13): the profile's are preselected; any connected one can
+ * be added. A chosen server that isn't connected is skipped with a warning in the log. */
+function McpServerPicker({
+  profileServers,
+  chosen,
+  onChange,
+}: {
+  profileServers: string[]
+  chosen: string[]
+  onChange: (names: string[]) => void
+}) {
+  const servers = useMcpServers()
+  const byName = new Map((servers.data ?? []).map((s) => [s.name, s]))
+  const usable = (servers.data ?? []).filter((s) => unavailable(s) === null).map((s) => s.name)
+  const names = [...new Set([...usable, ...profileServers, ...chosen])].sort()
+
+  if (names.length === 0) {
+    return (
+      <p className="text-xs text-zinc-500">
+        No MCP servers yet: add them in Settings → Integrations.
+      </p>
+    )
+  }
+  return (
+    <div role="group" aria-label="MCP servers" className="flex flex-wrap gap-1.5">
+      {names.map((name) => {
+        const on = chosen.includes(name)
+        const server = byName.get(name)
+        const why = unavailable(server)
+        return (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(on ? chosen.filter((n) => n !== name) : [...chosen, name])}
+            className={cn(
+              'h-7 rounded-full border px-2.5 text-xs transition-colors',
+              on
+                ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200'
+                : 'border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800',
+            )}
+          >
+            {`${name} · `}
+            <span className={why ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-400'}>
+              {why ??
+                (server?.tools.length === 1 ? '1 tool' : `${server?.tools.length ?? 0} tools`)}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 const field =
@@ -32,11 +96,14 @@ export function NewRunForm({
   const [repo, setRepo] = useState(remembered)
   const [title, setTitle] = useState('')
   const [instructions, setInstructions] = useState('')
+  /** ``null`` until I change the selection: the profile's servers. */
+  const [chosenServers, setChosenServers] = useState<string[] | null>(null)
 
   const list = profiles.data ?? []
   const profile =
     list.find((p) => p.id === profileId) ?? list.find((p) => p.id === 'general') ?? list[0]
   const needsRepo = profile?.workspace === 'git_worktree'
+  const servers = chosenServers ?? profile?.mcp_servers ?? []
 
   const choose = async () => {
     const folder = await window.workAssistant?.chooseFolder(repo || undefined)
@@ -59,6 +126,7 @@ export function NewRunForm({
         instructions: instructions.trim(),
         title: title.trim() || null,
         repo_path: needsRepo ? repo.trim() : null,
+        mcp_servers: servers,
       },
       { onSuccess: onStarted },
     )
@@ -72,7 +140,10 @@ export function NewRunForm({
         <span className="text-xs font-medium text-zinc-500">Profile</span>
         <select
           value={profile?.id ?? ''}
-          onChange={(e) => setProfileId(e.target.value)}
+          onChange={(e) => {
+            setProfileId(e.target.value)
+            setChosenServers(null)
+          }}
           className={`${field} h-8`}
         >
           {list.map((p) => (
@@ -107,6 +178,17 @@ export function NewRunForm({
             The agent works in its own git worktree and branch; your checkout is not touched.
           </span>
         </label>
+      )}
+
+      {profile && (
+        <div className="space-y-1">
+          <span className="block text-xs font-medium text-zinc-500">MCP servers</span>
+          <McpServerPicker
+            profileServers={profile.mcp_servers}
+            chosen={servers}
+            onChange={setChosenServers}
+          />
+        </div>
       )}
 
       <label className="block space-y-1">

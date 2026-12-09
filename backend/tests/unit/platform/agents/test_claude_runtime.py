@@ -16,7 +16,11 @@ from tests.unit.platform.agents.fakes import (
     tool_result,
     tool_use,
 )
-from work_assistant.platform.agents.application.ports import ClaudeCredential, RunFailure
+from work_assistant.platform.agents.application.ports import (
+    ClaudeCredential,
+    McpServerSpec,
+    RunFailure,
+)
 from work_assistant.platform.agents.infrastructure.claude_runtime import ClaudeSdkRunner
 
 
@@ -135,3 +139,17 @@ async def test_without_a_token_or_the_cli_the_run_says_what_to_do() -> None:
         await runner_with([], [], credentials=FakeCredentials(None)).run(RecordingSession())
     with pytest.raises(RunFailure, match="not installed"):
         await runner_with([], [], cli=FakeCli(None)).run(RecordingSession())
+
+
+async def test_m2_d13_the_runs_mcp_servers_are_given_to_claude() -> None:
+    clients: list[FakeClient] = []
+    servers = (
+        McpServerSpec("linear", "stdio", command="npx", args=("linear-mcp",), env={"K": "v"}),
+        McpServerSpec("nr", "http", url="https://mcp.newrelic.com/mcp/", headers={"Api-Key": "x"}),
+    )
+    await runner_with([[result()]], clients).run(RecordingSession(mcp_servers=servers))
+
+    assert clients[0].options.mcp_servers == {
+        "linear": {"type": "stdio", "command": "npx", "args": ["linear-mcp"], "env": {"K": "v"}},
+        "nr": {"type": "http", "url": "https://mcp.newrelic.com/mcp/", "headers": {"Api-Key": "x"}},
+    }
