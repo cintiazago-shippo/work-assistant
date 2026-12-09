@@ -12,6 +12,10 @@ hiddenimports = (
     # Compiled extensions and dynamically loaded dialects import modules PyInstaller can't see.
     + collect_submodules("dependency_injector")
     + collect_submodules("sqlalchemy.dialects.postgresql")
+    # Agents (S2.2): the SDK's Python code — its bundled 430 MB CLI is *not* shipped; agents
+    # use the Claude Code installed on the Mac. keyring finds its macOS backend by entry point.
+    + collect_submodules("claude_agent_sdk")
+    + collect_submodules("keyring")
     + ["psycopg_binary", "psycopg_pool"]
 )
 
@@ -28,6 +32,8 @@ datas = (
     + copy_metadata("procrastinate")
     + copy_metadata("fastapi")
     + copy_metadata("pydantic")
+    + copy_metadata("keyring")
+    + copy_metadata("claude-agent-sdk")
 )
 
 a = Analysis(

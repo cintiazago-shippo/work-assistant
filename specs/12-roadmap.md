@@ -19,7 +19,7 @@ Each milestone is a set of vertical slices; each slice = one small PR following 
 ## Decisions (2026-12-08)
 | # | Question | Decision | Affects |
 |---|----------|----------|---------|
-| D1 | LLM account | **Company Anthropic API key** (org account) for all agent and LLM calls | SEC-NFR-10, 04 §1 |
+| D1 | LLM account | ~~Company Anthropic API key~~ → **my Shippo Claude Code login** (`claude setup-token`, Keychain); an API key also works (changed in M2-D1, 2026-12-09) | SEC-NFR-10, 04 §1 |
 | D2 | Observability for incidents | **New Relic** (MCP) only for v1; Sentry/Datadog adapters stay optional | F2, 04 §6 |
 | D3 | Repos location | Repos live under **`~/dev/projects`**; the app scans it to find and suggest repos | TSK-FR-02 |
 | D4 | Postgres provisioning | **Docker** (`pgvector/pgvector:pg16`) for dev and the packaged app; no bundled Postgres | ADR-0003 |

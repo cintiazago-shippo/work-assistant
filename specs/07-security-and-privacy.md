@@ -13,4 +13,4 @@ Status: Draft
 | SEC-NFR-07 | Incident data may contain customer data: incident signals are stored locally only and excluded from any telemetry; a "redact before sending to LLM" option for PII patterns. |
 | SEC-NFR-08 | Performance/personal data never leaves the machine except the LLM call for the daily review (can be disabled → local heuristics only). |
 | SEC-NFR-09 | Dependencies scanned in CI (pip-audit, npm audit / Dependabot); signed & notarized macOS builds. |
-| SEC-NFR-10 | All LLM/agent calls use the **company Anthropic API key** (decision D1), stored in the OS keychain. Personal keys are not supported for work data. Settings shows which key/org is in use. |
+| SEC-NFR-10 | All LLM/agent calls use my **Shippo Claude Code login** (token from `claude setup-token`, M2-D1; an API key also works), stored in the macOS Keychain and passed only to the Claude Code process. Settings → Claude shows how agents are connected and which CLI they run. |

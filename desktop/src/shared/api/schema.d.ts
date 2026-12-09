@@ -21,6 +21,67 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/agents/claude': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Claude Status
+     * @description Whether agents can reach Claude (token, Claude Code CLI).
+     */
+    get: operations['getClaudeStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/claude:test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Test Claude
+     * @description Send Claude a one-word question to check the connection.
+     */
+    post: operations['testClaude']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/agents/claude/token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Save Claude Token
+     * @description Save the token from `claude setup-token` in the Keychain (M2-D1).
+     */
+    put: operations['saveClaudeToken']
+    post?: never
+    /** Remove Claude Token */
+    delete: operations['removeClaudeToken']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/agents/profiles': {
     parameters: {
       query?: never
@@ -539,6 +600,42 @@ export interface components {
       /** Tool */
       tool: string
     }
+    /** ClaudeStatusResponse */
+    ClaudeStatusResponse: {
+      /** Cli Path */
+      cli_path: string | null
+      /** Cli Version */
+      cli_version: string | null
+      /** Connected */
+      connected: boolean
+      /**
+       * Kind
+       * @description oauth_token (Claude Code login) | api_key
+       */
+      kind: string | null
+      /**
+       * Source
+       * @description keychain | environment
+       */
+      source: string | null
+    }
+    /** ClaudeTestResponse */
+    ClaudeTestResponse: {
+      /** Message */
+      message: string
+      /** Model */
+      model: string | null
+      /** Ok */
+      ok: boolean
+    }
+    /** ClaudeTokenRequest */
+    ClaudeTokenRequest: {
+      /**
+       * Token
+       * @description From `claude setup-token`
+       */
+      token: string
+    }
     /** CreateGoalRequest */
     CreateGoalRequest: {
       /**
@@ -969,6 +1066,9 @@ export type SchemaActivityPage = components['schemas']['ActivityPage']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
 export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
+export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
+export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
+export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
 export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
@@ -1032,6 +1132,130 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ActivityPage']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getClaudeStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ClaudeStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  testClaude: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ClaudeTestResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  saveClaudeToken: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ClaudeTokenRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ClaudeStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeClaudeToken: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ClaudeStatusResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

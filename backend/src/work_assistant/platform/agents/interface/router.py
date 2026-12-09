@@ -11,6 +11,7 @@ from work_assistant.platform.agents.application.use_cases import (
     AnswerApproval,
     AnswerApprovalHandler,
     CancelRunHandler,
+    ClaudeAccess,
     GetRunHandler,
     ListProfilesHandler,
     ListRunsHandler,
@@ -158,6 +159,24 @@ class ProfileResponse(BaseModel):
     mcp_servers: list[str]
 
 
+class ClaudeStatusResponse(BaseModel):
+    connected: bool
+    source: str | None = Field(description="keychain | environment")
+    kind: str | None = Field(description="oauth_token (Claude Code login) | api_key")
+    cli_path: str | None
+    cli_version: str | None
+
+
+class ClaudeTokenRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=500, description="From `claude setup-token`")
+
+
+class ClaudeTestResponse(BaseModel):
+    ok: bool
+    message: str
+    model: str | None
+
+
 class SummaryResponse(BaseModel):
     waiting_approvals: int
     active_runs: int
@@ -178,8 +197,32 @@ def build_router(
     run_log: RunLogHandler,
     summary: SummaryHandler,
     profiles: ListProfilesHandler,
+    claude: ClaudeAccess,
 ) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/claude", response_model=ClaudeStatusResponse, operation_id="getClaudeStatus")
+    async def claude_status() -> ClaudeStatusResponse:
+        """Whether agents can reach Claude (token, Claude Code CLI)."""
+        return ClaudeStatusResponse(**(await claude.status()).__dict__)
+
+    @router.put(
+        "/claude/token", response_model=ClaudeStatusResponse, operation_id="saveClaudeToken"
+    )
+    async def save_claude_token(body: ClaudeTokenRequest) -> ClaudeStatusResponse:
+        """Save the token from `claude setup-token` in the Keychain (M2-D1)."""
+        return ClaudeStatusResponse(**(await claude.save(body.token)).__dict__)
+
+    @router.delete(
+        "/claude/token", response_model=ClaudeStatusResponse, operation_id="removeClaudeToken"
+    )
+    async def remove_claude_token() -> ClaudeStatusResponse:
+        return ClaudeStatusResponse(**(await claude.remove()).__dict__)
+
+    @router.post("/claude:test", response_model=ClaudeTestResponse, operation_id="testClaude")
+    async def test_claude() -> ClaudeTestResponse:
+        """Send Claude a one-word question to check the connection."""
+        return ClaudeTestResponse(**(await claude.test()).__dict__)
 
     @router.get("/profiles", response_model=list[ProfileResponse], operation_id="listAgentProfiles")
     async def list_profiles() -> list[ProfileResponse]:

@@ -14,7 +14,7 @@ Status: Draft
 | Migrations | Alembic | one branch/version table per module schema |
 | Jobs | procrastinate (Postgres-based) | retries, scheduling (cron-like) |
 | DI | `dependency-injector` | wired only in `bootstrap.py` |
-| Agents | **Claude Agent SDK (Python)** behind `AgentRunnerPort`, company Anthropic API key | provider-agnostic port; see 04 |
+| Agents | **Claude Agent SDK (Python)** behind `AgentRunner`, running the **Claude Code CLI installed on the Mac**, signed in with my Shippo Claude Code login (M2-D1) | provider-agnostic port; see 04 |
 | MCP | Official `mcp` Python SDK (client + server) | |
 | Search | Postgres full-text + **pgvector** | embeddings for Study notes & semantic search |
 | Git | `git` CLI via subprocess wrapper (worktrees) | |
