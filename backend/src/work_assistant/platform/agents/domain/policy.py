@@ -3,7 +3,8 @@ what it may never do. Pure: given a tool call, returns a verdict with a reason.
 
 | Action                                              | Verdict |
 |-----------------------------------------------------|---------|
-| Read (files, search, web, MCP get/list/search)      | allow   |
+| Read (files, search, web, MCP get/list/search and   | allow   |
+| tools the server marks read-only)                   |         |
 | Edit files inside the run's workspace                | allow   |
 | Shell commands on the allowlist (tests, local git)   | allow   |
 | Other shell, git push, PR (draft only), comments,    | ask     |
@@ -62,6 +63,7 @@ def decide(
     *,
     workspace: str | None,
     shell_allowlist: Sequence[str] = (),
+    read_only_tools: frozenset[str] = frozenset(),
 ) -> PolicyDecision:
     if tool in READ_TOOLS:
         return PolicyDecision(Verdict.ALLOW, "read", "reading is always allowed")
@@ -71,6 +73,8 @@ def decide(
     if tool == "Bash":
         return _shell(str(tool_input.get("command", "")), workspace, shell_allowlist)
     if tool.startswith("mcp__"):
+        if tool in read_only_tools:
+            return PolicyDecision(Verdict.ALLOW, "read", "the server marks this tool read-only")
         return _mcp(tool)
     return PolicyDecision(Verdict.ASK, tool, f"{tool} is not covered by the policy")
 

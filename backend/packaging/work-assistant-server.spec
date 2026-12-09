@@ -16,6 +16,9 @@ hiddenimports = (
     # use the Claude Code installed on the Mac. keyring finds its macOS backend by entry point.
     + collect_submodules("claude_agent_sdk")
     + collect_submodules("keyring")
+    # Integrations (S2.4): the MCP client (health checks) and its HTTP library.
+    + collect_submodules("mcp", filter=lambda name: not name.startswith("mcp.cli"))
+    + collect_submodules("httpx2")
     + ["psycopg_binary", "psycopg_pool"]
 )
 
@@ -34,6 +37,7 @@ datas = (
     + copy_metadata("pydantic")
     + copy_metadata("keyring")
     + copy_metadata("claude-agent-sdk")
+    + copy_metadata("mcp")
 )
 
 a = Analysis(

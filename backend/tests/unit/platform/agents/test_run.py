@@ -177,3 +177,26 @@ def test_only_finished_runs_discard_their_workspace() -> None:
 
     assert old.path == "/w/run"
     assert run.workspace.path is None
+
+
+def test_m2_d13_a_run_keeps_its_mcp_servers_once_each() -> None:
+    run = AgentRun.queue(
+        profile="general",
+        title="t",
+        instructions="i",
+        workspace=Workspace(WorkspaceKind.NONE),
+        limits=RunLimits(),
+        at=NOW,
+        mcp_servers=["github", " newrelic ", "github", ""],
+    )
+    assert run.mcp_servers == ("github", "newrelic")
+    with pytest.raises(InvalidValue, match="MCP servers"):
+        AgentRun.queue(
+            profile="general",
+            title="t",
+            instructions="i",
+            workspace=Workspace(WorkspaceKind.NONE),
+            limits=RunLimits(),
+            at=NOW,
+            mcp_servers=[f"s{i}" for i in range(21)],
+        )

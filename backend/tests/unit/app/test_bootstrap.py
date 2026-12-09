@@ -30,12 +30,18 @@ def settings(**overrides: object) -> Settings:
 def test_bootstrap_registers_events_and_handlers_of_enabled_modules() -> None:
     application = bootstrap(settings(), EXAMPLE)
 
-    assert [m.module.name for m in application.modules] == ["activity", "agents", "bookmarks"]
+    assert [m.module.name for m in application.modules] == [
+        "activity",
+        "agents",
+        "integrations",
+        "bookmarks",
+    ]
     assert application.core.event_registry().is_registered(BookmarkSaved.event_type)
     assert [s.schema for s in application.migration_sources()] == [
         "core",
         "activity",
         "agents",
+        "integrations",
         "bookmarks",
     ]
 
@@ -44,12 +50,13 @@ def test_disabled_modules_are_not_wired_but_still_migrated() -> None:
     application = bootstrap(settings(enabled_modules=[]), EXAMPLE)
 
     # Platform contexts are always on; enabled_modules only selects feature modules.
-    assert [m.module.name for m in application.modules] == ["activity", "agents"]
+    assert [m.module.name for m in application.modules] == ["activity", "agents", "integrations"]
     assert not application.core.event_registry().is_registered(BookmarkSaved.event_type)
     assert [s.schema for s in application.migration_sources()] == [
         "core",
         "activity",
         "agents",
+        "integrations",
         "bookmarks",
     ]
 
@@ -81,6 +88,7 @@ def test_module_jobs_are_registered() -> None:
     assert application.core.job_queue().job_names == [
         "bookmarks.daily_digest",
         "bookmarks.verify_link",
+        "integrations.check_connection",
     ]
 
 

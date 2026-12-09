@@ -54,6 +54,7 @@ class RunView:
     started_at: datetime | None
     finished_at: datetime | None
     version: int
+    mcp_servers: tuple[str, ...] = ()
 
     @staticmethod
     def of(run: AgentRun) -> "RunView":
@@ -75,6 +76,7 @@ class RunView:
             started_at=run.started_at,
             finished_at=run.finished_at,
             version=run.version,
+            mcp_servers=run.mcp_servers,
         )
 
 
@@ -106,6 +108,8 @@ class StartRun:
     repo_path: str | None = None
     base_branch: str | None = None
     owner: WorkItemRef | None = None
+    #: MCP servers for this run; ``None`` means the profile's (M2-D13).
+    mcp_servers: Sequence[str] | None = None
 
 
 class StartRunHandler(_Handler):
@@ -119,6 +123,7 @@ class StartRunHandler(_Handler):
             limits=profile.limits,
             at=self._clock.now(),
             owner=cmd.owner,
+            mcp_servers=profile.mcp_servers if cmd.mcp_servers is None else cmd.mcp_servers,
         )
         async with self._uow() as uow:
             await uow.runs.add(run)

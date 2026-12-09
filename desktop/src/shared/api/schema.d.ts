@@ -302,6 +302,108 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/integrations/mcp-servers': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Items */
+    get: operations['listMcpServers']
+    put?: never
+    /**
+     * Add Item
+     * @description Add a server by hand; it is checked in the background.
+     */
+    post: operations['addMcpServer']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/mcp-servers:import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Import Items
+     * @description Copy the chosen servers into the app (secrets to the Keychain) and check them.
+     */
+    post: operations['importMcpServers']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/mcp-servers/{server_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Remove Item
+     * @description Remove the server and its Keychain item.
+     */
+    delete: operations['removeMcpServer']
+    options?: never
+    head?: never
+    /** Update Item */
+    patch: operations['updateMcpServer']
+    trace?: never
+  }
+  '/api/v1/integrations/mcp-servers/{server_id}:check': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Check Item
+     * @description Connect now and list the tools (takes up to 20 s).
+     */
+    post: operations['checkMcpServer']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/mcp-servers/import-preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Preview Items
+     * @description Servers in Claude Code's config (~/.claude.json, and a repo's .mcp.json).
+     */
+    get: operations['previewMcpImport']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/goals': {
     parameters: {
       query?: never
@@ -585,6 +687,31 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null
     }
+    /** AddServerRequest */
+    AddServerRequest: {
+      /** Args */
+      args?: string[]
+      /** Command */
+      command?: string | null
+      /** Cwd */
+      cwd?: string | null
+      /** Env */
+      env?: components['schemas']['SecretField'][]
+      /** Headers */
+      headers?: components['schemas']['SecretField'][]
+      /** Name */
+      name: string
+      /**
+       * Oauth
+       * @default false
+       */
+      oauth: boolean
+      /** Oauth Client Id */
+      oauth_client_id?: string | null
+      transport: components['schemas']['Transport']
+      /** Url */
+      url?: string | null
+    }
     /** AnswerApprovalRequest */
     AnswerApprovalRequest: {
       /** Approved */
@@ -765,6 +892,60 @@ export interface components {
       /** Version */
       version: string
     }
+    /**
+     * HealthStatus
+     * @enum {string}
+     */
+    HealthStatus: 'unknown' | 'connected' | 'failed' | 'needs_sign_in'
+    /** ImportCandidateResponse */
+    ImportCandidateResponse: {
+      /** Args */
+      args: string[]
+      /** Command */
+      command: string | null
+      /** Env Names */
+      env_names: string[]
+      /** Existing Id */
+      existing_id: string | null
+      /** Header Names */
+      header_names: string[]
+      /** Key */
+      key: string
+      /** Name */
+      name: string
+      /** Name Taken */
+      name_taken: boolean
+      /** Oauth */
+      oauth: boolean
+      /** Original Name */
+      original_name: string
+      /** Path */
+      path: string | null
+      /** Problems */
+      problems: string[]
+      /**
+       * Scope
+       * @description user | local | project
+       */
+      scope: string
+      transport: components['schemas']['Transport'] | null
+      /** Url */
+      url: string | null
+    }
+    /** ImportItemRequest */
+    ImportItemRequest: {
+      /** Key */
+      key: string
+      /** Name */
+      name?: string | null
+    }
+    /** ImportServersRequest */
+    ImportServersRequest: {
+      /** Items */
+      items: components['schemas']['ImportItemRequest'][]
+      /** Repo */
+      repo?: string | null
+    }
     /** LinkResponse */
     LinkResponse: {
       /** Key */
@@ -772,6 +953,62 @@ export interface components {
       system: components['schemas']['ExternalSystem']
       /** Url */
       url: string | null
+    }
+    /** McpServerResponse */
+    McpServerResponse: {
+      /** Args */
+      args: string[]
+      /** Checked At */
+      checked_at: string | null
+      /** Command */
+      command: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Cwd */
+      cwd: string | null
+      /** Enabled */
+      enabled: boolean
+      /**
+       * Env Names
+       * @description Values are in the Keychain and never returned
+       */
+      env_names: string[]
+      /** Error */
+      error: string | null
+      /**
+       * Header Names
+       * @description Values are in the Keychain and never returned
+       */
+      header_names: string[]
+      /** Id */
+      id: string
+      /** Name */
+      name: string
+      /** Oauth */
+      oauth: boolean
+      /** Oauth Client Id */
+      oauth_client_id: string | null
+      source: components['schemas']['SourceKind']
+      /** Source Name */
+      source_name: string | null
+      /** Source Path */
+      source_path: string | null
+      status: components['schemas']['HealthStatus']
+      /** Tools */
+      tools: components['schemas']['ToolResponse'][]
+      transport: components['schemas']['Transport']
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** Url */
+      url: string | null
+      /** Version */
+      version: number
     }
     /** MessageRequest */
     MessageRequest: {
@@ -929,6 +1166,8 @@ export interface components {
       instructions: string
       /** Max Cost Usd */
       max_cost_usd: number
+      /** Mcp Servers */
+      mcp_servers: string[]
       /** Profile */
       profile: string
       /** Started At */
@@ -959,12 +1198,32 @@ export interface components {
       | 'failed'
       | 'cancelled'
       | 'interrupted'
+    /** SecretField */
+    SecretField: {
+      /** Name */
+      name: string
+      /**
+       * Value
+       * @description Omit (or null) to keep the stored value when editing
+       */
+      value?: string | null
+    }
+    /**
+     * SourceKind
+     * @enum {string}
+     */
+    SourceKind: 'manual' | 'claude_code_user' | 'claude_code_local' | 'mcp_json'
     /** StartRunRequest */
     StartRunRequest: {
       /** Base Branch */
       base_branch?: string | null
       /** Instructions */
       instructions: string
+      /**
+       * Mcp Servers
+       * @description MCP servers to use; default: the profile's
+       */
+      mcp_servers?: string[] | null
       /**
        * Profile
        * @example general
@@ -1048,6 +1307,52 @@ export interface components {
       /** Overdue */
       overdue: number
     }
+    /** ToolResponse */
+    ToolResponse: {
+      /** Description */
+      description: string
+      /** Name */
+      name: string
+      /** Read Only */
+      read_only: boolean
+    }
+    /**
+     * Transport
+     * @enum {string}
+     */
+    Transport: 'stdio' | 'http' | 'sse'
+    /**
+     * UpdateServerRequest
+     * @description Fields left out keep their value. ``env``/``headers`` replace the whole list.
+     */
+    UpdateServerRequest: {
+      /** Args */
+      args?: string[] | null
+      /** Command */
+      command?: string | null
+      /** Cwd */
+      cwd?: string | null
+      /** Enabled */
+      enabled?: boolean | null
+      /** Env */
+      env?: components['schemas']['SecretField'][] | null
+      /** Headers */
+      headers?: components['schemas']['SecretField'][] | null
+      /** Name */
+      name?: string | null
+      /** Oauth */
+      oauth?: boolean | null
+      /** Oauth Client Id */
+      oauth_client_id?: string | null
+      transport?: components['schemas']['Transport'] | null
+      /** Url */
+      url?: string | null
+      /**
+       * Version
+       * @description Fails with 412 if it moved on
+       */
+      version?: number | null
+    }
     /** WorkItemRefResponse */
     WorkItemRefResponse: {
       /** Id */
@@ -1083,6 +1388,7 @@ export interface components {
 }
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
 export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
@@ -1098,7 +1404,12 @@ export type SchemaGoalResponse = components['schemas']['GoalResponse']
 export type SchemaGoalsOverviewResponse = components['schemas']['GoalsOverviewResponse']
 export type SchemaGoalStatus = components['schemas']['GoalStatus']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
+export type SchemaHealthStatus = components['schemas']['HealthStatus']
+export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
+export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
+export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
+export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
@@ -1115,6 +1426,8 @@ export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
 export type SchemaRunPage = components['schemas']['RunPage']
 export type SchemaRunResponse = components['schemas']['RunResponse']
 export type SchemaRunStatus = components['schemas']['RunStatus']
+export type SchemaSecretField = components['schemas']['SecretField']
+export type SchemaSourceKind = components['schemas']['SourceKind']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
 export type SchemaTodoList = components['schemas']['TodoList']
@@ -1122,6 +1435,9 @@ export type SchemaTodoListView = components['schemas']['TodoListView']
 export type SchemaTodoResponse = components['schemas']['TodoResponse']
 export type SchemaTodoStatus = components['schemas']['TodoStatus']
 export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
+export type SchemaToolResponse = components['schemas']['ToolResponse']
+export type SchemaTransport = components['schemas']['Transport']
+export type SchemaUpdateServerRequest = components['schemas']['UpdateServerRequest']
 export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
 export type SchemaWorkspaceKind = components['schemas']['WorkspaceKind']
 export type SchemaWorkspaceResponse = components['schemas']['WorkspaceResponse']
@@ -1705,6 +2021,235 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listMcpServers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddServerRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  importMcpServers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportServersRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  updateMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateServerRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  checkMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  previewMcpImport: {
+    parameters: {
+      query?: {
+        /** @description Also read <repo>/.mcp.json */
+        repo?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImportCandidateResponse'][]
         }
       }
       /** @description Error (RFC 9457 problem details) */

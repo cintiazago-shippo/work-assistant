@@ -1,7 +1,8 @@
 // Smoke test of the built app: launches Electron, lets it start the real backend, and checks
 // the shell. Uses WA_DATABASE_URL (skips Docker). Linux CI: run under xvfb-run.
 //   npm run build && WA_DATABASE_URL=... npm run e2e
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { _electron as electron } from 'playwright'
@@ -15,6 +16,24 @@ const shots = join(import.meta.dirname, '..', 'out', 'e2e')
 mkdirSync(shots, { recursive: true })
 
 const isLinuxCi = process.platform === 'linux'
+
+// A Claude Code config with one MCP server (the backend's test fixture, run by its venv's
+// Python) to import in Settings → Integrations. Skipped for the packaged app (no venv).
+const backendDir = join(import.meta.dirname, '..', '..', 'backend')
+const fixturePython = join(backendDir, '.venv', 'bin', 'python')
+const canImport = !process.env.WA_E2E_EXECUTABLE && existsSync(fixturePython)
+const claudeConfigDir = mkdtempSync(join(tmpdir(), 'wa-e2e-claude-'))
+writeFileSync(
+  join(claudeConfigDir, '.claude.json'),
+  JSON.stringify({
+    mcpServers: {
+      fixture: {
+        command: fixturePython,
+        args: [join(backendDir, 'tests', 'support', 'mcp_fixture_server.py')],
+      },
+    },
+  }),
+)
 // WA_E2E_EXECUTABLE: test the packaged app (bundled backend) instead of the dev build.
 const executablePath = process.env.WA_E2E_EXECUTABLE
 const app = await electron.launch({
@@ -23,7 +42,12 @@ const app = await electron.launch({
     ...(isLinuxCi ? ['--no-sandbox'] : []),
     ...(executablePath ? [] : [join(import.meta.dirname, '..', 'out', 'main', 'index.js')]),
   ],
-  env: { ...process.env, WA_DATABASE_URL: databaseUrl, WA_E2E: '1' },
+  env: {
+    ...process.env,
+    WA_DATABASE_URL: databaseUrl,
+    WA_E2E: '1',
+    CLAUDE_CONFIG_DIR: claudeConfigDir,
+  },
   timeout: 60_000,
 })
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -217,6 +241,34 @@ try {
     'settings shows the backend address',
   )
   await screenshot(window, 'settings.png')
+
+  // Integrations (S2.4): import the MCP server from Claude Code's config; it connects.
+  if (canImport) {
+    const integrations = window.getByRole('region', { name: 'Integrations' })
+    const imported = integrations.getByRole('listitem', { name: 'fixture' })
+    await integrations
+      .getByText(/No MCP servers yet|Connected|Checking|Not working|Off/)
+      .first()
+      .waitFor()
+    if (await imported.count()) {
+      // Left over from an earlier run against the same database.
+      await imported.getByRole('button', { name: 'Remove', exact: true }).click()
+      await imported.getByRole('button', { name: 'Remove fixture' }).click()
+      await imported.waitFor({ state: 'detached' })
+    }
+    await integrations.getByRole('button', { name: /Import from Claude Code/ }).click()
+    const panel = window.getByRole('region', { name: 'Import from Claude Code' })
+    await panel.getByRole('checkbox', { name: 'Import fixture' }).waitFor()
+    await screenshot(window, 'integrations-import.png')
+    await panel.getByRole('button', { name: 'Import 1 server' }).click()
+    await imported.getByText('Connected').waitFor({ timeout: 30_000 })
+    await imported.getByRole('button', { name: '2 tools' }).click()
+    await imported.getByText('get_time').waitFor()
+    check(true, 'an MCP server imported from Claude Code connects and lists its tools')
+    await screenshot(window, 'integrations.png')
+  } else {
+    console.log('note - MCP import skipped (no backend venv for the fixture server)')
+  }
 
   const nodeIntegration = await window.evaluate(() => typeof window.require)
   check(nodeIntegration === 'undefined', 'renderer has no Node.js access')

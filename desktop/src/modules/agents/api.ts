@@ -74,6 +74,16 @@ export function useAgentsSummary() {
   })
 }
 
+export type McpServer = components['schemas']['McpServerResponse']
+
+/** MCP servers set up in Settings → Integrations (key starts with their module's id). */
+export function useMcpServers() {
+  return useQuery({
+    queryKey: ['integrations', 'mcp-servers'],
+    queryFn: () => unwrap(api().GET('/api/v1/integrations/mcp-servers')),
+  })
+}
+
 export function useProfiles() {
   return useQuery({
     queryKey: agentKeys.profiles(),

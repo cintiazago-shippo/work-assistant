@@ -86,7 +86,8 @@ the runtime tracks the tree (`parent_run_id`).
   queued runs are picked up. Statuses: queued → running ⇄ waiting_approval →
   succeeded | failed | cancelled | interrupted, plus `paused` (daily budget).
 - Each run streams `AgentEvent`s: `message`, `thinking_summary`, `tool_call`,
-  `tool_result`, `approval_requested`, `outcome`, `cost_update`, `status_changed`.
+  `tool_result`, `approval_requested`, `outcome`, `cost_update`, `status_changed`,
+  `warning` (e.g. an MCP server the run works without).
   Events are persisted (`agents.run_events`) and pushed to UI via SSE.
 - **Workspaces**: code-changing runs always use a dedicated `git worktree` under
   `~/.work-assistant/worktrees/<run-id>` on branch `wa/<title>-<id>`, created from
@@ -104,6 +105,11 @@ the runtime tracks the tree (`parent_run_id`).
   queued, cost today), `GET|POST /runs`, `GET /runs/{id}`, `GET /runs/{id}/log?after=`,
   `POST /runs/{id}/approvals/{approval_id}:answer`, `POST /runs/{id}:cancel|:resume`,
   `POST /runs/{id}/messages`. Each log line emits `Agents.RunLogged {seq}` on the live stream.
+- **MCP servers per run** (M2-D13): a run stores the servers it was started with (the
+  profile's `mcp_servers` unless the New run form changed them). When it starts, the
+  integrations facade resolves them with their secrets; one that isn't set up, is off or
+  isn't connected is skipped with a `warning` line. Tools a server marks read-only
+  (`readOnlyHint`) are allowed without asking; the other MCP rules of §5 apply.
 - **Scripted runtime**: the `demo` profile replays a script (no AI) through the same
   policy and approvals — to try the screens and for end-to-end tests.
 
@@ -155,6 +161,23 @@ user can import existing config.
 | Filesystem / git | agents | scoped to worktrees |
 | Web search/fetch | Study | research |
 | Google Calendar (P1) | Dashboard, Performance | meetings → available focus time |
+
+**MCP hub (S2.4)** — `platform/integrations`:
+- `McpConnection`: name (tools are `mcp__<name>__<tool>`), stdio (command, args, env) or
+  remote (streamable HTTP or SSE: URL, headers), source (manual, Claude Code user/project
+  scope, a repo's `.mcp.json`), enabled, last health (connected | failed | needs_sign_in,
+  tools with read-only hints, error). **Secret values** (every env var and header) are in the
+  Keychain (`mcp:<id>`), never in Postgres, logs or responses (SEC-NFR-02); keys found in a
+  command, argument or URL are refused.
+- **Health check**: connect, list tools (20 s); on demand (*Check now*), after add/edit/import
+  (job `integrations.check_connection`) and at startup. An HTTP 401 means the server uses
+  sign-in (OAuth, S2.5).
+- **Import from Claude Code** (M2-D12): reads `~/.claude.json` (`$CLAUDE_CONFIG_DIR`) and a
+  chosen repo's `.mcp.json`, expands `${VAR}`/`${VAR:-default}`; I pick servers (rename on
+  clashes); importing one again updates it.
+- API `/api/v1/integrations`: `GET|POST /mcp-servers`, `PATCH|DELETE /mcp-servers/{id}`,
+  `POST /mcp-servers/{id}:check`, `GET /mcp-servers/import-preview?repo=`,
+  `POST /mcp-servers:import`. UI: Settings → Integrations; MCP server chips in *New run*.
 
 `platform/integrations` provides **typed gateways** (e.g. `JiraGateway.get_issue(key)`)
 implemented on top of MCP tool calls, so modules depend on stable application ports, not

@@ -80,6 +80,7 @@ function run(id: string, extra: Partial<Run> = {}): Run {
     started_at: null,
     finished_at: null,
     version: 2,
+    mcp_servers: [],
     ...extra,
   }
 }
@@ -110,7 +111,38 @@ const LOG: RunLine[] = [
     payload: { decision: 'denied', by: 'policy', reason: 'force pushes are never allowed' },
     at: '2026-12-09T15:00:04Z',
   },
+  {
+    seq: 6,
+    kind: 'warning',
+    payload: { message: 'Working without the github MCP server: not set up.' },
+    at: '2026-12-09T15:00:05Z',
+  },
 ]
+
+const NEWRELIC = {
+  id: 'm1',
+  name: 'newrelic',
+  transport: 'http',
+  command: null,
+  args: [],
+  cwd: null,
+  url: 'https://mcp.newrelic.com/mcp/',
+  env_names: [],
+  header_names: [],
+  oauth: false,
+  oauth_client_id: null,
+  source: 'claude_code_user',
+  source_path: null,
+  source_name: 'newrelic',
+  enabled: true,
+  status: 'connected',
+  checked_at: '2026-12-09T15:00:00Z',
+  error: null,
+  tools: [{ name: 'run_nrql_query', description: '', read_only: true }],
+  version: 2,
+  created_at: '2026-12-09T15:00:00Z',
+  updated_at: '2026-12-09T15:00:00Z',
+}
 
 let runs: Run[] = []
 let calls: { method: string; path: string; body?: unknown }[] = []
@@ -131,6 +163,7 @@ beforeEach(() => {
       return run
     }
     if (path === '/api/v1/agents/profiles') return json(PROFILES)
+    if (path === '/api/v1/integrations/mcp-servers') return json([NEWRELIC])
     if (path === '/api/v1/agents/summary') {
       const waiting = runs.flatMap((r) => r.approvals).filter((a) => a.decision === null).length
       const active = runs.filter((r) => ['running', 'waiting_approval'].includes(r.status)).length
@@ -204,6 +237,13 @@ describe('Agents', () => {
       within(form).getByRole('textbox', { name: 'Instructions' }),
       'Fix the flaky test',
     )
+    // M2-D13: the profile's servers are preselected; connected ones can be added.
+    const servers = within(form).getByRole('group', { name: 'MCP servers' })
+    expect(within(servers).getByRole('button', { name: /github · not set up/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await userEvent.click(await within(servers).findByRole('button', { name: /newrelic · 1 tool/ }))
     await userEvent.click(within(form).getByRole('button', { name: 'Start run' }))
 
     expect(await screen.findByRole('region', { name: 'Fix the flaky test' })).toBeInTheDocument()
@@ -215,6 +255,7 @@ describe('Agents', () => {
         instructions: 'Fix the flaky test',
         title: null,
         repo_path: '/Users/cintia/dev/projects/api',
+        mcp_servers: ['github', 'newrelic'],
       },
     })
   })
@@ -230,7 +271,7 @@ describe('Agents', () => {
   })
 
   it('shows the live log, and the approval card answers with a note', async () => {
-    runs = [run('1', { status: 'waiting_approval', approvals: [PUSH] })]
+    runs = [run('1', { status: 'waiting_approval', approvals: [PUSH], mcp_servers: ['newrelic'] })]
     renderShell([featureModule], '/agents?run=1')
 
     const view = await screen.findByRole('region', { name: 'Run 1' })
@@ -240,6 +281,8 @@ describe('Agents', () => {
     expect(within(log).getByText('Looking at the tests.')).toBeInTheDocument()
     expect(within(log).getByText('pytest -q')).toBeInTheDocument()
     expect(within(log).getByText(/Blocked by the policy: force pushes/)).toBeInTheDocument()
+    expect(within(log).getByText(/Working without the github MCP server/)).toBeInTheDocument()
+    expect(within(view).getByTitle('MCP servers')).toHaveTextContent('newrelic')
 
     const card = within(view).getByRole('article', { name: 'Approval: git push' })
     expect(within(card).getByText('git push origin wa/x')).toBeInTheDocument()

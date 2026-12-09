@@ -82,6 +82,7 @@ class RunResponse(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     version: int
+    mcp_servers: list[str]
 
     @staticmethod
     def of(view: RunView) -> "RunResponse":
@@ -109,6 +110,7 @@ class RunResponse(BaseModel):
             started_at=view.started_at,
             finished_at=view.finished_at,
             version=view.version,
+            mcp_servers=list(view.mcp_servers),
         )
 
 
@@ -140,6 +142,9 @@ class StartRunRequest(BaseModel):
     title: str | None = Field(default=None, max_length=MAX_TITLE)
     repo_path: str | None = Field(default=None, description="For profiles that use a worktree")
     base_branch: str | None = None
+    mcp_servers: list[str] | None = Field(
+        default=None, max_length=20, description="MCP servers to use; default: the profile's"
+    )
 
 
 class AnswerApprovalRequest(BaseModel):
@@ -263,6 +268,7 @@ def build_router(
                 title=body.title,
                 repo_path=body.repo_path,
                 base_branch=body.base_branch,
+                mcp_servers=body.mcp_servers,
             )
         )
         return RunResponse.of(view)

@@ -4,6 +4,7 @@ The detailed log (messages, tool calls, results) is an append-only stream of run
 next to the aggregate (``agents.run_events``), not part of it.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -165,6 +166,15 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
 
 # ----------------------------------------------------------------------------- aggregate
 
+MAX_MCP_SERVERS = 20
+
+
+def _server_names(names: Sequence[str]) -> tuple[str, ...]:
+    unique = tuple(dict.fromkeys(n.strip() for n in names if n.strip()))
+    if len(unique) > MAX_MCP_SERVERS:
+        raise InvalidValue(f"at most {MAX_MCP_SERVERS} MCP servers per run")
+    return unique
+
 
 class AgentRun(AggregateRoot[AgentRunId]):
     def __init__(
@@ -188,6 +198,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
         parent_id: AgentRunId | None = None,
         started_at: datetime | None = None,
         finished_at: datetime | None = None,
+        mcp_servers: tuple[str, ...] = (),
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -208,6 +219,8 @@ class AgentRun(AggregateRoot[AgentRunId]):
         self.created_at = created_at
         self.started_at = started_at
         self.finished_at = finished_at
+        #: MCP servers chosen for this run (M2-D13); resolved when it starts.
+        self.mcp_servers = mcp_servers
 
     @classmethod
     def queue(
@@ -221,6 +234,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
         at: datetime,
         owner: WorkItemRef | None = None,
         parent_id: AgentRunId | None = None,
+        mcp_servers: Sequence[str] = (),
     ) -> "AgentRun":
         title = " ".join(title.split())
         if not title or len(title) > MAX_TITLE:
@@ -238,6 +252,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
             status=RunStatus.QUEUED,
             created_at=at,
             parent_id=parent_id,
+            mcp_servers=_server_names(mcp_servers),
         )
         run._record(
             RunQueued(aggregate_id=str(run.id), occurred_at=at, profile=profile, title=title)
@@ -392,10 +407,12 @@ class RunEventKind:
     STATUS: ClassVar[str] = "status_changed"
     OUTCOME: ClassVar[str] = "outcome"
     ERROR: ClassVar[str] = "error"
+    #: Something the run does without (e.g. an MCP server that isn't connected).
+    WARNING: ClassVar[str] = "warning"
     ALL: ClassVar[frozenset[str]] = frozenset(
         {
             "message", "thinking_summary", "tool_call", "tool_result", "approval_requested",
             "approval_resolved", "user_message", "cost_update", "status_changed", "outcome",
-            "error",
+            "error", "warning",
         }
     )  # fmt: skip

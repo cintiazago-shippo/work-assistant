@@ -184,6 +184,7 @@ def _columns(run: AgentRun) -> dict[str, Any]:
         "created_at": run.created_at,
         "started_at": run.started_at,
         "finished_at": run.finished_at,
+        "mcp_servers": list(run.mcp_servers),
         "version": run.version,
     }
 
@@ -228,6 +229,7 @@ def _to_domain(row: RowMapping) -> AgentRun:
         created_at=row["created_at"],
         started_at=row["started_at"],
         finished_at=row["finished_at"],
+        mcp_servers=tuple(row["mcp_servers"]),
         version=row["version"],
     )
 

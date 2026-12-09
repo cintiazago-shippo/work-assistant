@@ -1,0 +1,92 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { api, unwrap } from '@/shared/api/client'
+import type { components } from '@/shared/api/schema'
+
+export type McpServer = components['schemas']['McpServerResponse']
+export type NewMcpServer = components['schemas']['AddServerRequest']
+export type McpServerChanges = components['schemas']['UpdateServerRequest']
+export type SecretField = components['schemas']['SecretField']
+export type ImportCandidate = components['schemas']['ImportCandidateResponse']
+export type ImportRequest = components['schemas']['ImportServersRequest']
+
+/** Keys start with the backend module's id, so `Integrations.*` events refresh them. */
+export const integrationKeys = {
+  all: ['integrations'] as const,
+  servers: () => ['integrations', 'mcp-servers'] as const,
+  preview: (repo: string | null) => ['integrations', 'import-preview', repo ?? ''] as const,
+}
+
+export function useMcpServers() {
+  return useQuery({
+    queryKey: integrationKeys.servers(),
+    queryFn: () => unwrap(api().GET('/api/v1/integrations/mcp-servers')),
+  })
+}
+
+function useServerMutation<V, R>(mutationFn: (variables: V) => Promise<R>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.servers() }),
+  })
+}
+
+export function useAddMcpServer() {
+  return useServerMutation((body: NewMcpServer) =>
+    unwrap(api().POST('/api/v1/integrations/mcp-servers', { body })),
+  )
+}
+
+export function useUpdateMcpServer() {
+  return useServerMutation(({ id, ...body }: McpServerChanges & { id: string }) =>
+    unwrap(
+      api().PATCH('/api/v1/integrations/mcp-servers/{server_id}', {
+        params: { path: { server_id: id } },
+        body,
+      }),
+    ),
+  )
+}
+
+export function useRemoveMcpServer() {
+  return useServerMutation((id: string) =>
+    unwrap(
+      api().DELETE('/api/v1/integrations/mcp-servers/{server_id}', {
+        params: { path: { server_id: id } },
+      }),
+    ),
+  )
+}
+
+export function useCheckMcpServer() {
+  return useServerMutation((id: string) =>
+    unwrap(
+      api().POST('/api/v1/integrations/mcp-servers/{server_id}:check', {
+        params: { path: { server_id: id } },
+      }),
+    ),
+  )
+}
+
+/** What Claude Code has (~/.claude.json, and a repo's .mcp.json when given). */
+export function useImportPreview(repo: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: integrationKeys.preview(repo),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/integrations/mcp-servers/import-preview', {
+          params: { query: repo ? { repo } : {} },
+        }),
+      ),
+    enabled,
+    staleTime: 0,
+    retry: false,
+  })
+}
+
+export function useImportMcpServers() {
+  return useServerMutation((body: ImportRequest) =>
+    unwrap(api().POST('/api/v1/integrations/mcp-servers:import', { body })),
+  )
+}

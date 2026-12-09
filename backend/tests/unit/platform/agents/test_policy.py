@@ -92,5 +92,12 @@ def test_mcp_tools(tool: str, expected: Verdict) -> None:
     assert verdict(tool) is expected
 
 
+def test_tools_the_server_marks_read_only_are_allowed() -> None:
+    tool = "mcp__newrelic__run_nrql"  # not a read verb, but the server says it only reads
+    assert decide(tool, {}, workspace="/w").verdict is Verdict.ASK
+    allowed = decide(tool, {}, workspace="/w", read_only_tools=frozenset({tool}))
+    assert allowed.verdict is Verdict.ALLOW
+
+
 def test_unknown_tools_ask() -> None:
     assert verdict("SomethingNew") is Verdict.ASK

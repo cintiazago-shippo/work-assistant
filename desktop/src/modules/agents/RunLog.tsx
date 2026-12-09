@@ -1,4 +1,12 @@
-import { AlertCircle, Brain, CheckCircle2, ChevronRight, Terminal, User } from 'lucide-react'
+import {
+  AlertCircle,
+  AlertTriangle,
+  Brain,
+  CheckCircle2,
+  ChevronRight,
+  Terminal,
+  User,
+} from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { cn } from '@/shared/ui/cn'
@@ -135,6 +143,13 @@ function Line({ line }: { line: RunLine }) {
       return (
         <p className="flex items-start gap-1.5 text-red-600 dark:text-red-400">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {str(p['message'])}
+        </p>
+      )
+    case 'warning':
+      return (
+        <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {str(p['message'])}
         </p>
       )
