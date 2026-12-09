@@ -156,13 +156,15 @@ class AnswerApprovalHandler(_Handler):
 
 class CancelRunHandler(_Handler):
     async def __call__(self, run_id: str) -> RunView:
-        run = await self._supervisor.update_run(
-            AgentRunId.parse(run_id), lambda r: r.cancel(self._clock.now())
-        )
+        parsed = AgentRunId.parse(run_id)
+        async with self._uow() as uow:
+            current = await uow.runs.get(parsed)
+        if not current.status.is_finished:
+            await append_log(
+                self._uow, parsed, RunEventKind.STATUS, {"status": "cancelled"}, self._clock.now()
+            )
+        run = await self._supervisor.update_run(parsed, lambda r: r.cancel(self._clock.now()))
         self._supervisor.cancel(run_id)
-        await append_log(
-            self._uow, run.id, RunEventKind.STATUS, {"status": "cancelled"}, self._clock.now()
-        )
         return RunView.of(run)
 
 

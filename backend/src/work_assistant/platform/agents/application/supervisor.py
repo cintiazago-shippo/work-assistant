@@ -139,11 +139,15 @@ class RunSupervisor:
             except asyncio.CancelledError:
                 live = self._live.get(run_id)
                 if live is None or not live.cancelled:  # app stopping, not "Cancel"
-                    await self.update_run(
-                        AgentRunId.parse(run_id), lambda r: r.interrupt(self._clock.now())
-                    )
-                    await self._log_now(run_id, RunEventKind.STATUS, {"status": "interrupted"})
+                    await self._interrupt(AgentRunId.parse(run_id))
                 raise
+
+    async def _interrupt(self, run_id: AgentRunId) -> None:
+        async with self._uow() as uow:
+            run = await uow.runs.get(run_id)
+        if run.status.is_active:  # a run still queued simply waits for the next start
+            await self._log_now(str(run_id), RunEventKind.STATUS, {"status": "interrupted"})
+            await self.update_run(run_id, lambda r: r.interrupt(self._clock.now()))
 
     async def _run(self, run_id: AgentRunId) -> None:
         async with self._uow() as uow:
@@ -182,21 +186,22 @@ class RunSupervisor:
             log.exception("agents.run_crashed", run_id=str(run_id))
             await self._fail(run_id, f"unexpected error: {error}")
             return
-        await self.update_run(run_id, lambda r: r.succeed(result.summary, self._clock.now()))
+        # Log first, status last: a finished run always has its complete log.
         if result.summary:
             await self._log_now(str(run_id), RunEventKind.OUTCOME, {"summary": result.summary})
         await self._log_now(str(run_id), RunEventKind.STATUS, {"status": "succeeded"})
+        await self.update_run(run_id, lambda r: r.succeed(result.summary, self._clock.now()))
 
     async def _fail(self, run_id: AgentRunId, reason: str) -> None:
         await self._log_now(str(run_id), RunEventKind.ERROR, {"message": reason})
-        await self.update_run(run_id, lambda r: r.fail(reason, self._clock.now()))
         await self._log_now(str(run_id), RunEventKind.STATUS, {"status": "failed"})
+        await self.update_run(run_id, lambda r: r.fail(reason, self._clock.now()))
 
     async def _pause(self, run_id: AgentRunId, reason: str) -> None:
-        await self.update_run(run_id, lambda r: r.pause(reason, self._clock.now()))
         await self._log_now(
             str(run_id), RunEventKind.STATUS, {"status": "paused", "reason": reason}
         )
+        await self.update_run(run_id, lambda r: r.pause(reason, self._clock.now()))
 
     # ------------------------------------------------------------------ budget
 
