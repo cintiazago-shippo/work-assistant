@@ -1,5 +1,6 @@
 """Use cases of the agents platform: start, follow and control runs (specs/04)."""
 
+import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
@@ -7,6 +8,10 @@ from datetime import datetime, time, timedelta
 from work_assistant.platform.agents.application.ports import (
     AgentsConfig,
     AgentsUnitOfWork,
+    ClaudeCliLocator,
+    ClaudeCredentials,
+    ClaudeProbe,
+    ProbeResult,
     ProfileCatalog,
     RunEvent,
 )
@@ -279,3 +284,56 @@ class ListProfilesHandler(_Handler):
             )
             for p in self._profiles.all()
         ]
+
+
+# ------------------------------------------------------------------ Claude access (M2-D1)
+
+
+@dataclass(frozen=True)
+class ClaudeStatus:
+    connected: bool
+    #: "keychain" | "environment" | None
+    source: str | None
+    #: "oauth_token" (Claude Code login) | "api_key" | None
+    kind: str | None
+    cli_path: str | None
+    cli_version: str | None
+
+
+class ClaudeAccess:
+    """Settings → Claude: status, save or remove the token, test the connection."""
+
+    def __init__(
+        self, credentials: ClaudeCredentials, cli: ClaudeCliLocator, probe: ClaudeProbe
+    ) -> None:
+        self._credentials = credentials
+        self._cli = cli
+        self._probe = probe
+
+    async def status(self) -> ClaudeStatus:
+        credential = await asyncio.to_thread(self._credentials.get)
+        cli = await asyncio.to_thread(self._cli.locate)
+        return ClaudeStatus(
+            connected=credential is not None,
+            source=credential.source if credential else None,
+            kind=credential.kind if credential else None,
+            cli_path=cli.path if cli else None,
+            cli_version=cli.version if cli else None,
+        )
+
+    async def save(self, token: str) -> ClaudeStatus:
+        await asyncio.to_thread(self._credentials.save, token)
+        return await self.status()
+
+    async def remove(self) -> ClaudeStatus:
+        await asyncio.to_thread(self._credentials.clear)
+        return await self.status()
+
+    async def test(self) -> ProbeResult:
+        credential = await asyncio.to_thread(self._credentials.get)
+        if credential is None:
+            return ProbeResult(False, "Claude is not connected yet.")
+        cli = await asyncio.to_thread(self._cli.locate)
+        if cli is None:
+            return ProbeResult(False, "Claude Code is not installed on this Mac.")
+        return await self._probe.probe(credential, cli)

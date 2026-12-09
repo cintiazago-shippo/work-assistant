@@ -184,6 +184,103 @@
         "title": "ApprovalResponse",
         "type": "object"
       },
+      "ClaudeStatusResponse": {
+        "properties": {
+          "cli_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Path"
+          },
+          "cli_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cli Version"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "oauth_token (Claude Code login) | api_key",
+            "title": "Kind"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "keychain | environment",
+            "title": "Source"
+          }
+        },
+        "required": ["connected", "source", "kind", "cli_path", "cli_version"],
+        "title": "ClaudeStatusResponse",
+        "type": "object"
+      },
+      "ClaudeTestResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": ["ok", "message", "model"],
+        "title": "ClaudeTestResponse",
+        "type": "object"
+      },
+      "ClaudeTokenRequest": {
+        "properties": {
+          "token": {
+            "description": "From `claude setup-token`",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": ["token"],
+        "title": "ClaudeTokenRequest",
+        "type": "object"
+      },
       "CreateGoalRequest": {
         "properties": {
           "date": {
@@ -1374,6 +1471,153 @@
         },
         "summary": "List Entries",
         "tags": ["activity"]
+      }
+    },
+    "/api/v1/agents/claude": {
+      "get": {
+        "description": "Whether agents can reach Claude (token, Claude Code CLI).",
+        "operationId": "getClaudeStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Claude Status",
+        "tags": ["agents"]
+      }
+    },
+    "/api/v1/agents/claude/token": {
+      "delete": {
+        "operationId": "removeClaudeToken",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Remove Claude Token",
+        "tags": ["agents"]
+      },
+      "put": {
+        "description": "Save the token from `claude setup-token` in the Keychain (M2-D1).",
+        "operationId": "saveClaudeToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaudeTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Save Claude Token",
+        "tags": ["agents"]
+      }
+    },
+    "/api/v1/agents/claude:test": {
+      "post": {
+        "description": "Send Claude a one-word question to check the connection.",
+        "operationId": "testClaude",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeTestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Test Claude",
+        "tags": ["agents"]
       }
     },
     "/api/v1/agents/profiles": {

@@ -27,7 +27,13 @@ class LlmPort(Protocol):              # for single-shot calls (summaries, sugges
     async def embed(self, texts: list[str]) -> list[Vector]: ...
 ```
 
-Default adapter: **Claude Agent SDK (Python)**, authenticated with the company Anthropic API key (decision D1). The port allows adding other providers
+Default adapter: **Claude Agent SDK (Python)** (`ClaudeSdkRunner`), authenticated with my
+**Claude Code login** — the one-year token from `claude setup-token`, stored in the macOS
+Keychain (M2-D1, replaces "company API key"); an API key also works. It runs the Claude Code
+CLI installed on the Mac (`WA_CLAUDE_CLI`, PATH, usual install folders); the SDK's own
+430 MB copy is not shipped in the app. User/project Claude settings are not loaded, so the
+approval policy is the only source of permissions; the repo's `CLAUDE.md` is appended to
+the prompt instead. The port allows adding other providers
 (OpenAI Agents SDK, local models) without touching modules. See [ADR-0002](adr/0002-agent-runtime-claude-agent-sdk.md).
 
 ## 2. AgentRunSpec
@@ -83,7 +89,8 @@ the runtime tracks the tree (`parent_run_id`).
   `tool_result`, `approval_requested`, `outcome`, `cost_update`, `status_changed`.
   Events are persisted (`agents.run_events`) and pushed to UI via SSE.
 - **Workspaces**: code-changing runs always use a dedicated `git worktree` under
-  `~/.work-assistant/worktrees/<run-id>` — never the user's checkout.
+  `~/.work-assistant/worktrees/<run-id>` on branch `wa/<title>-<id>`, created from
+  `origin/<default branch>` (fetched first when possible) — never the user's checkout.
 - **Concurrency**: configurable max parallel runs (default 3); others are `queued`.
 - **Resilience**: on app shutdown runs are checkpointed (session id saved); on restart
   they are resumed if the SDK supports it, else marked `interrupted` with a "Resume"

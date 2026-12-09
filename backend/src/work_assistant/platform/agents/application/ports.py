@@ -145,3 +145,51 @@ class AgentsConfig:
     max_parallel: int = 3
     #: Estimated USD per day across runs (M2-D4).
     daily_budget_usd: float = 80.0
+
+
+# ----------------------------------------------------------------------------- Claude access
+
+
+@dataclass(frozen=True, slots=True)
+class ClaudeCredential:
+    """How agents reach Claude (M2-D1): a Claude Code login token or an API key."""
+
+    kind: str  # "oauth_token" (claude setup-token) | "api_key"
+    value: str
+    #: "keychain" (saved in Settings) | "environment" (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY)
+    source: str
+
+
+class ClaudeCredentials(Protocol):
+    def get(self) -> ClaudeCredential | None: ...
+
+    def save(self, token: str) -> ClaudeCredential:
+        """Store a token in the Keychain. Raises ``InvalidValue`` for something that is not one."""
+        ...
+
+    def clear(self) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ClaudeCli:
+    path: str
+    version: str | None
+
+
+class ClaudeCliLocator(Protocol):
+    def locate(self) -> ClaudeCli | None:
+        """The Claude Code CLI the agents run (installed on this Mac), if any."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeResult:
+    ok: bool
+    message: str
+    model: str | None = None
+
+
+class ClaudeProbe(Protocol):
+    async def probe(self, credential: ClaudeCredential, cli: ClaudeCli) -> ProbeResult:
+        """A tiny request to check that the credential works."""
+        ...

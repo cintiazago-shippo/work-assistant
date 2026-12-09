@@ -42,6 +42,7 @@ class AgentsModule(Module[AgentsContainer]):
                 run_log=container.run_log(),
                 summary=container.summary(),
                 profiles=container.list_profiles(),
+                claude=container.claude_access(),
             )
         ]
 

@@ -10,6 +10,7 @@ from work_assistant.platform.agents.application.supervisor import RunSupervisor
 from work_assistant.platform.agents.application.use_cases import (
     AnswerApprovalHandler,
     CancelRunHandler,
+    ClaudeAccess,
     GetRunHandler,
     ListProfilesHandler,
     ListRunsHandler,
@@ -20,6 +21,12 @@ from work_assistant.platform.agents.application.use_cases import (
     SummaryHandler,
 )
 from work_assistant.platform.agents.domain.profile import Runtime
+from work_assistant.platform.agents.infrastructure.claude_access import (
+    InstalledClaudeCli,
+    KeychainClaudeCredentials,
+    SdkClaudeProbe,
+)
+from work_assistant.platform.agents.infrastructure.claude_runtime import ClaudeSdkRunner
 from work_assistant.platform.agents.infrastructure.profiles import BUILT_IN, YamlProfileCatalog
 from work_assistant.platform.agents.infrastructure.repository import SqlAgentsUnitOfWork
 from work_assistant.platform.agents.infrastructure.scripted import ScriptedRunner
@@ -49,7 +56,22 @@ class AgentsContainer(containers.DeclarativeContainer):
         directories=providers.Callable(_profile_dirs, core.config.provided["data_dir"]),
         default_run_budget_usd=core.config.provided["agents_run_budget_usd"],
     )
-    runners = providers.Dict({Runtime.SCRIPTED: providers.Singleton(ScriptedRunner)})
+    claude_credentials = providers.Singleton(KeychainClaudeCredentials)
+    claude_cli = providers.Singleton(InstalledClaudeCli)
+    claude_access = providers.Singleton(
+        ClaudeAccess,
+        credentials=claude_credentials,
+        cli=claude_cli,
+        probe=providers.Singleton(SdkClaudeProbe),
+    )
+    runners = providers.Dict(
+        {
+            Runtime.SCRIPTED: providers.Singleton(ScriptedRunner),
+            Runtime.CLAUDE: providers.Singleton(
+                ClaudeSdkRunner, credentials=claude_credentials, cli=claude_cli
+            ),
+        }
+    )
     workspaces = providers.Singleton(
         LocalWorkspaceManager, home=providers.Callable(Path, core.config.provided["data_dir"])
     )

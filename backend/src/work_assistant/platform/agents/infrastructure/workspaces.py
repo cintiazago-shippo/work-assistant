@@ -1,11 +1,40 @@
-"""Run workspaces (specs/04 §4, M2-D8). Git worktrees arrive with the Claude runtime (S2.2)."""
+"""Run workspaces (specs/04 §4, M2-D8): code runs work in their own git worktree under
+``~/.work-assistant/worktrees/<run-id>``, on a new branch ``wa/<title>-<id>`` from the
+repository's default branch — never in my checkout."""
 
 import asyncio
+import os
+import re
 from pathlib import Path
+
+import structlog
 
 from work_assistant.platform.agents.application.ports import RunFailure
 from work_assistant.platform.agents.domain.profile import WorkspaceKind
 from work_assistant.platform.agents.domain.run import AgentRun, Workspace
+
+log = structlog.get_logger(__name__)
+
+
+def branch_name(title: str, run_id: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-") or "run"
+    return f"wa/{slug}-{run_id[-6:]}"
+
+
+async def _git(*args: str, cwd: str | None = None, limit_s: float = 60) -> tuple[int, str]:
+    process = await asyncio.create_subprocess_exec(
+        "git",
+        *args,
+        cwd=cwd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        output, _ = await asyncio.wait_for(process.communicate(), limit_s)
+    except TimeoutError:
+        process.kill()
+        return 124, f"git {' '.join(args)} timed out"
+    return process.returncode or 0, output.decode(errors="replace").strip()
 
 
 class LocalWorkspaceManager:
@@ -22,4 +51,32 @@ class LocalWorkspaceManager:
             path = self._home / "tmp" / str(run.id)
             await asyncio.to_thread(path.mkdir, parents=True, exist_ok=True)
             return Workspace(workspace.kind, path=str(path))
-        raise RunFailure("git worktree runs are not available yet")
+        return await self._worktree(run, workspace)
+
+    async def _worktree(self, run: AgentRun, workspace: Workspace) -> Workspace:
+        repo_path = await asyncio.to_thread(os.path.expanduser, workspace.repo_path or "")
+        code, top = await _git("rev-parse", "--show-toplevel", cwd=repo_path)
+        if code != 0:
+            raise RunFailure(f"{workspace.repo_path} is not a git repository")
+        base = workspace.base_branch or await self._default_branch(top)
+        # Best effort: start from the latest remote state when there is a remote.
+        fetched, _ = await _git("fetch", "origin", base, cwd=top, limit_s=120)
+        start = f"origin/{base}" if fetched == 0 else base
+        branch = branch_name(run.title, str(run.id))
+        path = self._home / "worktrees" / str(run.id)
+        await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
+        code, output = await _git("worktree", "add", "-b", branch, str(path), start, cwd=top)
+        if code != 0:
+            raise RunFailure(f"could not create the worktree: {output}")
+        log.info("agents.worktree_created", run_id=str(run.id), path=str(path), branch=branch)
+        return Workspace(
+            workspace.kind, repo_path=top, base_branch=base, branch=branch, path=str(path)
+        )
+
+    @staticmethod
+    async def _default_branch(repo: str) -> str:
+        code, ref = await _git("symbolic-ref", "--short", "refs/remotes/origin/HEAD", cwd=repo)
+        if code == 0 and ref.startswith("origin/"):
+            return ref.removeprefix("origin/")
+        code, current = await _git("branch", "--show-current", cwd=repo)
+        return current if code == 0 and current else "main"
