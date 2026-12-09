@@ -19,6 +19,8 @@ const bridge: WorkAssistantBridge = {
   reportChange: (module) => ipcRenderer.send(IPC.reportChange, module),
   closeWindow: () => ipcRenderer.send(IPC.closeWindow),
   showQuickAdd: () => ipcRenderer.send(IPC.showQuickAdd),
+  chooseFolder: (defaultPath) =>
+    ipcRenderer.invoke(IPC.chooseFolder, defaultPath) as Promise<string | null>,
   onWindowShown: (listener) => {
     const handler = (): void => listener()
     ipcRenderer.on(IPC.windowShown, handler)

@@ -36,6 +36,7 @@ class AgentsModule(Module[AgentsContainer]):
                 answer=container.answer_approval(),
                 cancel=container.cancel_run(),
                 resume=container.resume_run(),
+                discard=container.discard_workspace(),
                 message=container.send_message(),
                 list_runs=container.list_runs(),
                 get_run=container.get_run(),

@@ -19,6 +19,7 @@ function fakeBridge(initial: StartupStatus) {
     reportChange: () => {},
     closeWindow: () => {},
     showQuickAdd: () => {},
+    chooseFolder: async () => null,
     onWindowShown: () => () => {},
     platform: 'darwin',
   }

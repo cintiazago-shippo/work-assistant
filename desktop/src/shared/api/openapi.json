@@ -2063,6 +2063,52 @@
         "tags": ["agents"]
       }
     },
+    "/api/v1/agents/runs/{run_id}:discard": {
+      "post": {
+        "description": "Delete a finished run's worktree (its branch stays).",
+        "operationId": "discardAgentWorkspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Discard Item",
+        "tags": ["agents"]
+      }
+    },
     "/api/v1/agents/runs/{run_id}:resume": {
       "post": {
         "operationId": "resumeAgentRun",

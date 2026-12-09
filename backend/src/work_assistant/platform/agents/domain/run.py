@@ -331,6 +331,16 @@ class AgentRun(AggregateRoot[AgentRunId]):
             return
         self._finish(RunStatus.CANCELLED, at, "cancelled")
 
+    def discard_workspace(self) -> Workspace:
+        """Forget the run's worktree or temp folder once it is finished. Returns the old one."""
+        if not self.status.is_finished and self.status is not RunStatus.PAUSED:
+            raise InvariantViolation("cancel the run before discarding its workspace")
+        old = self.workspace
+        self.workspace = Workspace(
+            old.kind, repo_path=old.repo_path, base_branch=old.base_branch, branch=old.branch
+        )
+        return old
+
     def interrupt(self, at: datetime) -> None:
         """The app stopped while the run was active."""
         if not self.status.is_active:

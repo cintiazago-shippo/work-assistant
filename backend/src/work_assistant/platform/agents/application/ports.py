@@ -80,6 +80,10 @@ class WorkspaceManager(Protocol):
         """Create the run's workspace (worktree, temp dir) and return it with its path."""
         ...
 
+    async def remove(self, workspace: Workspace) -> None:
+        """Delete the worktree (the branch stays) or temp folder. Missing ones are fine."""
+        ...
+
 
 # ----------------------------------------------------------------------------- runtime
 

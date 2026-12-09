@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
+from typing import Any
 
 from work_assistant.platform.agents.application.ports import (
     AgentsConfig,
@@ -14,6 +15,7 @@ from work_assistant.platform.agents.application.ports import (
     ProbeResult,
     ProfileCatalog,
     RunEvent,
+    WorkspaceManager,
 )
 from work_assistant.platform.agents.application.supervisor import RunSupervisor, append_log
 from work_assistant.platform.agents.domain.profile import AgentProfile, WorkspaceKind
@@ -170,6 +172,22 @@ class CancelRunHandler(_Handler):
             )
         run = await self._supervisor.update_run(parsed, lambda r: r.cancel(self._clock.now()))
         self._supervisor.cancel(run_id)
+        return RunView.of(run)
+
+
+class DiscardWorkspaceHandler(_Handler):
+    """Remove a finished run's worktree or temp folder (M2-D8). The branch stays."""
+
+    def __init__(self, *, workspaces: WorkspaceManager, **deps: Any) -> None:
+        super().__init__(**deps)
+        self._workspaces = workspaces
+
+    async def __call__(self, run_id: str) -> RunView:
+        holder: list[Workspace] = []
+        run = await self._supervisor.update_run(
+            AgentRunId.parse(run_id), lambda r: holder.append(r.discard_workspace())
+        )
+        await self._workspaces.remove(holder[-1])
         return RunView.of(run)
 
 

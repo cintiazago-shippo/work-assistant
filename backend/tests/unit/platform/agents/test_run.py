@@ -164,3 +164,16 @@ def test_progress_only_goes_up() -> None:
     run.progress(cost_usd=0.5, turns=2, session_id=None)
 
     assert (run.cost_usd, run.turns, run.session_id) == (1.0, 5, "a")
+
+
+def test_only_finished_runs_discard_their_workspace() -> None:
+    run = running()
+    run.prepared(Workspace(WorkspaceKind.TEMP_DIR, path="/w/run"))
+    with pytest.raises(InvariantViolation, match="cancel"):
+        run.discard_workspace()
+
+    run.cancel(LATER)
+    old = run.discard_workspace()
+
+    assert old.path == "/w/run"
+    assert run.workspace.path is None

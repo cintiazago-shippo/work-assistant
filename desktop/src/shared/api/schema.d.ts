@@ -154,6 +154,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/agents/runs/{run_id}:discard': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Discard Item
+     * @description Delete a finished run's worktree (its branch stays).
+     */
+    post: operations['discardAgentWorkspace']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/agents/runs/{run_id}:resume': {
     parameters: {
       query?: never
@@ -1401,6 +1421,38 @@ export interface operations {
     }
   }
   cancelAgentRun: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  discardAgentWorkspace: {
     parameters: {
       query?: never
       header?: never

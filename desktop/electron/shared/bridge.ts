@@ -36,6 +36,8 @@ export interface WorkAssistantBridge {
    * menu bar counters refresh. Fire and forget.
    */
   reportChange(module: string): void
+  /** Ask me for a folder (e.g. a repository); `null` if I cancel. */
+  chooseFolder(defaultPath?: string): Promise<string | null>
   /** Open the global quick-add todo window (same as the ⌘⇧T shortcut). */
   showQuickAdd(): void
   /** Hide the window this page runs in (quick-add window). */
@@ -57,5 +59,6 @@ export const IPC = {
   reportChange: 'events:changed',
   closeWindow: 'window:close',
   showQuickAdd: 'window:show-quick-add',
+  chooseFolder: 'dialog:choose-folder',
   windowShown: 'window:shown',
 } as const

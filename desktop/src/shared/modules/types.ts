@@ -32,6 +32,8 @@ export interface FeatureModule {
   windows?: Record<string, ComponentType>
   /** Dashboard widgets (DSH-FR-01): appear on the dashboard without changing it. */
   widgets?: WidgetDefinition[]
+  /** Small items in the status bar (e.g. "1 approval waiting"); always mounted. */
+  statusItems?: ComponentType[]
   /** Buttons in the dashboard's quick actions bar (DSH-FR-03). */
   quickActions?: QuickAction[]
   // Added by later slices: commands (command palette), settingsPanel.

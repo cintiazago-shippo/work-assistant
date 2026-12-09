@@ -5,6 +5,7 @@ repository's default branch — never in my checkout."""
 import asyncio
 import os
 import re
+import shutil
 from pathlib import Path
 
 import structlog
@@ -72,6 +73,24 @@ class LocalWorkspaceManager:
         return Workspace(
             workspace.kind, repo_path=top, base_branch=base, branch=branch, path=str(path)
         )
+
+    async def remove(self, workspace: Workspace) -> None:
+        if not workspace.path:
+            return
+        path, home = await asyncio.to_thread(
+            lambda: (Path(workspace.path or "").resolve(), self._home.resolve())
+        )
+        if not path.is_relative_to(home):  # only what we created
+            raise RunFailure(f"{path} is not a workspace of this app")
+        if workspace.kind is WorkspaceKind.GIT_WORKTREE and workspace.repo_path:
+            code, output = await _git(
+                "worktree", "remove", "--force", str(path), cwd=workspace.repo_path
+            )
+            if code == 0 or not await asyncio.to_thread(path.exists):
+                await _git("worktree", "prune", cwd=workspace.repo_path)
+                return
+            log.warning("agents.worktree_remove_failed", path=str(path), output=output)
+        await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
 
     @staticmethod
     async def _default_branch(repo: str) -> str:
