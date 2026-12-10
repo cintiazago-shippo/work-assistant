@@ -17,7 +17,7 @@ from work_assistant.platform.agents.application.ports import (
     RunEvent,
     WorkspaceManager,
 )
-from work_assistant.platform.agents.application.supervisor import RunSupervisor, append_log
+from work_assistant.platform.agents.application.supervisor import RunSupervisor
 from work_assistant.platform.agents.domain.profile import AgentProfile, WorkspaceKind
 from work_assistant.platform.agents.domain.run import (
     AgentRun,
@@ -172,9 +172,7 @@ class CancelRunHandler(_Handler):
         async with self._uow() as uow:
             current = await uow.runs.get(parsed)
         if not current.status.is_finished:
-            await append_log(
-                self._uow, parsed, RunEventKind.STATUS, {"status": "cancelled"}, self._clock.now()
-            )
+            await self._supervisor.append_log(run_id, RunEventKind.STATUS, {"status": "cancelled"})
         run = await self._supervisor.update_run(parsed, lambda r: r.cancel(self._clock.now()))
         self._supervisor.cancel(run_id)
         return RunView.of(run)
@@ -225,8 +223,8 @@ class SendMessageHandler(_Handler):
             run = await uow.runs.get(AgentRunId.parse(cmd.run_id))
         if not run.status.is_active:
             raise InvariantViolation(f"the run is {run.status}: it no longer takes messages")
-        await append_log(
-            self._uow, run.id, RunEventKind.USER_MESSAGE, {"text": text[:10_000]}, self._clock.now()
+        await self._supervisor.append_log(
+            cmd.run_id, RunEventKind.USER_MESSAGE, {"text": text[:10_000]}
         )
         self._supervisor.deliver(cmd.run_id, text)
 

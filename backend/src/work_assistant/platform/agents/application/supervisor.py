@@ -270,6 +270,11 @@ class RunSupervisor:
                 await asyncio.sleep(0.01 * (attempt + 1))
         raise AssertionError("unreachable")
 
+    async def append_log(self, run_id: str, kind: str, payload: Mapping[str, JsonValue]) -> None:
+        """Append to a run's log from outside the run (cancel, resume…): takes the run's
+        lock like the run's own lines, so two writers never pick the same ``seq``."""
+        await self._log_now(run_id, kind, payload)
+
     async def _log_now(self, run_id: str, kind: str, payload: Mapping[str, JsonValue]) -> None:
         live = self._live.get(run_id)
         lock = live.log_lock if live else asyncio.Lock()
