@@ -131,6 +131,7 @@ def _columns(c: McpConnection) -> dict[str, Any]:
         "header_names": list(spec.header_names),
         "oauth_enabled": spec.oauth.enabled,
         "oauth_client_id": spec.oauth.client_id,
+        "oauth_scopes": spec.oauth.scopes,
         "source_kind": c.source.kind.value,
         "source_path": c.source.path,
         "source_name": c.source.name,
@@ -160,7 +161,7 @@ def _to_domain(row: RowMapping) -> McpConnection:
         ),
         env_names=tuple(row["env_names"]),
         header_names=tuple(row["header_names"]),
-        oauth=OAuthSettings(row["oauth_enabled"], row["oauth_client_id"]),
+        oauth=OAuthSettings(row["oauth_enabled"], row["oauth_client_id"], row["oauth_scopes"]),
     )
     return McpConnection(
         ConnectionId(row["id"]),

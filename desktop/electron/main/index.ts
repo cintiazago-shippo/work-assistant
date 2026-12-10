@@ -24,6 +24,8 @@ import { createRun } from './process'
 import { QUICK_ADD_SHORTCUT, QuickAddWindow } from './quickAddWindow'
 import { Startup } from './startup'
 
+/** URLs the app asked to open, recorded instead of opened in e2e runs. */
+const e2eOpenedUrls: string[] = []
 const APP_SCHEME = 'app'
 const APP_ORIGIN = `${APP_SCHEME}://work-assistant`
 const DEV_SERVER_URL = process.env['ELECTRON_RENDERER_URL']
@@ -180,7 +182,12 @@ function registerIpc(): void {
   })
   ipcMain.handle(IPC.openExternal, (event, url: unknown) => {
     if (!fromOurWindow(event)) throw new Error('unauthorized sender')
-    if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('only https links')
+    if (typeof url !== 'string') throw new Error('only https links')
+    if (process.env['WA_E2E'] === '1' && url.startsWith('http://127.0.0.1:')) {
+      e2eOpenedUrls.push(url) // the e2e test plays the browser (fake local OAuth server)
+      return
+    }
+    if (!url.startsWith('https://')) throw new Error('only https links')
     return shell.openExternal(url)
   })
   ipcMain.on(IPC.reportChange, (event, module: unknown) => {
@@ -258,7 +265,11 @@ void app.whenReady().then(() => {
   // The end-to-end test cannot press a global shortcut: it opens the window this way.
   if (process.env['WA_E2E'] === '1') {
     Object.assign(globalThis, {
-      workAssistantE2E: { showQuickAdd: () => quickAdd.show(), todosLeft: () => counter.value },
+      workAssistantE2E: {
+        showQuickAdd: () => quickAdd.show(),
+        todosLeft: () => counter.value,
+        openedUrls: () => [...e2eOpenedUrls],
+      },
     })
   }
 })

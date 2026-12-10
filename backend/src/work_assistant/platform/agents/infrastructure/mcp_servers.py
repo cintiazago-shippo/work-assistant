@@ -13,12 +13,12 @@ class IntegrationsMcpServers:
     def __init__(self, facades: FacadeRegistry) -> None:
         self._facades = facades
 
-    async def resolve(self, names: Sequence[str]) -> RunMcpServers:
+    async def resolve(self, names: Sequence[str], run_id: str) -> RunMcpServers:
         try:
             servers = self._facades.get(MCP_SERVERS)
         except FacadeNotAvailable:
             return RunMcpServers(skipped=tuple((n, "integrations are off") for n in names))
-        resolved = await servers.resolve(names)
+        resolved = await servers.resolve(names, run_id)
         return RunMcpServers(
             servers=tuple(
                 McpServerSpec(
@@ -36,3 +36,10 @@ class IntegrationsMcpServers:
             read_only_tools=resolved.read_only_tools,
             skipped=resolved.skipped,
         )
+
+    async def release(self, run_id: str) -> None:
+        try:
+            servers = self._facades.get(MCP_SERVERS)
+        except FacadeNotAvailable:
+            return
+        await servers.release(run_id)

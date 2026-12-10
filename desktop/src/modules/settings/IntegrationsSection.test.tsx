@@ -25,6 +25,7 @@ function server(name: string, extra: Partial<McpServer> = {}): McpServer {
     header_names: [],
     oauth: false,
     oauth_client_id: null,
+    oauth_scopes: null,
     source: 'manual',
     source_path: null,
     source_name: null,
@@ -119,11 +120,19 @@ beforeEach(() => {
       servers.push(...imported)
       return json(imported)
     }
-    const one = /mcp-servers\/([^/:]+)(:check)?$/.exec(path)
+    const one = /mcp-servers\/([^/:]+)(:[a-z-]+)?$/.exec(path)
     if (one) {
       const item = servers.find((s) => s.id === one[1])
       if (!item) return json({ status: 404, code: 'NOT_FOUND', title: 'x', type: 'x' }, 404)
-      if (one[2]) return json(Object.assign(item, { status: 'connected' }))
+      if (one[2] === ':check') return json(Object.assign(item, { status: 'connected' }))
+      if (one[2] === ':sign-in')
+        return json({ authorization_url: 'https://login.example.com/authorize?x=1' })
+      if (one[2] === ':cancel-sign-in') return new Response(null, { status: 204 })
+      if (one[2] === ':sign-out') {
+        return json(
+          Object.assign(item, { status: 'needs_sign_in', oauth_scopes: null, checked_at: 'later' }),
+        )
+      }
       if (request.method === 'DELETE') {
         servers = servers.filter((s) => s !== item)
         return new Response(null, { status: 204 })
@@ -309,5 +318,76 @@ describe('Settings → Integrations (specs/04 §6)', () => {
         repo: null,
       }),
     )
+  })
+
+  it('M2-D11: signs in through the browser and comes back connected', async () => {
+    const opened: string[] = []
+    window.workAssistant = {
+      platform: 'darwin',
+      openExternal: async (url: string) => {
+        opened.push(url)
+      },
+    } as unknown as WorkAssistantBridge
+    servers = [
+      server('newrelic', {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: 'https://mcp.newrelic.com/mcp/',
+        oauth: true,
+        status: 'needs_sign_in',
+        error: 'the server asks to sign in',
+        tools: [],
+      }),
+    ]
+    const integrations = await section()
+    const row = await within(integrations).findByRole('listitem', { name: 'newrelic' })
+    expect(within(row).getByText(/This server asks you to sign in/)).toBeInTheDocument()
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Sign in' }))
+    expect(await within(row).findByRole('status')).toHaveTextContent('Waiting for the browser')
+    expect(opened).toEqual(['https://login.example.com/authorize?x=1'])
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith(':cancel-sign-in'))).toBe(true))
+  })
+
+  it('shows the granted read-only scopes and signs out', async () => {
+    servers = [
+      server('newrelic', {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: 'https://mcp.newrelic.com/mcp/',
+        oauth: true,
+        oauth_scopes: 'observability:read offline_access',
+      }),
+    ]
+    const integrations = await section()
+    const row = await within(integrations).findByRole('listitem', { name: 'newrelic' })
+    expect(within(row).getByTitle('Permissions granted')).toHaveTextContent('observability:read')
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Sign out' }))
+    expect(await within(row).findByText('Sign in needed')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('says why a sign-in did not finish', async () => {
+    servers = [
+      server('newrelic', {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: 'https://mcp.newrelic.com/mcp/',
+        oauth: true,
+        status: 'needs_sign_in',
+        error: 'sign-in cancelled',
+        tools: [],
+      }),
+    ]
+    const integrations = await section()
+    expect(
+      await within(integrations).findByText('Sign-in didn’t finish: sign-in cancelled.'),
+    ).toBeInTheDocument()
   })
 })

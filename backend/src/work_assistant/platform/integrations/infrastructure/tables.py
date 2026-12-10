@@ -20,6 +20,8 @@ mcp_connections = Table(
     Column("header_names", JSONB, nullable=False),
     Column("oauth_enabled", Boolean, nullable=False),
     Column("oauth_client_id", String(200), nullable=True),
+    #: Scopes granted at the last sign-in (M2-D14). Tokens are in the Keychain.
+    Column("oauth_scopes", Text, nullable=True),
     Column("source_kind", String(30), nullable=False),
     Column("source_path", Text, nullable=True),
     Column("source_name", Text, nullable=True),

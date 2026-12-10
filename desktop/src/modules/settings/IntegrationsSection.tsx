@@ -14,6 +14,7 @@ import {
   useUpdateMcpServer,
 } from './integrationsApi'
 import { ServerForm } from './ServerForm'
+import { SignIn } from './SignIn'
 
 const STATUS: Record<McpServer['status'], { tone: Tone; label: string }> = {
   connected: { tone: 'ok', label: 'Connected' },
@@ -74,12 +75,7 @@ function ServerRow({ server, onEdit }: { server: McpServer; onEdit: () => void }
           {server.enabled && server.status === 'failed' && server.error && (
             <p className="text-xs text-red-600 dark:text-red-400">{server.error}</p>
           )}
-          {server.enabled && server.status === 'needs_sign_in' && (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              This server asks you to sign in. Signing in from the app comes in the next update;
-              until then runs work without it.
-            </p>
-          )}
+          {server.enabled && server.oauth && <SignIn server={server} />}
         </div>
         <div className="flex flex-none flex-wrap justify-end gap-1">
           <Button

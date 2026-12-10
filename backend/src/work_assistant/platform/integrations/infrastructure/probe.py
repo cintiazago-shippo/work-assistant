@@ -18,6 +18,10 @@ from work_assistant.platform.integrations.domain.connection import (
     McpTool,
     Transport,
 )
+from work_assistant.platform.integrations.infrastructure.oauth import (
+    NeedsSignIn,
+    oauth_http_client,
+)
 
 TIMEOUT_S = 20.0
 MAX_TOOLS = 500
@@ -38,7 +42,7 @@ class SdkMcpProbe:
                 async with asyncio.timeout(self._timeout_s):
                     tools = await self._tools(target, statuses, errlog)
             except Exception as error:
-                if 401 in statuses:
+                if 401 in statuses or _needs_sign_in(error):
                     return ProbeOutcome(
                         HealthStatus.NEEDS_SIGN_IN, error="the server asks to sign in"
                     )
@@ -92,6 +96,18 @@ class SdkMcpProbe:
             async with Client(transport) as client:
                 yield client
             return
+        if target.oauth is not None:
+            async with (
+                oauth_http_client(
+                    target.oauth,
+                    headers=dict(target.headers),
+                    timeout=httpx2.Timeout(self._timeout_s),
+                    event_hooks=hooks,
+                ) as (http, _),
+                Client(streamable_http_client(endpoint.url or "", http_client=http)) as client,
+            ):
+                yield client
+            return
         async with (
             httpx2.AsyncClient(
                 headers=dict(target.headers),
@@ -119,6 +135,10 @@ def _tool(tool: Any) -> McpTool:
     read_only = bool(getattr(annotations, "read_only_hint", False))
     description = " ".join((tool.description or "").split())[:300]
     return McpTool(tool.name, description, read_only)
+
+
+def _needs_sign_in(error: BaseException) -> bool:
+    return any(isinstance(leaf, NeedsSignIn) for leaf in _leaves(error))
 
 
 def _leaves(error: BaseException) -> Iterable[BaseException]:

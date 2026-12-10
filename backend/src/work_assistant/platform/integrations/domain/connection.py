@@ -149,6 +149,8 @@ class OAuthSettings:
     enabled: bool = False
     #: A pre-registered client id (otherwise dynamic client registration is used).
     client_id: str | None = None
+    #: The scopes granted at the last sign-in (M2-D14), for display.
+    scopes: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -170,6 +172,19 @@ class ConnectionRemoved(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class SignedIn(DomainEvent):
+    event_type: ClassVar[str] = "Integrations.SignedIn"
+    name: str
+    scopes: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class SignedOut(DomainEvent):
+    event_type: ClassVar[str] = "Integrations.SignedOut"
+    name: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class ConnectionChecked(DomainEvent):
     event_type: ClassVar[str] = "Integrations.ConnectionChecked"
     name: str
@@ -182,6 +197,8 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     ConnectionUpdated,
     ConnectionRemoved,
     ConnectionChecked,
+    SignedIn,
+    SignedOut,
 )
 
 
@@ -304,7 +321,7 @@ class McpConnection(AggregateRoot[ConnectionId]):
         self.health = Health(status, at, tools, error)
         if status is HealthStatus.NEEDS_SIGN_IN and not self.spec.oauth.enabled:
             # The server answered 401: it uses sign-in even if the config didn't say so.
-            self.spec = replace(self.spec, oauth=OAuthSettings(True, self.spec.oauth.client_id))
+            self.spec = replace(self.spec, oauth=replace(self.spec.oauth, enabled=True))
         self._record(
             ConnectionChecked(
                 aggregate_id=str(self.id),
@@ -314,6 +331,31 @@ class McpConnection(AggregateRoot[ConnectionId]):
                 tool_count=len(tools),
             )
         )
+
+    def _require_sign_in_capable(self) -> None:
+        if self.spec.endpoint.transport is not Transport.HTTP:
+            raise InvalidValue("signing in works with streamable HTTP servers only")
+
+    def check_can_sign_in(self) -> None:
+        """Sign-in (M2-D11) is for enabled, streamable-HTTP servers."""
+        self._require_sign_in_capable()
+        if not self.enabled:
+            raise InvalidValue(f"turn {self.name} on before signing in")
+
+    def signed_in(self, *, scopes: str | None, at: datetime) -> None:
+        self._require_sign_in_capable()
+        self.spec = replace(self.spec, oauth=replace(self.spec.oauth, enabled=True, scopes=scopes))
+        self.updated_at = at
+        self._record(
+            SignedIn(aggregate_id=str(self.id), occurred_at=at, name=self.name, scopes=scopes)
+        )
+
+    def signed_out(self, *, at: datetime) -> None:
+        self._require_sign_in_capable()
+        self.spec = replace(self.spec, oauth=replace(self.spec.oauth, scopes=None))
+        self.health = Health(HealthStatus.NEEDS_SIGN_IN, at, (), None)
+        self.updated_at = at
+        self._record(SignedOut(aggregate_id=str(self.id), occurred_at=at, name=self.name))
 
     def remove(self, *, at: datetime) -> None:
         self._record(ConnectionRemoved(aggregate_id=str(self.id), occurred_at=at, name=self.name))

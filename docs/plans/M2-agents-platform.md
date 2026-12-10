@@ -24,6 +24,8 @@ Specs: 04 Agents & MCP, 07 Security, ADR-0002 (Claude Agent SDK behind a port),
 | M2-D11 | OAuth for remote MCP (2026-12-09) | **Every remote MCP server that uses OAuth** (New Relic, Atlassian, …) signs in through the app, not only Atlassian: discovery, dynamic client registration (or a pre-registered client id), PKCE, loopback redirect to `127.0.0.1`, refresh. Tokens and client registrations live in the Keychain. Claude Code's own tokens are not reused. Arrives right after the hub (S2.5), before the gateways. ADR-0005. |
 | M2-D12 | Import from Claude Code (2026-12-09) | **Copy once**: the app reads `~/.claude.json` (user and per-project servers) and a repo's `.mcp.json`, I pick the servers, and their config is saved in the app. Secret values (all `env` and `headers` values) go to the Keychain; Postgres keeps only their names. Re-import to pick up changes. |
 | M2-D13 | MCP servers per run (2026-12-09) | The profile's `mcp_servers` are preselected in the New run form, and I can add or remove any connected server for that run. A requested server that isn't connected is skipped with a warning line in the run log. |
+| M2-D14 | OAuth scopes (2026-12-10) | **Read-only**: the app asks for the scopes a server lists that only read, plus offline access (New Relic: `observability:read offline_access`). |
+| M2-D15 | OAuth tokens and runs (2026-12-10) | **Local proxy**: runs reach OAuth servers through the backend on 127.0.0.1 with a per-run key; the backend adds a fresh token to each call, so long runs keep working and tokens never reach the Claude process. |
 
 ## Slices (one PR each, in order)
 

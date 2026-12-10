@@ -42,6 +42,7 @@ dev = [
   "types-croniter>=6.2.4.20261122",
   "pip-audit>=2.7",
   "types-pyyaml>=6.0.12.20261206",
+  "keyrings-alt>=5.0.2",
 ]
 
 [build-system]

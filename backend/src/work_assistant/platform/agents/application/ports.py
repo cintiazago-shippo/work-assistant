@@ -112,7 +112,11 @@ class RunMcpServers:
 
 
 class McpServerResolver(Protocol):
-    async def resolve(self, names: Sequence[str]) -> RunMcpServers: ...
+    async def resolve(self, names: Sequence[str], run_id: str) -> RunMcpServers:
+        """Servers that sign in are given as proxy URLs valid until ``release``."""
+        ...
+
+    async def release(self, run_id: str) -> None: ...
 
 
 # ----------------------------------------------------------------------------- runtime

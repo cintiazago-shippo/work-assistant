@@ -1,0 +1,152 @@
+"""Local proxy for MCP servers that sign in (M2-D15).
+
+A run is given ``http://127.0.0.1:<port>/api/v1/integrations/mcp-proxy/<key>/<server>``.
+The key is random, opens only that run's servers and only until the run ends; requests
+carrying it are forwarded to the real server with a fresh access token (refreshed by the
+MCP SDK's OAuth provider when needed), and responses — including the streamable-HTTP SSE
+stream and the ``Mcp-Session-Id`` header — are streamed back. Tokens never reach the
+agent's process.
+"""
+
+import secrets
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+import httpx2
+import structlog
+from fastapi import APIRouter, Request, Response
+from starlette.background import BackgroundTask
+from starlette.responses import JSONResponse, StreamingResponse
+
+from work_assistant.platform.integrations.application.ports import OAuthTarget, ProxyUpstream
+from work_assistant.platform.integrations.infrastructure.oauth import (
+    NeedsSignIn,
+    stored_provider,
+)
+
+log = structlog.get_logger(__name__)
+
+PROXY_PATH = "/mcp-proxy"
+#: Request headers passed on to the server (never the caller's Authorization).
+_FORWARD = frozenset(
+    {
+        "accept",
+        "content-type",
+        "mcp-session-id",
+        "mcp-protocol-version",
+        "last-event-id",
+        "user-agent",
+    }
+)
+#: Response headers passed back.
+_BACK = frozenset(
+    {"content-type", "mcp-session-id", "mcp-protocol-version", "cache-control", "www-authenticate"}
+)
+
+
+@dataclass
+class _Grant:
+    run_id: str
+    upstreams: dict[str, ProxyUpstream]
+    clients: dict[str, httpx2.AsyncClient] = field(default_factory=dict)
+
+
+class ProxyGrants:
+    """Implements ``McpProxyGrants`` and forwards the requests."""
+
+    def __init__(self, base_url: str) -> None:
+        #: e.g. ``http://127.0.0.1:58765/api/v1/integrations/mcp-proxy``
+        self._base_url = base_url.rstrip("/")
+        self._by_key: dict[str, _Grant] = {}
+        self._key_of_run: dict[str, str] = {}
+
+    def open(self, run_id: str, upstreams: Mapping[str, ProxyUpstream]) -> Mapping[str, str]:
+        key = self._key_of_run.get(run_id)
+        if key is None:
+            key = secrets.token_urlsafe(32)
+            self._key_of_run[run_id] = key
+            self._by_key[key] = _Grant(run_id, {})
+        self._by_key[key].upstreams.update(upstreams)
+        return {name: f"{self._base_url}/{key}/{name}" for name in upstreams}
+
+    async def close(self, run_id: str) -> None:
+        key = self._key_of_run.pop(run_id, None)
+        grant = self._by_key.pop(key, None) if key else None
+        if grant is not None:
+            for client in grant.clients.values():
+                await client.aclose()
+
+    async def aclose(self) -> None:
+        for run_id in list(self._key_of_run):
+            await self.close(run_id)
+
+    async def forward(self, request: Request, key: str, server: str) -> Response:
+        grant = self._by_key.get(key) if key else None
+        upstream = grant.upstreams.get(server) if grant else None
+        if grant is None or upstream is None:
+            return _problem(404, "No such MCP proxy (the run may have ended)")
+        try:
+            client = await self._client(grant, server, upstream)
+        except NeedsSignIn:
+            return _problem(401, f"{server} needs sign-in in Settings → Integrations")
+        headers = {k: v for k, v in request.headers.items() if k.lower() in _FORWARD}
+        url = upstream.url
+        if request.url.query:
+            url = f"{url}{'&' if '?' in url else '?'}{request.url.query}"
+        outgoing = client.build_request(
+            request.method, url, headers=headers, content=await request.body()
+        )
+        try:
+            response = await client.send(outgoing, stream=True)
+        except Exception as error:
+            leaf: BaseException = error
+            while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
+                leaf = leaf.exceptions[0]
+            if isinstance(leaf, NeedsSignIn):
+                log.warning("integrations.proxy_needs_sign_in", server=server, run=grant.run_id)
+                return _problem(401, f"{server} needs sign-in in Settings → Integrations")
+            log.warning("integrations.proxy_failed", server=server, error=type(leaf).__name__)
+            return _problem(502, f"couldn't reach {server}")
+        return StreamingResponse(
+            response.aiter_raw(),
+            status_code=response.status_code,
+            headers={k: v for k, v in response.headers.items() if k.lower() in _BACK},
+            background=BackgroundTask(response.aclose),
+        )
+
+    async def _client(
+        self, grant: _Grant, server: str, upstream: ProxyUpstream
+    ) -> httpx2.AsyncClient:
+        client = grant.clients.get(server)
+        if client is None:
+            provider = await stored_provider(
+                OAuthTarget(upstream.connection_id, upstream.url, upstream.client_id)
+            )
+            if provider is None:
+                raise NeedsSignIn
+            # One client per server and run: the provider keeps the token between calls.
+            client = httpx2.AsyncClient(
+                auth=provider, timeout=httpx2.Timeout(30.0, read=None), follow_redirects=False
+            )
+            grant.clients[server] = client
+        return client
+
+
+def _problem(status: int, detail: str) -> JSONResponse:
+    return JSONResponse(
+        {"type": "about:blank", "title": detail, "status": status, "detail": detail},
+        status_code=status,
+        media_type="application/problem+json",
+    )
+
+
+def build_proxy_router(grants: ProxyGrants) -> APIRouter:
+    """Mounted under the module's prefix; authenticated by the run key in the path, not by
+    the session token (see ``Module.self_authenticated_paths``)."""
+    router = APIRouter(include_in_schema=False)
+
+    @router.api_route(PROXY_PATH + "/{key}/{server}", methods=["GET", "POST", "DELETE"])
+    async def proxy(request: Request, key: str, server: str) -> Response:
+        return await grants.forward(request, key, server)
+
+    return router

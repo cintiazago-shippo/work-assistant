@@ -1,7 +1,7 @@
 """Use cases of the integrations platform: MCP connections (specs/04 §6, M2-D12, M2-D13)."""
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from work_assistant.platform.integrations.application.ports import (
@@ -9,8 +9,13 @@ from work_assistant.platform.integrations.application.ports import (
     ClaudeCodeConfig,
     IntegrationsUnitOfWork,
     McpProbe,
+    McpProxyGrants,
+    OAuthSignIn,
+    OAuthTarget,
+    OAuthTokens,
     ProbeOutcome,
     ProbeTarget,
+    ProxyUpstream,
     Secrets,
     SecretStore,
 )
@@ -53,6 +58,8 @@ class McpServerView:
     header_names: list[str]
     oauth: bool
     oauth_client_id: str | None
+    #: Granted at the last sign-in (M2-D14).
+    oauth_scopes: str | None
     source: str
     source_path: str | None
     source_name: str | None
@@ -80,6 +87,7 @@ class McpServerView:
             header_names=list(spec.header_names),
             oauth=spec.oauth.enabled,
             oauth_client_id=spec.oauth.client_id,
+            oauth_scopes=spec.oauth.scopes,
             source=c.source.kind.value,
             source_path=c.source.path,
             source_name=c.source.name,
@@ -107,8 +115,14 @@ class _Handler:
         probe: McpProbe,
         checks: CheckQueue,
         claude_code: ClaudeCodeConfig,
+        sign_in: OAuthSignIn,
+        tokens: OAuthTokens,
+        proxy: McpProxyGrants,
     ) -> None:
         self._uow = uow
+        self._sign_in = sign_in
+        self._tokens = tokens
+        self._proxy = proxy
         self._clock = clock
         self._secrets = secrets
         self._probe = probe
@@ -180,6 +194,7 @@ def _spec(
     headers: Mapping[str, str],
     oauth: bool,
     oauth_client_id: str | None,
+    oauth_scopes: str | None = None,
 ) -> ConnectionSpec:
     remote = transport.remote
     return ConnectionSpec(
@@ -193,7 +208,7 @@ def _spec(
         ),
         env_names=() if remote else tuple(env),
         header_names=tuple(headers) if remote else (),
-        oauth=OAuthSettings(oauth, (oauth_client_id or "").strip() or None),
+        oauth=OAuthSettings(oauth, (oauth_client_id or "").strip() or None, oauth_scopes),
     )
 
 
@@ -291,6 +306,7 @@ class UpdateServerHandler(_Handler):
                         if cmd.oauth_client_id is not None
                         else old.oauth.client_id
                     ),
+                    oauth_scopes=old.oauth.scopes,
                 )
                 connection.change(spec, at=now)
                 recheck = True
@@ -320,6 +336,8 @@ class RemoveServerHandler(_Handler):
             await uow.connections.remove(connection)
             await uow.commit()
         await self._secrets.delete(cid)
+        await self._sign_in.cancel(cid)
+        await self._tokens.delete(cid)
 
 
 # ----------------------------------------------------------------------------- health
@@ -360,8 +378,97 @@ class CheckServerHandler(_Handler):
                 error=f"the Keychain has no value for {', '.join(missing)}: edit the server",
             )
         return await self._probe.check(
-            ProbeTarget(connection.spec.endpoint, secrets.env, secrets.headers)
+            ProbeTarget(
+                connection.spec.endpoint,
+                secrets.env,
+                secrets.headers,
+                oauth=_oauth_target(connection),
+            )
         )
+
+
+def _oauth_target(connection: McpConnection) -> OAuthTarget | None:
+    oauth, endpoint = connection.spec.oauth, connection.spec.endpoint
+    if not oauth.enabled or endpoint.transport is not Transport.HTTP or not endpoint.url:
+        return None
+    return OAuthTarget(connection.id, endpoint.url, oauth.client_id)
+
+
+# ----------------------------------------------------------------------------- sign-in
+
+
+class SignInHandler(_Handler):
+    """Start a browser sign-in (M2-D11). Returns the URL to open, or ``None`` when the
+    server needs none (it is then checked)."""
+
+    async def __call__(self, connection_id: str) -> str | None:
+        cid = ConnectionId.parse(connection_id)
+        async with self._uow() as uow:
+            connection = await uow.connections.get(cid)
+        connection.check_can_sign_in()
+        endpoint = connection.spec.endpoint
+        target = OAuthTarget(cid, endpoint.url or "", connection.spec.oauth.client_id)
+        url = await self._sign_in.start(
+            target, on_success=self._succeeded(cid), on_failure=self._failed(cid)
+        )
+        return url
+
+    def _succeeded(self, cid: ConnectionId) -> Callable[[str | None], Awaitable[None]]:
+        async def succeeded(scopes: str | None) -> None:
+            async with self._uow() as uow:
+                connection = await uow.connections.get(cid)
+                connection.signed_in(scopes=scopes, at=self._clock.now())
+                await uow.connections.save(connection)
+                await uow.commit()
+            await self._checks.check_later(cid)
+
+        return _ignore_removed(succeeded)
+
+    def _failed(self, cid: ConnectionId) -> Callable[[str], Awaitable[None]]:
+        async def failed(reason: str) -> None:
+            async with self._uow() as uow:
+                connection = await uow.connections.get(cid)
+                connection.record_check(
+                    HealthStatus.NEEDS_SIGN_IN, at=self._clock.now(), error=reason
+                )
+                await uow.connections.save(connection)
+                await uow.commit()
+
+        return _ignore_removed(failed)
+
+
+def _ignore_removed[**P](
+    callback: Callable[P, Awaitable[None]],
+) -> Callable[P, Awaitable[None]]:
+    """The server may be removed while its sign-in is in the browser."""
+
+    async def wrapped(*args: P.args, **kwargs: P.kwargs) -> None:
+        try:
+            await callback(*args, **kwargs)
+        except (NotFound, ConcurrencyConflict):
+            return
+
+    return wrapped
+
+
+class CancelSignInHandler(_Handler):
+    async def __call__(self, connection_id: str) -> bool:
+        return await self._sign_in.cancel(ConnectionId.parse(connection_id))
+
+
+class SignOutHandler(_Handler):
+    """Delete the tokens (the client registration stays): "Sign in needed"."""
+
+    async def __call__(self, connection_id: str) -> McpServerView:
+        cid = ConnectionId.parse(connection_id)
+        await self._sign_in.cancel(cid)
+        async with self._uow() as uow:
+            connection = await uow.connections.get(cid)
+            connection.signed_out(at=self._clock.now())
+            await self._tokens.forget(cid)
+            await uow.connections.save(connection)
+            await uow.commit()
+        return McpServerView.of(connection)
 
 
 class CheckJob:
@@ -573,9 +680,12 @@ class McpServersService(_Handler):
             if c.usable
         ]
 
-    async def resolve(self, names: Sequence[str]) -> ResolvedServers:
+    async def resolve(self, names: Sequence[str], run_id: str | None = None) -> ResolvedServers:
+        """With ``run_id``, servers that sign in are reached through the proxy (M2-D15);
+        without one they are skipped (nothing could close their access)."""
         async with self._uow() as uow:
             connections = {c.name: c for c in await uow.connections.all()}
+        upstreams: dict[str, ProxyUpstream] = {}
         servers: list[ResolvedServer] = []
         read_only: set[str] = set()
         skipped: list[tuple[str, str]] = []
@@ -596,17 +706,33 @@ class McpServersService(_Handler):
                 continue
             secrets = await self._secrets.get(connection.id)
             endpoint = connection.spec.endpoint
-            servers.append(
-                ResolvedServer(
-                    name=name,
-                    transport=endpoint.transport.value,
-                    command=endpoint.command,
-                    args=endpoint.args,
-                    cwd=endpoint.cwd,
-                    url=endpoint.url,
-                    env=dict(secrets.env),
-                    headers=dict(secrets.headers),
+            if (target := _oauth_target(connection)) is not None:
+                if run_id is None:
+                    skipped.append((name, "signs in, which only agent runs can use"))
+                    continue
+                upstreams[name] = ProxyUpstream(target.connection_id, target.url, target.client_id)
+                servers.append(
+                    ResolvedServer(name=name, transport="http", headers=dict(secrets.headers))
                 )
-            )
+            else:
+                servers.append(
+                    ResolvedServer(
+                        name=name,
+                        transport=endpoint.transport.value,
+                        command=endpoint.command,
+                        args=endpoint.args,
+                        cwd=endpoint.cwd,
+                        url=endpoint.url,
+                        env=dict(secrets.env),
+                        headers=dict(secrets.headers),
+                    )
+                )
             read_only |= {f"mcp__{name}__{t.name}" for t in connection.health.tools if t.read_only}
+        if upstreams and run_id is not None:
+            urls = self._proxy.open(run_id, upstreams)
+            servers = [replace(s, url=urls[s.name]) if s.name in urls else s for s in servers]
         return ResolvedServers(tuple(servers), frozenset(read_only), tuple(skipped))
+
+    async def release(self, run_id: str) -> None:
+        """The run ended: its proxy URLs stop working."""
+        await self._proxy.close(run_id)

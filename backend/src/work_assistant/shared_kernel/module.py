@@ -46,6 +46,9 @@ class Module[C: containers.DeclarativeContainer](ABC):
     name: ClassVar[str]
     #: Postgres schema this module owns (must equal ``name``), or None if it has no tables.
     schema: ClassVar[str | None] = None
+    #: Paths (relative to the module's prefix) that check their own credentials instead of
+    #: the session token, e.g. the MCP proxy's per-run keys (M2-D15). Keep it rare.
+    self_authenticated_paths: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def create_container(self, core: CoreContainer) -> C:

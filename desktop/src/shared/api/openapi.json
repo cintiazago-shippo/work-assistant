@@ -986,6 +986,18 @@
             ],
             "title": "Oauth Client Id"
           },
+          "oauth_scopes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Granted at the last sign-in",
+            "title": "Oauth Scopes"
+          },
           "source": {
             "$ref": "#/components/schemas/SourceKind"
           },
@@ -1057,6 +1069,7 @@
           "header_names",
           "oauth",
           "oauth_client_id",
+          "oauth_scopes",
           "source",
           "source_path",
           "source_name",
@@ -1543,6 +1556,25 @@
         },
         "required": ["name"],
         "title": "SecretField",
+        "type": "object"
+      },
+      "SignInResponse": {
+        "properties": {
+          "authorization_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Open in the default browser; null when the server needs no sign-in",
+            "title": "Authorization Url"
+          }
+        },
+        "required": ["authorization_url"],
+        "title": "SignInResponse",
         "type": "object"
       },
       "SourceKind": {
@@ -3227,6 +3259,44 @@
         "tags": ["integrations"]
       }
     },
+    "/api/v1/integrations/mcp-servers/{server_id}:cancel-sign-in": {
+      "post": {
+        "operationId": "cancelMcpSignIn",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Cancel Sign In Item",
+        "tags": ["integrations"]
+      }
+    },
     "/api/v1/integrations/mcp-servers/{server_id}:check": {
       "post": {
         "description": "Connect now and list the tools (takes up to 20 s).",
@@ -3270,6 +3340,98 @@
           }
         },
         "summary": "Check Item",
+        "tags": ["integrations"]
+      }
+    },
+    "/api/v1/integrations/mcp-servers/{server_id}:sign-in": {
+      "post": {
+        "description": "Start signing in (OAuth). When the browser comes back the server is checked;\n``Integrations.SignedIn`` / ``ConnectionChecked`` follow on the live stream.",
+        "operationId": "signInMcpServer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Sign In Item",
+        "tags": ["integrations"]
+      }
+    },
+    "/api/v1/integrations/mcp-servers/{server_id}:sign-out": {
+      "post": {
+        "description": "Delete the server's tokens from the Keychain.",
+        "operationId": "signOutMcpServer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Sign Out Item",
         "tags": ["integrations"]
       }
     },
