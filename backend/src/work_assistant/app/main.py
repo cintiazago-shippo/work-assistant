@@ -75,7 +75,15 @@ def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Fa
     app.state.db = db
 
     # Order matters: CORS must wrap auth so browser preflights get CORS headers.
-    app.add_middleware(SessionTokenMiddleware, token=settings.session_token.get_secret_value())
+    app.add_middleware(
+        SessionTokenMiddleware,
+        token=settings.session_token.get_secret_value(),
+        self_authenticated=tuple(
+            f"{API_PREFIX}/{loaded.module.name}{path}"
+            for loaded in application.modules
+            for path in loaded.module.self_authenticated_paths
+        ),
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,

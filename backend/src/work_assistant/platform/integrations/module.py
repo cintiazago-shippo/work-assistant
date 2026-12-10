@@ -12,6 +12,10 @@ from work_assistant.platform.integrations.api import MCP_SERVERS
 from work_assistant.platform.integrations.container import IntegrationsContainer
 from work_assistant.platform.integrations.domain.connection import EVENT_TYPES
 from work_assistant.platform.integrations.infrastructure.checks import CHECK_JOB
+from work_assistant.platform.integrations.infrastructure.proxy import (
+    PROXY_PATH,
+    build_proxy_router,
+)
 from work_assistant.platform.integrations.infrastructure.tables import metadata
 from work_assistant.platform.integrations.interface.router import build_router
 from work_assistant.shared_kernel.application.facades import FacadeKey
@@ -23,6 +27,7 @@ from work_assistant.shared_kernel.module import JobDefinition, Module
 class IntegrationsModule(Module[IntegrationsContainer]):
     name = "integrations"
     schema = "integrations"
+    self_authenticated_paths = (f"{PROXY_PATH}/",)  # per-run keys (M2-D15)
 
     def create_container(self, core: CoreContainer) -> IntegrationsContainer:
         return IntegrationsContainer(core=core)
@@ -40,7 +45,11 @@ class IntegrationsModule(Module[IntegrationsContainer]):
                 check=container.check_server(),
                 preview=container.preview_import(),
                 import_servers=container.import_servers(),
-            )
+                sign_in=container.start_sign_in(),
+                cancel_sign_in=container.cancel_sign_in(),
+                sign_out=container.sign_out(),
+            ),
+            build_proxy_router(container.proxy()),
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
@@ -55,6 +64,9 @@ class IntegrationsModule(Module[IntegrationsContainer]):
 
     async def on_startup(self, container: IntegrationsContainer) -> None:
         await container.check_all()()
+
+    async def on_shutdown(self, container: IntegrationsContainer) -> None:
+        await container.proxy().aclose()
 
 
 MODULE = IntegrationsModule()

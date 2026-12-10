@@ -34,9 +34,14 @@ class McpServers(Protocol):
         """Enabled servers whose last check connected, by name."""
         ...
 
-    async def resolve(self, names: Sequence[str]) -> ResolvedServers:
+    async def resolve(self, names: Sequence[str], run_id: str | None = None) -> ResolvedServers:
         """The usable servers among ``names``, with their secret values; the others are
-        listed in ``skipped`` with the reason."""
+        listed in ``skipped`` with the reason. Servers that sign in get a proxy URL valid
+        for ``run_id`` until ``release(run_id)`` (M2-D15)."""
+        ...
+
+    async def release(self, run_id: str) -> None:
+        """The run ended: close its proxy URLs."""
         ...
 
 

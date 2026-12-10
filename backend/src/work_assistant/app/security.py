@@ -11,12 +11,19 @@ PUBLIC_PATHS: frozenset[str] = frozenset()
 
 
 class SessionTokenMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app: ASGIApp, *, token: str) -> None:
+    def __init__(
+        self, app: ASGIApp, *, token: str, self_authenticated: tuple[str, ...] = ()
+    ) -> None:
         super().__init__(app)
         self._token = token
+        #: Path prefixes whose routes check their own credentials.
+        self._self_authenticated = self_authenticated
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if request.method == "OPTIONS" or request.url.path in PUBLIC_PATHS:
+        path = request.url.path
+        if request.method == "OPTIONS" or path in PUBLIC_PATHS:
+            return await call_next(request)
+        if self._self_authenticated and path.startswith(self._self_authenticated):
             return await call_next(request)
         if not self._is_authorized(request):
             return JSONResponse(

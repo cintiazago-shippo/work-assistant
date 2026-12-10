@@ -1,6 +1,6 @@
 """Integrations use cases with in-memory fakes (specs/04 §6, M2-D12, M2-D13, SEC-NFR-02)."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any, Self
@@ -8,13 +8,16 @@ from typing import Any, Self
 import pytest
 
 from work_assistant.platform.integrations.application.ports import (
+    OAuthTarget,
     ProbeOutcome,
     ProbeTarget,
+    ProxyUpstream,
     Secrets,
 )
 from work_assistant.platform.integrations.application.use_cases import (
     AddServer,
     AddServerHandler,
+    CancelSignInHandler,
     CheckAllOnStartup,
     CheckJob,
     CheckServerHandler,
@@ -26,6 +29,8 @@ from work_assistant.platform.integrations.application.use_cases import (
     PreviewImportHandler,
     RemoveServerHandler,
     SecretInput,
+    SignInHandler,
+    SignOutHandler,
     UpdateServer,
     UpdateServerHandler,
 )
@@ -167,6 +172,53 @@ class FakeProbe:
         return self.outcome
 
 
+class FakeSignIn:
+    def __init__(self) -> None:
+        self.started: list[OAuthTarget] = []
+        self.on_success: Callable[[str | None], Awaitable[None]] | None = None
+        self.on_failure: Callable[[str], Awaitable[None]] | None = None
+        self.cancelled: list[ConnectionId] = []
+
+    async def start(
+        self,
+        target: OAuthTarget,
+        *,
+        on_success: Callable[[str | None], Awaitable[None]],
+        on_failure: Callable[[str], Awaitable[None]],
+    ) -> str | None:
+        self.started.append(target)
+        self.on_success, self.on_failure = on_success, on_failure
+        return "https://auth.example.com/authorize?x=1"
+
+    async def cancel(self, connection_id: ConnectionId) -> bool:
+        self.cancelled.append(connection_id)
+        return True
+
+
+class FakeTokens:
+    def __init__(self) -> None:
+        self.forgotten: list[ConnectionId] = []
+        self.deleted: list[ConnectionId] = []
+
+    async def forget(self, connection_id: ConnectionId) -> None:
+        self.forgotten.append(connection_id)
+
+    async def delete(self, connection_id: ConnectionId) -> None:
+        self.deleted.append(connection_id)
+
+
+class FakeProxy:
+    def __init__(self) -> None:
+        self.open_runs: dict[str, Mapping[str, ProxyUpstream]] = {}
+
+    def open(self, run_id: str, upstreams: Mapping[str, ProxyUpstream]) -> Mapping[str, str]:
+        self.open_runs[run_id] = upstreams
+        return {name: f"http://127.0.0.1:1/proxy/key-{run_id}/{name}" for name in upstreams}
+
+    async def close(self, run_id: str) -> None:
+        self.open_runs.pop(run_id, None)
+
+
 class FakeChecks:
     def __init__(self) -> None:
         self.queued: list[ConnectionId] = []
@@ -200,7 +252,13 @@ class World:
         self.probe = FakeProbe()
         self.checks = FakeChecks()
         self.claude_code = FakeClaudeCode()
+        self.sign_in_flows = FakeSignIn()
+        self.tokens = FakeTokens()
+        self.proxy = FakeProxy()
         deps = {
+            "sign_in": self.sign_in_flows,
+            "tokens": self.tokens,
+            "proxy": self.proxy,
             "uow": self.uow,
             "clock": self.clock,
             "secrets": self.secrets,
@@ -217,6 +275,9 @@ class World:
         self.preview = PreviewImportHandler(**deps)  # type: ignore[arg-type]
         self.import_ = ImportServersHandler(**deps)  # type: ignore[arg-type]
         self.servers = McpServersService(**deps)  # type: ignore[arg-type]
+        self.sign_in = SignInHandler(**deps)  # type: ignore[arg-type]
+        self.cancel_sign_in = CancelSignInHandler(**deps)  # type: ignore[arg-type]
+        self.sign_out = SignOutHandler(**deps)  # type: ignore[arg-type]
 
     def event_types(self) -> list[str]:
         return [e.event_type for e in self.uow.events]
@@ -488,3 +549,104 @@ async def test_two_checks_finishing_together_do_not_fail(
 
     assert raced
     assert checked.id == view.id
+
+
+# ----------------------------------------------------------------------------- sign-in (S2.5)
+
+NR_URL = "https://mcp.newrelic.com/mcp/"
+
+
+async def newrelic(world: World) -> str:
+    view = await world.add(AddServer(name="newrelic", transport="http", url=NR_URL))
+    world.probe.outcome = ProbeOutcome(HealthStatus.NEEDS_SIGN_IN)
+    await world.check(view.id)
+    return view.id
+
+
+async def test_m2_d11_sign_in_returns_the_browser_url_and_records_the_scopes(
+    world: World,
+) -> None:
+    server_id = await newrelic(world)
+    url = await world.sign_in(server_id)
+    assert url == "https://auth.example.com/authorize?x=1"
+    assert world.sign_in_flows.started == [OAuthTarget(ConnectionId.parse(server_id), NR_URL)]
+
+    world.checks.queued.clear()
+    assert world.sign_in_flows.on_success is not None
+    await world.sign_in_flows.on_success("observability:read offline_access")
+    (view,) = await world.list()
+    assert view.oauth
+    assert view.oauth_scopes == "observability:read offline_access"
+    assert world.checks.queued == [ConnectionId.parse(server_id)]
+    assert "Integrations.SignedIn" in world.event_types()
+
+
+async def test_a_failed_sign_in_is_shown_on_the_server(world: World) -> None:
+    server_id = await newrelic(world)
+    await world.sign_in(server_id)
+    assert world.sign_in_flows.on_failure is not None
+    await world.sign_in_flows.on_failure("sign-in cancelled")
+    (view,) = await world.list()
+    assert (view.status, view.error) == ("needs_sign_in", "sign-in cancelled")
+
+
+async def test_callbacks_after_the_server_was_removed_are_ignored(world: World) -> None:
+    server_id = await newrelic(world)
+    await world.sign_in(server_id)
+    await world.remove(server_id)
+    assert world.sign_in_flows.on_success is not None
+    await world.sign_in_flows.on_success(None)  # no NotFound
+    assert ConnectionId.parse(server_id) in world.tokens.deleted
+    assert ConnectionId.parse(server_id) in world.sign_in_flows.cancelled
+
+
+async def test_only_enabled_streamable_http_servers_sign_in(world: World) -> None:
+    local = await world.add(linear())
+    with pytest.raises(InvalidValue, match="streamable HTTP"):
+        await world.sign_in(local.id)
+    server_id = await newrelic(world)
+    await world.update(UpdateServer(server_id, enabled=False))
+    with pytest.raises(InvalidValue, match="turn newrelic on"):
+        await world.sign_in(server_id)
+
+
+async def test_signing_out_forgets_the_tokens(world: World) -> None:
+    server_id = await newrelic(world)
+    await world.sign_in(server_id)
+    assert world.sign_in_flows.on_success is not None
+    await world.sign_in_flows.on_success("observability:read")
+    await world.check(server_id)
+    view = await world.sign_out(server_id)
+    assert view.status == "needs_sign_in"
+    assert view.oauth_scopes is None
+    assert world.tokens.forgotten == [ConnectionId.parse(server_id)]
+
+
+async def test_checks_of_oauth_servers_use_the_stored_tokens(world: World) -> None:
+    server_id = await newrelic(world)
+    world.probe.targets.clear()
+    await world.check(server_id)
+    assert world.probe.targets[0].oauth == OAuthTarget(ConnectionId.parse(server_id), NR_URL)
+
+
+async def test_m2_d15_runs_reach_signed_in_servers_through_the_proxy(world: World) -> None:
+    server_id = await newrelic(world)
+    world.probe.outcome = ProbeOutcome(
+        HealthStatus.CONNECTED, [McpTool("run_nrql_query", read_only=True)]
+    )
+    await world.check(server_id)
+
+    resolved = await world.servers.resolve(["newrelic"], "run-1")
+    (server,) = resolved.servers
+    assert server.transport == "http"
+    assert server.url == "http://127.0.0.1:1/proxy/key-run-1/newrelic"
+    assert server.headers == {}
+    assert resolved.read_only_tools == frozenset({"mcp__newrelic__run_nrql_query"})
+    assert world.proxy.open_runs["run-1"]["newrelic"].url == NR_URL
+
+    await world.servers.release("run-1")
+    assert world.proxy.open_runs == {}
+
+    without_run = await world.servers.resolve(["newrelic"])
+    assert without_run.servers == ()
+    assert dict(without_run.skipped) == {"newrelic": "signs in, which only agent runs can use"}

@@ -1,7 +1,10 @@
 // Smoke test of the built app: launches Electron, lets it start the real backend, and checks
 // the shell. Uses WA_DATABASE_URL (skips Docker). Linux CI: run under xvfb-run.
 //   npm run build && WA_DATABASE_URL=... npm run e2e
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -47,6 +50,13 @@ const app = await electron.launch({
     WA_DATABASE_URL: databaseUrl,
     WA_E2E: '1',
     CLAUDE_CONFIG_DIR: claudeConfigDir,
+    // Linux has no Keychain: OAuth tokens go to a throwaway file keyring (dev dependency).
+    ...(process.platform === 'linux'
+      ? {
+          PYTHON_KEYRING_BACKEND: 'keyrings.alt.file.PlaintextKeyring',
+          XDG_DATA_HOME: join(claudeConfigDir, 'data'),
+        }
+      : {}),
   },
   timeout: 60_000,
 })
@@ -266,6 +276,45 @@ try {
     await imported.getByText('get_time').waitFor()
     check(true, 'an MCP server imported from Claude Code connects and lists its tools')
     await screenshot(window, 'integrations.png')
+
+    // OAuth sign-in (S2.5) against a fake New Relic-like server; this test plays the browser.
+    const fake = spawn(fixturePython, ['-m', 'tests.support.fake_oauth_mcp'], {
+      cwd: backendDir,
+      stdio: ['pipe', 'pipe', 'inherit'],
+    })
+    try {
+      const [line] = await once(createInterface({ input: fake.stdout }), 'line')
+      const fakeUrl = String(line).trim()
+      const signsIn = integrations.getByRole('listitem', { name: 'fakerelic' })
+      if (await signsIn.count()) {
+        await signsIn.getByRole('button', { name: 'Remove', exact: true }).click()
+        await signsIn.getByRole('button', { name: 'Remove fakerelic' }).click()
+        await signsIn.waitFor({ state: 'detached' })
+      }
+      await integrations.getByRole('button', { name: /Add server/ }).click()
+      const form = window.getByRole('form', { name: 'Add MCP server' })
+      await form.getByRole('textbox', { name: 'Name' }).fill('fakerelic')
+      await form.getByRole('combobox', { name: 'Kind' }).selectOption('http')
+      await form.getByRole('textbox', { name: 'URL' }).fill(`${fakeUrl}/mcp`)
+      await form.getByRole('button', { name: 'Add server' }).click()
+      await signsIn.getByRole('button', { name: 'Sign in' }).click({ timeout: 30_000 })
+      await signsIn.getByText(/Waiting for the browser/).waitFor()
+      await screenshot(window, 'integrations-sign-in.png')
+      const opened = await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())
+      const authorizeUrl = opened.at(-1)
+      const page = await fetch(authorizeUrl) // follows the redirect to the app's loopback
+      check(
+        (await page.text()).includes('Signed in to Work Assistant'),
+        'the browser lands on the app after approving',
+      )
+      await signsIn.getByText('Connected').waitFor({ timeout: 30_000 })
+      await signsIn.getByText('observability:read offline_access').waitFor()
+      check(true, 'an OAuth MCP server signs in with read-only scopes and connects')
+      await screenshot(window, 'integrations-signed-in.png')
+    } finally {
+      fake.stdin.end()
+      fake.kill()
+    }
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }

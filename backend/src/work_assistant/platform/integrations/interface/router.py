@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from work_assistant.platform.integrations.application.use_cases import (
     AddServer,
     AddServerHandler,
+    CancelSignInHandler,
     CheckServerHandler,
     ImportCandidateView,
     ImportItem,
@@ -23,6 +24,8 @@ from work_assistant.platform.integrations.application.use_cases import (
     PreviewImportHandler,
     RemoveServerHandler,
     SecretInput,
+    SignInHandler,
+    SignOutHandler,
     UpdateServer,
     UpdateServerHandler,
 )
@@ -53,6 +56,7 @@ class McpServerResponse(BaseModel):
     header_names: list[str] = Field(description="Values are in the Keychain and never returned")
     oauth: bool
     oauth_client_id: str | None
+    oauth_scopes: str | None = Field(description="Granted at the last sign-in")
     source: SourceKind
     source_path: str | None
     source_name: str | None
@@ -141,6 +145,12 @@ class ImportServersRequest(BaseModel):
     repo: str | None = Field(default=None, max_length=4000)
 
 
+class SignInResponse(BaseModel):
+    authorization_url: str | None = Field(
+        description="Open in the default browser; null when the server needs no sign-in"
+    )
+
+
 def _secrets(fields: list[SecretField] | None) -> list[SecretInput] | None:
     return None if fields is None else [SecretInput(f.name, f.value) for f in fields]
 
@@ -154,6 +164,9 @@ def build_router(
     check: CheckServerHandler,
     preview: PreviewImportHandler,
     import_servers: ImportServersHandler,
+    sign_in: SignInHandler,
+    cancel_sign_in: CancelSignInHandler,
+    sign_out: SignOutHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -255,5 +268,33 @@ def build_router(
     async def check_item(server_id: str) -> McpServerResponse:
         """Connect now and list the tools (takes up to 20 s)."""
         return McpServerResponse.of(await check(server_id))
+
+    @router.post(
+        "/mcp-servers/{server_id}:sign-in",
+        response_model=SignInResponse,
+        operation_id="signInMcpServer",
+    )
+    async def sign_in_item(server_id: str) -> SignInResponse:
+        """Start signing in (OAuth). When the browser comes back the server is checked;
+        ``Integrations.SignedIn`` / ``ConnectionChecked`` follow on the live stream."""
+        return SignInResponse(authorization_url=await sign_in(server_id))
+
+    @router.post(
+        "/mcp-servers/{server_id}:cancel-sign-in",
+        status_code=status.HTTP_204_NO_CONTENT,
+        operation_id="cancelMcpSignIn",
+    )
+    async def cancel_sign_in_item(server_id: str) -> Response:
+        await cancel_sign_in(server_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @router.post(
+        "/mcp-servers/{server_id}:sign-out",
+        response_model=McpServerResponse,
+        operation_id="signOutMcpServer",
+    )
+    async def sign_out_item(server_id: str) -> McpServerResponse:
+        """Delete the server's tokens from the Keychain."""
+        return McpServerResponse.of(await sign_out(server_id))
 
     return router

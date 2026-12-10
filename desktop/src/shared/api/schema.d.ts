@@ -364,6 +364,23 @@ export interface paths {
     patch: operations['updateMcpServer']
     trace?: never
   }
+  '/api/v1/integrations/mcp-servers/{server_id}:cancel-sign-in': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Cancel Sign In Item */
+    post: operations['cancelMcpSignIn']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/integrations/mcp-servers/{server_id}:check': {
     parameters: {
       query?: never
@@ -378,6 +395,47 @@ export interface paths {
      * @description Connect now and list the tools (takes up to 20 s).
      */
     post: operations['checkMcpServer']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/mcp-servers/{server_id}:sign-in': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Sign In Item
+     * @description Start signing in (OAuth). When the browser comes back the server is checked;
+     *     ``Integrations.SignedIn`` / ``ConnectionChecked`` follow on the live stream.
+     */
+    post: operations['signInMcpServer']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/mcp-servers/{server_id}:sign-out': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Sign Out Item
+     * @description Delete the server's tokens from the Keychain.
+     */
+    post: operations['signOutMcpServer']
     delete?: never
     options?: never
     head?: never
@@ -991,6 +1049,11 @@ export interface components {
       oauth: boolean
       /** Oauth Client Id */
       oauth_client_id: string | null
+      /**
+       * Oauth Scopes
+       * @description Granted at the last sign-in
+       */
+      oauth_scopes: string | null
       source: components['schemas']['SourceKind']
       /** Source Name */
       source_name: string | null
@@ -1207,6 +1270,14 @@ export interface components {
        * @description Omit (or null) to keep the stored value when editing
        */
       value?: string | null
+    }
+    /** SignInResponse */
+    SignInResponse: {
+      /**
+       * Authorization Url
+       * @description Open in the default browser; null when the server needs no sign-in
+       */
+      authorization_url: string | null
     }
     /**
      * SourceKind
@@ -1427,6 +1498,7 @@ export type SchemaRunPage = components['schemas']['RunPage']
 export type SchemaRunResponse = components['schemas']['RunResponse']
 export type SchemaRunStatus = components['schemas']['RunStatus']
 export type SchemaSecretField = components['schemas']['SecretField']
+export type SchemaSignInResponse = components['schemas']['SignInResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
@@ -2199,7 +2271,101 @@ export interface operations {
       }
     }
   }
+  cancelMcpSignIn: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   checkMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['McpServerResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  signInMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        server_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignInResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  signOutMcpServer: {
     parameters: {
       query?: never
       header?: never

@@ -155,6 +155,17 @@ class RunSupervisor:
             await self.update_run(run_id, lambda r: r.interrupt(self._clock.now()))
 
     async def _run(self, run_id: AgentRunId) -> None:
+        try:
+            await self._run_once(run_id)
+        finally:
+            if self._mcp is not None:
+                # Its proxy URLs stop working (M2-D15), however the run ended.
+                try:
+                    await asyncio.shield(self._mcp.release(str(run_id)))
+                except Exception:
+                    log.exception("agents.mcp_release_failed", run_id=str(run_id))
+
+    async def _run_once(self, run_id: AgentRunId) -> None:
         async with self._uow() as uow:
             run = await uow.runs.get(run_id)
         if run.status not in (RunStatus.QUEUED, RunStatus.PAUSED):
@@ -207,7 +218,7 @@ class RunSupervisor:
                 skipped=tuple((n, "integrations are off") for n in run.mcp_servers)
             )
         else:
-            servers = await self._mcp.resolve(run.mcp_servers)
+            servers = await self._mcp.resolve(run.mcp_servers, str(run.id))
         for name, why in servers.skipped:
             await self._log_now(
                 str(run.id),

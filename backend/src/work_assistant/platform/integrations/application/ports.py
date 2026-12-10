@@ -1,6 +1,6 @@
 """Ports of the integrations platform (specs/04 §6)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -72,10 +72,22 @@ class SecretStore(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class OAuthTarget:
+    """A server that signs in with OAuth (M2-D11): its tokens are in the Keychain."""
+
+    connection_id: ConnectionId
+    url: str
+    #: A pre-registered client id; otherwise the app registers itself.
+    client_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ProbeTarget:
     endpoint: Endpoint
     env: Mapping[str, str] = field(default_factory=dict)
     headers: Mapping[str, str] = field(default_factory=dict)
+    #: Use the stored OAuth tokens (refreshing them); never opens a browser.
+    oauth: OAuthTarget | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,4 +113,54 @@ class ClaudeCodeConfig(Protocol):
 class CheckQueue(Protocol):
     async def check_later(self, connection_id: ConnectionId) -> None:
         """Check the connection in the background (job ``integrations.check_connection``)."""
+        ...
+
+
+class OAuthSignIn(Protocol):
+    """Browser sign-in (M2-D11): discovery, client registration, PKCE, loopback redirect."""
+
+    async def start(
+        self,
+        target: OAuthTarget,
+        *,
+        on_success: Callable[[str | None], Awaitable[None]],
+        on_failure: Callable[[str], Awaitable[None]],
+    ) -> str | None:
+        """Start signing in and return the URL to open in the browser — or ``None`` when the
+        server needs no sign-in. The flow goes on in the background; ``on_success(scopes)`` or
+        ``on_failure(reason)`` is called when it ends (callback, cancel, 5-minute timeout).
+        Raises ``InvalidValue`` when it can't even start (server unreachable…)."""
+        ...
+
+    async def cancel(self, connection_id: ConnectionId) -> bool:
+        """Stop a sign-in in progress; ``False`` when there was none."""
+        ...
+
+
+class OAuthTokens(Protocol):
+    async def forget(self, connection_id: ConnectionId) -> None:
+        """Sign out: delete the tokens, keep the client registration."""
+        ...
+
+    async def delete(self, connection_id: ConnectionId) -> None:
+        """Delete everything stored for the connection's sign-in."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ProxyUpstream:
+    connection_id: ConnectionId
+    url: str
+    client_id: str | None = None
+
+
+class McpProxyGrants(Protocol):
+    """Runs reach OAuth servers through the backend (M2-D15)."""
+
+    def open(self, run_id: str, upstreams: Mapping[str, ProxyUpstream]) -> Mapping[str, str]:
+        """Let ``run_id`` use these servers; returns the proxy URL for each server name."""
+        ...
+
+    async def close(self, run_id: str) -> None:
+        """The run ended: its URLs stop working."""
         ...

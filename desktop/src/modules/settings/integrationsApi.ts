@@ -90,3 +90,34 @@ export function useImportMcpServers() {
     unwrap(api().POST('/api/v1/integrations/mcp-servers:import', { body })),
   )
 }
+
+/** Start signing in (M2-D11): the URL to open in the browser, or null if none is needed. */
+export function useSignIn() {
+  return useServerMutation((id: string) =>
+    unwrap(
+      api().POST('/api/v1/integrations/mcp-servers/{server_id}:sign-in', {
+        params: { path: { server_id: id } },
+      }),
+    ),
+  )
+}
+
+export function useCancelSignIn() {
+  return useServerMutation((id: string) =>
+    unwrap(
+      api().POST('/api/v1/integrations/mcp-servers/{server_id}:cancel-sign-in', {
+        params: { path: { server_id: id } },
+      }),
+    ),
+  )
+}
+
+export function useSignOut() {
+  return useServerMutation((id: string) =>
+    unwrap(
+      api().POST('/api/v1/integrations/mcp-servers/{server_id}:sign-out', {
+        params: { path: { server_id: id } },
+      }),
+    ),
+  )
+}

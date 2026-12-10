@@ -171,7 +171,16 @@ user can import existing config.
   command, argument or URL are refused.
 - **Health check**: connect, list tools (20 s); on demand (*Check now*), after add/edit/import
   (job `integrations.check_connection`) and at startup. An HTTP 401 means the server uses
-  sign-in (OAuth, S2.5).
+  sign-in (OAuth). Checks use stored tokens (refreshing them) and never open a browser.
+- **Sign-in (S2.5, ADR-0005)**: *Sign in* → `POST /mcp-servers/{id}:sign-in` returns the
+  authorization URL, opened in the default browser; discovery, dynamic client registration
+  (or a pre-registered client id), PKCE, loopback redirect to `127.0.0.1`; tokens in the
+  Keychain (`mcp-oauth:<id>`); 5-minute limit; `:cancel-sign-in`, `:sign-out`. Only
+  **read-only scopes** are asked for (M2-D14; New Relic: `observability:read
+  offline_access`); the granted ones are shown. Streamable HTTP servers only.
+- **Runs and OAuth servers** (M2-D15): reached through the local proxy
+  `/api/v1/integrations/mcp-proxy/<run key>/<server>`, which adds a fresh token to every
+  call; the key works only for that run's servers and until the run ends.
 - **Import from Claude Code** (M2-D12): reads `~/.claude.json` (`$CLAUDE_CONFIG_DIR`) and a
   chosen repo's `.mcp.json`, expands `${VAR}`/`${VAR:-default}`; I pick servers (rename on
   clashes); importing one again updates it.
