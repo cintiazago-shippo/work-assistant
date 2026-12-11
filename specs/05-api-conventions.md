@@ -10,7 +10,11 @@ and commit both files; CI's `api-drift` job fails if they are out of date. Every
 an `operation_id` and documents errors as `Problem`.
 
 **Query keys.** Frontend queries of a module start with the module id
-(`['todos', 'list', filters]`): each streamed event refetches `[event.module]`.
+(`['todos', 'list', filters]`): each streamed event refetches `[event.module]` — refresh is
+per module, not per aggregate (finer refresh can come later). A screen that shows another
+module's data uses that module's id in its key (e.g. Settings → Integrations uses
+`['integrations', …]`). The SSE envelope type is hand-written in
+`src/shared/events/types.ts` (the stream isn't in OpenAPI); backend tests cover its fields.
 
 ## Transport
 - Base URL `http://127.0.0.1:<port>/api/v1`, header `Authorization: Bearer <session token>`.
@@ -42,7 +46,8 @@ RFC 9457 `application/problem+json`:
  "title": "Task has running agent runs", "status": 409,
  "detail": "Cancel or wait for 2 running agent runs", "code": "TASK_HAS_RUNNING_RUNS"}
 ```
-Domain errors map to 409/422, not-found to 404, validation to 422.
+Domain errors map to 409/422, not-found to 404, validation to 422. A malformed id in a path
+is a 404 (ids are parsed with `EntityId.parse`), never a 500.
 
 ## Concurrency
 Aggregates carry `version`; `PATCH` requires `If-Match: <version>` → 412 on conflict.

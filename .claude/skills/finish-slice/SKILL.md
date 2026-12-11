@@ -23,7 +23,12 @@ make check          # lint + types + architecture rules + all tests
   `bash .claude/skills/finish-slice/scripts/local-postgres.sh` and export the
   `WA_TEST_DATABASE_URL` it prints.
 - Do not continue with failures. Fix them; never skip or weaken a test to pass.
-- If behavior differs from the spec, update the spec in the same branch.
+- **Keep the specs current** (the user's standing rule): every decision you made that the spec
+  didn't cover — behaviour, limits, defaults, error handling, UX details, settings, test
+  tooling — goes into the relevant spec in this branch (feature spec, `specs/01`–`11`, an ADR
+  for architecture; milestone decisions also in the plan's decisions table). If behavior
+  differs from the spec, update the spec too. Before committing, re-read your "Decisions not
+  in the spec" list and check each item is now in a spec.
 
 ## 3. Commit
 Use `templates/commit-message.txt`: Conventional Commit subject (≤ 72 chars, imperative),
@@ -48,7 +53,8 @@ Push with `git -c push.negotiate=true push -u origin <branch>` from a shallow cl
 
 ## 5. Report
 Tell the user: PR link, what the slice delivers, test results, and any decision you took
-that the spec did not cover (ask instead of deciding when it is not obvious).
+that the spec did not cover — and where in the specs you recorded it (ask instead of deciding
+when it is not obvious).
 Mark the slice done in the plan's table only after the PR is merged.
 
 For stacked PRs, remind the user of the merge order: merge the bottom PR into `main`

@@ -105,6 +105,8 @@ the runtime tracks the tree (`parent_run_id`).
   queued, cost today), `GET|POST /runs`, `GET /runs/{id}`, `GET /runs/{id}/log?after=`,
   `POST /runs/{id}/approvals/{approval_id}:answer`, `POST /runs/{id}:cancel|:resume`,
   `POST /runs/{id}/messages`. Each log line emits `Agents.RunLogged {seq}` on the live stream.
+  `seq` is per run; every writer (the run itself, *Cancel*, follow-up messages) appends
+  under the run's lock, so two lines never get the same `seq`.
 - **MCP servers per run** (M2-D13): a run stores the servers it was started with (the
   profile's `mcp_servers` unless the New run form changed them). When it starts, the
   integrations facade resolves them with their secrets; one that isn't set up, is off or
@@ -120,11 +122,16 @@ header (profile, cost of budget, turns, branch, Cancel / Resume / Delete worktre
 cards** (what, exact command or file, a note for the agent, Approve / Deny, ⌘↵ approves),
 the **live log** (messages, collapsible thinking / tool calls / results, approvals, my
 follow-ups, outcome, status changes) and a follow-up box while active. *New agent run*:
-profile, repository (folder picker; worktree profiles only), title, instructions.
-Elsewhere: a desktop notification per approval request (click opens the run), the status
+profile, repository (folder picker; worktree profiles only; it opens in `~/dev/projects`, and
+the last repository chosen is remembered on this Mac), MCP servers (M2-D13), title,
+instructions.
+Elsewhere: a desktop notification per approval request (HTML5 Notification API; click opens
+the run), the status
 bar ("Agents: 1 waiting for you"), the dashboard widget *Waiting for you* (answer in place,
 DSH-FR-02 for agent approvals) and the quick action *New agent run*. `POST
-/runs/{id}:discard` deletes a finished run's worktree (the branch stays).
+/runs/{id}:discard` deletes the worktree of a finished or paused run (cancel an active run
+first) — only folders inside `~/.work-assistant/worktrees`, which the app created; the branch
+stays.
 
 Implemented as a pure policy (`platform/agents/domain/policy.py`) applied to every tool
 call: reads and edits inside the workspace are allowed; a shell allowlist per profile (plus
@@ -166,32 +173,74 @@ user can import existing config.
 - `McpConnection`: name (tools are `mcp__<name>__<tool>`), stdio (command, args, env) or
   remote (streamable HTTP or SSE: URL, headers), source (manual, Claude Code user/project
   scope, a repo's `.mcp.json`), enabled, last health (connected | failed | needs_sign_in,
-  tools with read-only hints, error). **Secret values** (every env var and header) are in the
-  Keychain (`mcp:<id>`), never in Postgres, logs or responses (SEC-NFR-02); keys found in a
-  command, argument or URL are refused.
-- **Health check**: connect, list tools (20 s); on demand (*Check now*), after add/edit/import
-  (job `integrations.check_connection`) and at startup. An HTTP 401 means the server uses
-  sign-in (OAuth). Checks use stored tokens (refreshing them) and never open a browser.
+  tools with read-only hints, error), and how a remote server authenticates: stored headers,
+  OAuth sign-in, or a token from `gh` (`token_source = gh`; never both OAuth and `gh`).
+- **Secrets** (SEC-NFR-02): every env var and header value is treated as a secret and kept in
+  **one Keychain item per server** (`mcp:<id>`, JSON); Postgres keeps only their names, and
+  they never appear in logs or responses (write-only in the API). A key or token found in a
+  command, argument or URL (patterns such as `NRAK-`, `sk-`, `ghp_`/`gho_`/`github_pat_`,
+  `xox?-`, `glpat-`, `AKIA…`, `Bearer …`, `api-key:`/`token=`/`password=`) is refused with a
+  message to move it to an env var or header — those values would otherwise be stored in
+  Postgres. Errors shown for a failed check have the server's secret values masked.
+- **Health check**: connect, list tools (20 s, at most 500 tools, read-only = MCP
+  `readOnlyHint`); on demand (*Check now*), after add/edit/import/turning on (job
+  `integrations.check_connection`) and at startup. Two checks finishing together don't
+  conflict (the later one keeps the result); a check of a server edited meanwhile is dropped
+  (the edit queues its own). A missing command says to use its full path (apps opened from
+  the Dock get a short `PATH`). An HTTP 401 means the server uses sign-in: it shows "Sign in
+  needed" and is switched to OAuth — except `gh` servers (below). Checks use stored tokens
+  (refreshing them), never open a browser and never register an OAuth client: with no tokens
+  they report "Sign in needed".
 - **Sign-in (S2.5, ADR-0005)**: *Sign in* → `POST /mcp-servers/{id}:sign-in` returns the
   authorization URL, opened in the default browser; discovery, dynamic client registration
-  (or a pre-registered client id), PKCE, loopback redirect to `127.0.0.1`; tokens in the
-  Keychain (`mcp-oauth:<id>`); 5-minute limit; `:cancel-sign-in`, `:sign-out`. Only
+  (or a pre-registered client id), PKCE, loopback redirect to `127.0.0.1`; 5-minute limit;
+  `:cancel-sign-in`, `:sign-out` (deletes tokens, keeps the registration). Tokens, their
+  expiry, the client registration, the redirect port and the authorization server's metadata
+  are in one Keychain item (`mcp-oauth:<id>`): the SDK keeps the last three only in memory,
+  and restoring them lets a restarted app refresh instead of asking to sign in again. The
+  redirect port is reused; if it is busy, the app registers again on a new port. Only
   **read-only scopes** are asked for (M2-D14; New Relic: `observability:read
-  offline_access`); the granted ones are shown. Streamable HTTP servers only.
+  offline_access`) — the filter sits on the client metadata, because after a 401 the SDK
+  would otherwise ask for every scope the server lists; the granted ones are shown.
+  Streamable HTTP servers only. A sign-in that fails or is cancelled shows why on the server.
 - **GitHub (S2.6, M2-D2, M2-D16)**: *Connect GitHub* adds the `github` server — GitHub's
-  hosted MCP at `/readonly` — whose bearer token comes from `gh auth token` (read when needed,
-  cached minutes, never stored). The proxy always adds `X-MCP-Readonly: true`. The
-  `GITHUB` facade (`whoami`, `pull_request`, `review_requests`, `checks`) uses the REST API
-  with the same token. API: `GET /integrations/github`, `POST /integrations/github:connect`.
+  hosted MCP at `/readonly` — whose bearer token comes from `gh auth token --hostname
+  github.com` (`gh` found via `WA_GH_CLI`, PATH or Homebrew folders; token read when
+  needed, cached 5 minutes, asked again once after a 401, never stored). Read-only twice:
+  the `/readonly` URL and `X-MCP-Readonly: true`, which the proxy always adds. A server
+  already called `github` (imported or added by hand) isn't taken over: remove or rename it
+  first. Connecting again turns the server back on. A 401 from GitHub shows "Not working"
+  with `gh auth refresh`, not "Sign in needed". Whether GitHub's hosted server accepts `gh`'s
+  OAuth tokens (`gho_…`) isn't documented; if not, the check says so (fallback: a PAT).
+  The `GITHUB` facade (`whoami`, `pull_request`, `review_requests` — search `is:pr is:open
+  review-requested:@me archived:false` — and `checks` = check runs + commit statuses of the
+  head commit) uses the REST API (`X-GitHub-Api-Version: 2022-11-28`) with the same token;
+  errors: not connected, not found, rate limited (with reset time). API: `GET
+  /integrations/github`, `POST /integrations/github:connect`. Settings `WA_GITHUB_API_URL`
+  and `WA_GITHUB_MCP_URL` exist for tests.
 - **Runs and OAuth / gh servers** (M2-D15): reached through the local proxy
-  `/api/v1/integrations/mcp-proxy/<run key>/<server>`, which adds a fresh token to every
-  call; the key works only for that run's servers and until the run ends.
+  `/api/v1/integrations/mcp-proxy/<run key>/<server>`, which adds a fresh token and the
+  server's stored headers to every call (the run never receives them; headers the run sends
+  can't override them) and streams the response; the key works only for that run's servers
+  and until the run ends (also when it fails or is cancelled). The route checks its key
+  instead of the session token (`Module.self_authenticated_paths`). Without a run, such
+  servers can't be resolved. Proxy answers: 404 unknown/finished key, 401 needs sign-in or
+  `gh` not connected, 502 server unreachable.
 - **Import from Claude Code** (M2-D12): reads `~/.claude.json` (`$CLAUDE_CONFIG_DIR`) and a
-  chosen repo's `.mcp.json`, expands `${VAR}`/`${VAR:-default}`; I pick servers (rename on
-  clashes); importing one again updates it.
-- API `/api/v1/integrations`: `GET|POST /mcp-servers`, `PATCH|DELETE /mcp-servers/{id}`,
-  `POST /mcp-servers/{id}:check`, `GET /mcp-servers/import-preview?repo=`,
-  `POST /mcp-servers:import`. UI: Settings → Integrations; MCP server chips in *New run*.
+  chosen repo's `.mcp.json`, expands `${VAR}`/`${VAR:-default}` **from the app's own
+  environment** — an app opened from Finder doesn't see variables set in your shell, so a
+  server that needs one shows "needs $VAR" and can't be imported (add it by hand). Servers
+  using `headersHelper` or unsupported transports are listed with the reason. Names become
+  slugs; I pick servers and rename on clashes; importing one again updates it (new servers
+  are preselected, already-imported or clashing ones aren't). A repo without `.mcp.json`
+  keeps the `~/.claude.json` list on screen with the error.
+- API `/api/v1/integrations`: `GET|POST /mcp-servers`, `PATCH|DELETE /mcp-servers/{id}`
+  (PATCH: fields left out keep their value; a secret sent without a value keeps the stored
+  one; `version` → 412 if stale), `POST /mcp-servers/{id}:check`, `GET
+  /mcp-servers/import-preview?repo=`, `POST /mcp-servers:import`. Removing a server deletes
+  its Keychain items and cancels a sign-in in progress. UI: Settings → Integrations (GitHub
+  card, server list with tools, add/edit form with arguments typed on one line — quotes keep
+  spaces — import panel); MCP server chips in *New run*.
 
 `platform/integrations` provides **typed gateways** (e.g. `JiraGateway.get_issue(key)`)
 implemented on top of MCP tool calls, so modules depend on stable application ports, not

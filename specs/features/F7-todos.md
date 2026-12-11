@@ -28,16 +28,25 @@ Deliberately **not** a project manager (that's Tasks).
   a PR URL is shortened to that), Jira issue URLs (shortened to the key), other URLs.
   Standards that look like keys (`UTF-8`, `SHA-256`, `RFC-…`) are not linked. Editing the
   title finds the links again.
-- **Drop** sets status `dropped`; **delete** is soft (Undo = `:restore`; purged after 7 days).
+- **Drop** sets status `dropped` (a done todo is reopened before it can be dropped);
+  **delete** is soft (Undo = `:restore`; purged after 7 days). Undo waits for the delete to
+  land before restoring, so a quick Undo can't lose the race.
+- **Order**: fractional order keys computed by the server from the neighbours I drop between;
+  if they changed meanwhile it answers `409 TODO_LIST_CHANGED` and the list reloads.
+- **Events**: every change emits an event (the quick-add window and the dashboard refresh
+  live); only added / completed / reopened / dropped / rescheduled go to the activity log.
 - **TOD-FR-05 in M1**: external links only; links to app items arrive with those modules.
 - **Keyboard** (Todos page): `⌘N` focuses quick add; in the list ↑/↓ or j/k move, Space/x
-  checks, Enter/e edits (title, priority, date), Delete removes with Undo (also `⌘Z`),
+  checks, Enter/e edits (title, priority, date — tags and notes are changed by retyping
+  them, e.g. `#tag`), Delete removes with Undo (also `⌘Z`),
   `⌥↑/⌥↓` reorders. Drag and drop and reordering stay within the same due date.
 - **Quick add anywhere (TOD-FR-04)**: `⌘⇧T` (`WA_QUICK_ADD_SHORTCUT` overrides it) toggles
   a small always-on-top window over any app; Enter adds and closes, Esc clears then closes,
   clicking elsewhere closes. If another app owns the shortcut, the menu bar still works.
   Menu bar icon: todos left today (today + overdue) next to the icon on macOS and in the
-  tooltip; menu: Quick Add Todo…, Open Work Assistant, Quit.
+  tooltip; menu: Quick Add Todo…, Open Work Assistant, Quit. ⚠️ `⌘⇧T` is also Chrome's
+  "reopen closed tab": while the app runs, the global shortcut takes it from every app
+  (kept on purpose; change it with the setting above).
 - **API**: `GET /todos?view=today|upcoming|overdue|done`, `POST /todos` `{text}`,
   `POST /todos:parse` (preview), `GET /todos/summary`, `PATCH /todos/{id}` (If-Match),
   `DELETE /todos/{id}`, `POST /todos/{id}:complete|:reopen|:drop|:restore|:move`

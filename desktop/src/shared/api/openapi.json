@@ -2063,18 +2063,6 @@
               }
             ],
             "title": "Url"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fails with 412 if it moved on",
-            "title": "Version"
           }
         },
         "title": "UpdateServerRequest",
@@ -3363,6 +3351,24 @@
             "schema": {
               "title": "Server Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on (412 if stale)",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on (412 if stale)",
+              "title": "If-Match"
             }
           }
         ],

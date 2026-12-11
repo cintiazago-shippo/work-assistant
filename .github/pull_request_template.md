@@ -10,7 +10,11 @@
 - [ ] Tests added first for domain / use cases (names reference requirement IDs)
 - [ ] Integration tests run against Postgres (if persistence changed)
 
+## Decisions not in the spec
+<!-- Each decision and the spec section where it is now recorded (e.g. "→ 04 §6"), or "none". -->
+
 ## Checklist (Definition of Done — specs/10-ai-driven-development.md §4)
+- [ ] Every decision the spec didn't cover is written in the specs (section named above)
 - [ ] Spec updated if behavior changed (status / changelog)
 - [ ] ADR added if an architectural decision was made
 - [ ] API client regenerated (`make gen-api`), no drift
