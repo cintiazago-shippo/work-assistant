@@ -1485,11 +1485,6 @@ export interface components {
       transport?: components['schemas']['Transport'] | null
       /** Url */
       url?: string | null
-      /**
-       * Version
-       * @description Fails with 412 if it moved on
-       */
-      version?: number | null
     }
     /** WorkItemRefResponse */
     WorkItemRefResponse: {
@@ -2366,7 +2361,10 @@ export interface operations {
   updateMcpServer: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Version the change is based on (412 if stale) */
+        'if-match'?: number | null
+      }
       path: {
         server_id: string
       }

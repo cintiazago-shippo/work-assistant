@@ -29,12 +29,16 @@ visible and measurable. Private to me.
   `todos.todo_reopened`); it is recounted on each such entry, and when the goal is created
   (todos already closed count).
 - Roll-up (PRF-FR-03) is a link: children are listed under their parent; progress is not
-  summed.
+  summed. A counter can pass its target (4/3) and stays achieved. Links from goals to items
+  (PRF-FR-01, e.g. a task) arrive with those modules.
+- Performance reads the activity log through its own `TodoCompletions` port (an adapter over
+  the `ACTIVITY_QUERIES` facade).
 - UI: Performance → Goals: Day / Week / Month columns for the day shown (← Today →);
   add or edit a goal in place (title, kind, target, "part of" a longer goal); checkbox goals
   are ticked, counters use −/+, "close N todos" shows "counted from your todos"; a goal
   shows the longer goal it is part of, and a longer goal lists its parts; archive asks
-  for a second click.
+  for a second click (there is no unarchive yet, so no Undo). The intro hint shows only
+  when there are no goals at all.
 - API: `GET /performance/goals?date=` (day, week, month containing the date + their goals),
   `POST /performance/goals`, `GET|PATCH|DELETE /performance/goals/{id}` (delete archives),
   `POST /performance/goals/{id}:progress` (`{done}` checkbox, `{progress}` counter).

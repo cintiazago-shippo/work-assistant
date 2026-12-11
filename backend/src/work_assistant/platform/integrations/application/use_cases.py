@@ -445,16 +445,25 @@ class SignInHandler(_Handler):
         return _ignore_removed(failed)
 
 
+SIGN_IN_SAVE_ATTEMPTS = 5
+
+
 def _ignore_removed[**P](
     callback: Callable[P, Awaitable[None]],
 ) -> Callable[P, Awaitable[None]]:
-    """The server may be removed while its sign-in is in the browser."""
+    """The server may be removed while its sign-in is in the browser (then there's nothing to
+    record), or saved by a check at the same moment (then load it again and re-apply — the
+    sign-in must not be lost)."""
 
     async def wrapped(*args: P.args, **kwargs: P.kwargs) -> None:
-        try:
-            await callback(*args, **kwargs)
-        except (NotFound, ConcurrencyConflict):
-            return
+        for _ in range(SIGN_IN_SAVE_ATTEMPTS):
+            try:
+                await callback(*args, **kwargs)
+                return
+            except NotFound:
+                return
+            except ConcurrencyConflict:
+                continue
 
     return wrapped
 

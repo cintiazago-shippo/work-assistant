@@ -127,6 +127,8 @@ has a default, so new ones can be added without breaking existing modules.
 class Module[C: DeclarativeContainer](ABC):
     name: ClassVar[str]                          # "study" (= folder name)
     schema: ClassVar[str | None] = None          # "study" (= name) if it has tables
+    self_authenticated_paths: ClassVar[tuple[str, ...]] = ()  # check their own key, not the
+                                                 # session token (MCP proxy, M2-D15); rare
     def create_container(self, core: CoreContainer) -> C: ...   # required
     def metadata(self) -> MetaData | None: ...                  # its tables
     def migrations(self) -> MigrationSource | None: ...         # <module>/infrastructure/migrations/
@@ -143,7 +145,10 @@ class Module[C: DeclarativeContainer](ABC):
 A module's folder contains `domain/ application/ infrastructure/ interface/`, plus
 `container.py` (its dependency-injector container, built on the core container),
 `module.py` (defines `MODULE`) and `api.py` (public facade for other modules).
-`tests/support/modules/bookmarks/` is the complete reference example.
+`tests/support/modules/bookmarks/` is the complete reference example (under `tests/`, so it
+never ships). Routers are built by factories that receive their use-case handlers
+(`build_router(save=..., get=...)`) from `module.py` — no dependency-injector wiring — and
+the app mounts them at `/api/v1/<module name>`, so modules can't collide.
 
 The registry discovers every package in `work_assistant/modules/` (feature modules) and
 `work_assistant/platform/` (platform contexts such as `activity`); both use this contract and
@@ -154,8 +159,12 @@ migrated, so a disabled module's schema stays consistent.
 **Facades at runtime.** A module's `api.py` declares a protocol and a typed key, e.g.
 `ACTIVITY_QUERIES = FacadeKey[ActivityQueries]("activity.queries")`; the module offers the
 implementation in `facades()` and bootstrap registers it in `core.facades()`. Consumers call
-`core.facades().get(ACTIVITY_QUERIES)` when they run. Feature modules may import a platform
-context only through its `api.py` (import-linter contract).
+`core.facades().get(ACTIVITY_QUERIES)` when they run. Typed keys rather than protocol classes,
+because mypy rejects protocols as `type[T]`. Feature modules may import a platform context
+only through its `api.py`, and platform contexts may use each other only through `api.py`
+too (import-linter contracts). A consumer wraps a facade in a port of its own (e.g.
+performance's `TodoCompletions` over `ACTIVITY_QUERIES`, agents' `McpServerResolver` over
+`MCP_SERVERS`) so its application layer doesn't depend on the other context.
 
 **Activity.** An event becomes part of the activity log by extending `ActivityEvent`
 (shared kernel) and returning an `ActivityRecord` (`kind` like `todos.todo_completed`,

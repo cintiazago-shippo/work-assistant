@@ -650,3 +650,28 @@ async def test_m2_d15_runs_reach_signed_in_servers_through_the_proxy(world: Worl
     without_run = await world.servers.resolve(["newrelic"])
     assert without_run.servers == ()
     assert dict(without_run.skipped) == {"newrelic": "uses a sign-in that only agent runs can use"}
+
+
+async def test_a_sign_in_finishing_during_a_check_is_not_lost(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server_id = await newrelic(world)
+    await world.sign_in(server_id)
+    original_save = FakeRepository.save
+    raced: list[bool] = []
+
+    async def save_after_a_check(
+        self: FakeRepository, c: McpConnection, *, expected_version: int | None = None
+    ) -> None:
+        if not raced and c.pending_events:
+            raced.append(True)
+            raise ConcurrencyConflict("a check saved first")
+        await original_save(self, c, expected_version=expected_version)
+
+    monkeypatch.setattr(FakeRepository, "save", save_after_a_check)
+    assert world.sign_in_flows.on_success is not None
+    await world.sign_in_flows.on_success("observability:read offline_access")
+
+    assert raced
+    (view,) = await world.list()
+    assert view.oauth_scopes == "observability:read offline_access"

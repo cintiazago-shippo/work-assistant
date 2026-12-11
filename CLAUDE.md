@@ -14,6 +14,8 @@ Desktop app (Electron + React) with a Python FastAPI sidecar and PostgreSQL.
 2. Write a plan in `docs/plans/` and wait for approval.
 3. Tests first for domain & use cases; implement one vertical slice.
 4. Run `make check` before proposing a PR. Reference requirement IDs in the PR.
+5. Keep specs current: every decision the spec didn't cover goes into the relevant spec in the
+   same PR (list it under "Decisions not in the spec" with where it was recorded).
 
 ## Architecture rules (enforced by import-linter — do not bypass)
 - Layers: `interface → application → domain`; `infrastructure` implements application ports.
