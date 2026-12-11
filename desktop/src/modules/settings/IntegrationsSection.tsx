@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 import { StatusDot, type Tone } from '@/shared/ui/StatusDot'
 
+import { GitHubCard } from './GitHubCard'
 import { ImportPanel } from './ImportPanel'
 import {
   type McpServer,
@@ -76,6 +77,9 @@ function ServerRow({ server, onEdit }: { server: McpServer; onEdit: () => void }
             <p className="text-xs text-red-600 dark:text-red-400">{server.error}</p>
           )}
           {server.enabled && server.oauth && <SignIn server={server} />}
+          {server.token_source === 'gh' && (
+            <p className="text-xs text-zinc-500">Uses gh’s login · read-only</p>
+          )}
         </div>
         <div className="flex flex-none flex-wrap justify-end gap-1">
           <Button
@@ -163,6 +167,7 @@ export function IntegrationsSection() {
         </Button>
       </div>
 
+      <GitHubCard />
       {panel.kind === 'import' && <ImportPanel onDone={close} />}
       {panel.kind === 'add' && <ServerForm onDone={close} />}
       {editing && <ServerForm key={editing.id} server={editing} onDone={close} />}

@@ -121,3 +121,21 @@ export function useSignOut() {
     ),
   )
 }
+
+export type GitHubStatus = components['schemas']['GitHubStatusResponse']
+
+/** The gh login and the github MCP server (S2.6). */
+export function useGitHubStatus() {
+  return useQuery({
+    queryKey: ['integrations', 'github'],
+    queryFn: () => unwrap(api().GET('/api/v1/integrations/github')),
+  })
+}
+
+export function useConnectGitHub() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrap(api().POST('/api/v1/integrations/github:connect')),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),
+  })
+}

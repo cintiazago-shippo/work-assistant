@@ -548,6 +548,71 @@
         "title": "ExternalSystem",
         "type": "string"
       },
+      "GitHubStatusResponse": {
+        "properties": {
+          "cli_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where gh is; null when it isn't installed",
+            "title": "Cli Path"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it isn't connected, with what to run",
+            "title": "Error"
+          },
+          "login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who gh is logged in as",
+            "title": "Login"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpServerResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The github MCP server, once added"
+          }
+        },
+        "required": ["cli_path", "login", "name", "error", "server"],
+        "title": "GitHubStatusResponse",
+        "type": "object"
+      },
       "GoalKind": {
         "enum": ["todos_closed", "checkbox", "counter"],
         "title": "GoalKind",
@@ -1026,6 +1091,18 @@
           "status": {
             "$ref": "#/components/schemas/HealthStatus"
           },
+          "token_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "gh: the token comes from the gh CLI",
+            "title": "Token Source"
+          },
           "tools": {
             "items": {
               "$ref": "#/components/schemas/ToolResponse"
@@ -1070,6 +1147,7 @@
           "oauth",
           "oauth_client_id",
           "oauth_scopes",
+          "token_source",
           "source",
           "source_path",
           "source_name",
@@ -3024,6 +3102,76 @@
         },
         "summary": "Get Health",
         "tags": ["system"]
+      }
+    },
+    "/api/v1/integrations/github": {
+      "get": {
+        "description": "The gh CLI's login and the github MCP server (S2.6).",
+        "operationId": "getGitHubStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Github",
+        "tags": ["integrations"]
+      }
+    },
+    "/api/v1/integrations/github:connect": {
+      "post": {
+        "description": "Add GitHub's read-only MCP server, authenticated with gh's token (M2-D16).",
+        "operationId": "connectGitHub",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Connect Github",
+        "tags": ["integrations"]
       }
     },
     "/api/v1/integrations/mcp-servers": {

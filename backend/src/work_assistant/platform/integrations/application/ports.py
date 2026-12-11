@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol
 
 from work_assistant.platform.integrations.domain.claude_code import ImportCandidate
@@ -12,8 +13,10 @@ from work_assistant.platform.integrations.domain.connection import (
     McpConnection,
     McpTool,
     Source,
+    TokenSource,
 )
 from work_assistant.shared_kernel.application.ports import UnitOfWork
+from work_assistant.shared_kernel.domain.errors import InvariantViolation
 
 
 class ConnectionRepository(Protocol):
@@ -88,6 +91,8 @@ class ProbeTarget:
     headers: Mapping[str, str] = field(default_factory=dict)
     #: Use the stored OAuth tokens (refreshing them); never opens a browser.
     oauth: OAuthTarget | None = None
+    #: Add a bearer token from this source (``gh``) and its fixed headers.
+    token_source: TokenSource | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +156,13 @@ class OAuthTokens(Protocol):
 class ProxyUpstream:
     connection_id: ConnectionId
     url: str
+    #: The connection signs in with OAuth (its stored tokens are used).
+    oauth: bool = False
     client_id: str | None = None
+    #: Or its bearer token comes from here (``gh``).
+    token_source: TokenSource | None = None
+    #: Stored header values, added by the proxy (they never reach the run).
+    headers: Mapping[str, str] = field(default_factory=dict)
 
 
 class McpProxyGrants(Protocol):
@@ -164,3 +175,97 @@ class McpProxyGrants(Protocol):
     async def close(self, run_id: str) -> None:
         """The run ended: its URLs stop working."""
         ...
+
+
+# ----------------------------------------------------------------------------- GitHub (S2.6)
+
+
+class GitHubNotConnected(InvariantViolation):
+    """``gh`` is missing, not logged in, or GitHub refused its token."""
+
+
+class GitHubCli(Protocol):
+    """The ``gh`` CLI's login (M2-D2). The token is never stored by the app."""
+
+    def locate(self) -> str | None:
+        """Path of ``gh``, if installed."""
+        ...
+
+    async def token(self, *, fresh: bool = False) -> str:
+        """``gh auth token`` for github.com (cached a few minutes unless ``fresh``).
+        Raises ``GitHubNotConnected`` with what to run."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubUser:
+    login: str
+    name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequest:
+    owner: str
+    repo: str
+    number: int
+    title: str
+    state: str  # open | closed | merged
+    draft: bool
+    author: str
+    url: str
+    base: str
+    head: str
+    head_sha: str
+    mergeable_state: str | None
+    requested_reviewers: tuple[str, ...]
+    additions: int
+    deletions: int
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestSummary:
+    owner: str
+    repo: str
+    number: int
+    title: str
+    author: str
+    url: str
+    draft: bool
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    name: str
+    #: queued | in_progress | completed (check runs); pending | completed (statuses)
+    status: str
+    #: success | failure | neutral | cancelled | skipped | timed_out | action_required |
+    #: error | None while running
+    conclusion: str | None
+    url: str | None
+
+
+class GitHubGateway(Protocol):
+    """GitHub's REST API with the ``gh`` token (for M3 reviews and M5)."""
+
+    async def whoami(self) -> GitHubUser: ...
+
+    async def pull_request(self, owner: str, repo: str, number: int) -> PullRequest:
+        """Raises ``NotFound``, ``GitHubNotConnected`` or ``GitHubRateLimited``."""
+        ...
+
+    async def review_requests(self) -> list[PullRequestSummary]:
+        """Open PRs waiting for my review, newest update first."""
+        ...
+
+    async def checks(self, owner: str, repo: str, number: int) -> list[Check]:
+        """Check runs and commit statuses of the PR's head commit."""
+        ...
+
+
+class GitHubRateLimited(InvariantViolation):
+    def __init__(self, reset_at: datetime | None) -> None:
+        when = f" until {reset_at:%H:%M} UTC" if reset_at else ""
+        super().__init__(f"GitHub's rate limit is used up{when}")
+        self.reset_at = reset_at

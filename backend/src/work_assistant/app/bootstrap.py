@@ -66,6 +66,8 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "jira_base_url": settings.jira_base_url,
             "data_dir": str(settings.data_dir),
             "port": settings.port,
+            "github_api_url": settings.github_api_url,
+            "github_mcp_url": settings.github_mcp_url,
             "agents_max_parallel": settings.agents_max_parallel,
             "agents_daily_budget_usd": settings.agents_daily_budget_usd,
             "agents_run_budget_usd": settings.agents_run_budget_usd,

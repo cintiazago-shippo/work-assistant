@@ -18,7 +18,17 @@ from fastapi import APIRouter, Request, Response
 from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse, StreamingResponse
 
-from work_assistant.platform.integrations.application.ports import OAuthTarget, ProxyUpstream
+from work_assistant.platform.integrations.application.ports import (
+    GitHubCli,
+    GitHubNotConnected,
+    OAuthTarget,
+    ProxyUpstream,
+)
+from work_assistant.platform.integrations.domain.connection import (
+    TOKEN_SOURCE_HEADERS,
+    TokenSource,
+)
+from work_assistant.platform.integrations.infrastructure.github_cli import GhTokenAuth
 from work_assistant.platform.integrations.infrastructure.oauth import (
     NeedsSignIn,
     stored_provider,
@@ -54,9 +64,10 @@ class _Grant:
 class ProxyGrants:
     """Implements ``McpProxyGrants`` and forwards the requests."""
 
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, gh: GitHubCli | None = None) -> None:
         #: e.g. ``http://127.0.0.1:58765/api/v1/integrations/mcp-proxy``
         self._base_url = base_url.rstrip("/")
+        self._gh = gh
         self._by_key: dict[str, _Grant] = {}
         self._key_of_run: dict[str, str] = {}
 
@@ -87,26 +98,21 @@ class ProxyGrants:
             return _problem(404, "No such MCP proxy (the run may have ended)")
         try:
             client = await self._client(grant, server, upstream)
-        except NeedsSignIn:
-            return _problem(401, f"{server} needs sign-in in Settings → Integrations")
-        headers = {k: v for k, v in request.headers.items() if k.lower() in _FORWARD}
-        url = upstream.url
-        if request.url.query:
-            url = f"{url}{'&' if '?' in url else '?'}{request.url.query}"
-        outgoing = client.build_request(
-            request.method, url, headers=headers, content=await request.body()
-        )
-        try:
+            headers = {k: v for k, v in request.headers.items() if k.lower() in _FORWARD}
+            # The connection's stored headers and fixed ones (GitHub read-only) win over
+            # anything the run sends.
+            headers.update(upstream.headers)
+            if upstream.token_source is not None:
+                headers.update(TOKEN_SOURCE_HEADERS[upstream.token_source])
+            url = upstream.url
+            if request.url.query:
+                url = f"{url}{'&' if '?' in url else '?'}{request.url.query}"
+            outgoing = client.build_request(
+                request.method, url, headers=headers, content=await request.body()
+            )
             response = await client.send(outgoing, stream=True)
         except Exception as error:
-            leaf: BaseException = error
-            while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
-                leaf = leaf.exceptions[0]
-            if isinstance(leaf, NeedsSignIn):
-                log.warning("integrations.proxy_needs_sign_in", server=server, run=grant.run_id)
-                return _problem(401, f"{server} needs sign-in in Settings → Integrations")
-            log.warning("integrations.proxy_failed", server=server, error=type(leaf).__name__)
-            return _problem(502, f"couldn't reach {server}")
+            return _failure(error, server, grant.run_id)
         return StreamingResponse(
             response.aiter_raw(),
             status_code=response.status_code,
@@ -119,17 +125,36 @@ class ProxyGrants:
     ) -> httpx2.AsyncClient:
         client = grant.clients.get(server)
         if client is None:
-            provider = await stored_provider(
-                OAuthTarget(upstream.connection_id, upstream.url, upstream.client_id)
-            )
-            if provider is None:
-                raise NeedsSignIn
-            # One client per server and run: the provider keeps the token between calls.
+            auth: httpx2.Auth | None = None
+            if upstream.oauth:
+                auth = await stored_provider(
+                    OAuthTarget(upstream.connection_id, upstream.url, upstream.client_id)
+                )
+                if auth is None:
+                    raise NeedsSignIn
+            elif upstream.token_source is TokenSource.GH:
+                if self._gh is None:
+                    raise GitHubNotConnected("the GitHub CLI isn't set up in this app")
+                auth = GhTokenAuth(self._gh)
+            # One client per server and run: the auth keeps its token between calls.
             client = httpx2.AsyncClient(
-                auth=provider, timeout=httpx2.Timeout(30.0, read=None), follow_redirects=False
+                auth=auth, timeout=httpx2.Timeout(30.0, read=None), follow_redirects=False
             )
             grant.clients[server] = client
         return client
+
+
+def _failure(error: BaseException, server: str, run_id: str) -> JSONResponse:
+    leaf: BaseException = error
+    while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
+        leaf = leaf.exceptions[0]
+    if isinstance(leaf, GitHubNotConnected):
+        return _problem(401, str(leaf))
+    if isinstance(leaf, NeedsSignIn):
+        log.warning("integrations.proxy_needs_sign_in", server=server, run=run_id)
+        return _problem(401, f"{server} needs sign-in in Settings → Integrations")
+    log.warning("integrations.proxy_failed", server=server, error=type(leaf).__name__)
+    return _problem(502, f"couldn't reach {server}")
 
 
 def _problem(status: int, detail: str) -> JSONResponse:

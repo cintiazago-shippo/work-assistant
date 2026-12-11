@@ -29,6 +29,7 @@ from work_assistant.platform.integrations.domain.connection import (
     OAuthSettings,
     Source,
     SourceKind,
+    TokenSource,
     Transport,
 )
 from work_assistant.shared_kernel.application.ports import Clock
@@ -60,6 +61,8 @@ class McpServerView:
     oauth_client_id: str | None
     #: Granted at the last sign-in (M2-D14).
     oauth_scopes: str | None
+    #: ``gh``: authenticated with the ``gh`` CLI's token (S2.6).
+    token_source: str | None
     source: str
     source_path: str | None
     source_name: str | None
@@ -88,6 +91,7 @@ class McpServerView:
             oauth=spec.oauth.enabled,
             oauth_client_id=spec.oauth.client_id,
             oauth_scopes=spec.oauth.scopes,
+            token_source=spec.token_source.value if spec.token_source else None,
             source=c.source.kind.value,
             source_path=c.source.path,
             source_name=c.source.name,
@@ -195,6 +199,7 @@ def _spec(
     oauth: bool,
     oauth_client_id: str | None,
     oauth_scopes: str | None = None,
+    token_source: TokenSource | None = None,
 ) -> ConnectionSpec:
     remote = transport.remote
     return ConnectionSpec(
@@ -209,6 +214,7 @@ def _spec(
         env_names=() if remote else tuple(env),
         header_names=tuple(headers) if remote else (),
         oauth=OAuthSettings(oauth, (oauth_client_id or "").strip() or None, oauth_scopes),
+        token_source=token_source,
     )
 
 
@@ -307,6 +313,7 @@ class UpdateServerHandler(_Handler):
                         else old.oauth.client_id
                     ),
                     oauth_scopes=old.oauth.scopes,
+                    token_source=old.token_source,
                 )
                 connection.change(spec, at=now)
                 recheck = True
@@ -383,6 +390,7 @@ class CheckServerHandler(_Handler):
                 secrets.env,
                 secrets.headers,
                 oauth=_oauth_target(connection),
+                token_source=connection.spec.token_source,
             )
         )
 
@@ -681,8 +689,9 @@ class McpServersService(_Handler):
         ]
 
     async def resolve(self, names: Sequence[str], run_id: str | None = None) -> ResolvedServers:
-        """With ``run_id``, servers that sign in are reached through the proxy (M2-D15);
-        without one they are skipped (nothing could close their access)."""
+        """With ``run_id``, servers that sign in or use the gh token are reached through the
+        proxy (M2-D15), which adds their token and stored headers; without a run id they are
+        skipped (nothing could close their access)."""
         async with self._uow() as uow:
             connections = {c.name: c for c in await uow.connections.all()}
         upstreams: dict[str, ProxyUpstream] = {}
@@ -706,14 +715,19 @@ class McpServersService(_Handler):
                 continue
             secrets = await self._secrets.get(connection.id)
             endpoint = connection.spec.endpoint
-            if (target := _oauth_target(connection)) is not None:
+            if connection.proxied:
                 if run_id is None:
-                    skipped.append((name, "signs in, which only agent runs can use"))
+                    skipped.append((name, "uses a sign-in that only agent runs can use"))
                     continue
-                upstreams[name] = ProxyUpstream(target.connection_id, target.url, target.client_id)
-                servers.append(
-                    ResolvedServer(name=name, transport="http", headers=dict(secrets.headers))
+                upstreams[name] = ProxyUpstream(
+                    connection.id,
+                    endpoint.url or "",
+                    oauth=connection.spec.oauth.enabled,
+                    client_id=connection.spec.oauth.client_id,
+                    token_source=connection.spec.token_source,
+                    headers=dict(secrets.headers),
                 )
+                servers.append(ResolvedServer(name=name, transport="http"))
             else:
                 servers.append(
                     ResolvedServer(

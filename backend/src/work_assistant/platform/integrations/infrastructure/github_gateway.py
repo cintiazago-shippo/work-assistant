@@ -1,0 +1,165 @@
+"""``GitHubGateway`` over GitHub's REST API with the ``gh`` token (S2.6)."""
+
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx2
+
+from work_assistant.platform.integrations.application.ports import (
+    Check,
+    GitHubCli,
+    GitHubNotConnected,
+    GitHubRateLimited,
+    GitHubUser,
+    PullRequest,
+    PullRequestSummary,
+)
+from work_assistant.platform.integrations.infrastructure.github_cli import GhTokenAuth
+from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
+
+API_VERSION = "2022-11-28"
+WHOAMI_TTL_S = 300.0
+MAX_ITEMS = 100
+
+
+class RestGitHubGateway:
+    """Implements ``GitHubGateway``."""
+
+    def __init__(
+        self,
+        gh: GitHubCli,
+        api_url: str = "https://api.github.com",
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._gh = gh
+        self._api_url = api_url.rstrip("/")
+        self._transport = transport
+        self._whoami: tuple[GitHubUser, float] | None = None
+
+    async def whoami(self) -> GitHubUser:
+        if self._whoami and self._whoami[1] > time.monotonic():
+            return self._whoami[0]
+        data = await self._get("/user")
+        user = GitHubUser(data["login"], data.get("name"))
+        self._whoami = (user, time.monotonic() + WHOAMI_TTL_S)
+        return user
+
+    async def pull_request(self, owner: str, repo: str, number: int) -> PullRequest:
+        data = await self._get(f"/repos/{_part(owner)}/{_part(repo)}/pulls/{int(number)}")
+        state = "merged" if data.get("merged_at") else data["state"]
+        return PullRequest(
+            owner=owner,
+            repo=repo,
+            number=data["number"],
+            title=data["title"],
+            state=state,
+            draft=bool(data.get("draft")),
+            author=(data.get("user") or {}).get("login", ""),
+            url=data["html_url"],
+            base=data["base"]["ref"],
+            head=data["head"]["ref"],
+            head_sha=data["head"]["sha"],
+            mergeable_state=data.get("mergeable_state"),
+            requested_reviewers=tuple(
+                r["login"] for r in data.get("requested_reviewers") or [] if r.get("login")
+            )
+            + tuple(f"@{t['slug']}" for t in data.get("requested_teams") or [] if t.get("slug")),
+            additions=int(data.get("additions") or 0),
+            deletions=int(data.get("deletions") or 0),
+            updated_at=_time(data["updated_at"]),
+        )
+
+    async def review_requests(self) -> list[PullRequestSummary]:
+        data = await self._get(
+            "/search/issues",
+            params={
+                "q": "is:pr is:open review-requested:@me archived:false",
+                "sort": "updated",
+                "order": "desc",
+                "per_page": str(MAX_ITEMS),
+            },
+        )
+        found = []
+        for item in data.get("items", []):
+            owner, repo = item["repository_url"].rsplit("/", 2)[-2:]
+            found.append(
+                PullRequestSummary(
+                    owner=owner,
+                    repo=repo,
+                    number=item["number"],
+                    title=item["title"],
+                    author=(item.get("user") or {}).get("login", ""),
+                    url=item["html_url"],
+                    draft=bool(item.get("draft")),
+                    updated_at=_time(item["updated_at"]),
+                )
+            )
+        return found
+
+    async def checks(self, owner: str, repo: str, number: int) -> list[Check]:
+        pr = await self.pull_request(owner, repo, number)
+        base = f"/repos/{_part(owner)}/{_part(repo)}/commits/{pr.head_sha}"
+        runs = await self._get(f"{base}/check-runs", params={"per_page": str(MAX_ITEMS)})
+        statuses = await self._get(f"{base}/status")
+        found = [
+            Check(r["name"], r["status"], r.get("conclusion"), r.get("html_url"))
+            for r in runs.get("check_runs", [])
+        ]
+        for s in statuses.get("statuses", []):
+            state = s["state"]
+            found.append(
+                Check(
+                    s["context"],
+                    "pending" if state == "pending" else "completed",
+                    None if state == "pending" else state,
+                    s.get("target_url"),
+                )
+            )
+        return found
+
+    async def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        async with httpx2.AsyncClient(
+            base_url=self._api_url,
+            auth=GhTokenAuth(self._gh),
+            transport=self._transport,
+            timeout=httpx2.Timeout(20.0),
+            headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": API_VERSION},
+        ) as client:
+            try:
+                response = await client.get(path, params=params)
+            except httpx2.HTTPError as error:
+                raise GitHubNotConnected(f"couldn't reach GitHub: {type(error).__name__}") from None
+        if response.status_code == 401:
+            raise GitHubNotConnected("GitHub refused gh's token: run `gh auth refresh`")
+        if (
+            response.status_code in (403, 429)
+            and response.headers.get("x-ratelimit-remaining") == "0"
+        ):
+            reset = response.headers.get("x-ratelimit-reset")
+            raise GitHubRateLimited(
+                datetime.fromtimestamp(int(reset), UTC) if reset and reset.isdigit() else None
+            )
+        if response.status_code == 404:
+            raise NotFound(f"GitHub has no {path} (or gh's login can't see it)")
+        if response.status_code >= 400:
+            message = _message(response)
+            raise GitHubNotConnected(f"GitHub answered {response.status_code}: {message}")
+        return response.json()
+
+
+def _part(value: str) -> str:
+    if not value or "/" in value or value in {".", ".."}:
+        raise InvalidValue(f"{value!r} is not a GitHub owner or repository name")
+    return value
+
+
+def _time(raw: str) -> datetime:
+    return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+
+
+def _message(response: httpx2.Response) -> str:
+    try:
+        return str(response.json().get("message", ""))[:200]
+    except ValueError:
+        return response.text[:200]

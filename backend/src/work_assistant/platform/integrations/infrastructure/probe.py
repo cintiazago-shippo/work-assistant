@@ -12,12 +12,20 @@ from mcp.client.sse import sse_client
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
-from work_assistant.platform.integrations.application.ports import ProbeOutcome, ProbeTarget
+from work_assistant.platform.integrations.application.ports import (
+    GitHubCli,
+    GitHubNotConnected,
+    ProbeOutcome,
+    ProbeTarget,
+)
 from work_assistant.platform.integrations.domain.connection import (
+    TOKEN_SOURCE_HEADERS,
     HealthStatus,
     McpTool,
+    TokenSource,
     Transport,
 )
+from work_assistant.platform.integrations.infrastructure.github_cli import GhTokenAuth
 from work_assistant.platform.integrations.infrastructure.oauth import (
     NeedsSignIn,
     oauth_http_client,
@@ -31,7 +39,8 @@ MAX_STDERR = 400
 class SdkMcpProbe:
     """Implements ``McpProbe``."""
 
-    def __init__(self, timeout_s: float = TIMEOUT_S) -> None:
+    def __init__(self, gh: GitHubCli | None = None, timeout_s: float = TIMEOUT_S) -> None:
+        self._gh = gh
         self._timeout_s = timeout_s
 
     async def check(self, target: ProbeTarget) -> ProbeOutcome:
@@ -42,6 +51,10 @@ class SdkMcpProbe:
                 async with asyncio.timeout(self._timeout_s):
                     tools = await self._tools(target, statuses, errlog)
             except Exception as error:
+                if target.token_source is not None:
+                    gh_problem = _gh_problem(error, statuses)
+                    if gh_problem:
+                        return ProbeOutcome(HealthStatus.FAILED, error=gh_problem)
                 if 401 in statuses or _needs_sign_in(error):
                     return ProbeOutcome(
                         HealthStatus.NEEDS_SIGN_IN, error="the server asks to sign in"
@@ -96,6 +109,20 @@ class SdkMcpProbe:
             async with Client(transport) as client:
                 yield client
             return
+        if target.token_source is TokenSource.GH:
+            if self._gh is None:
+                raise GitHubNotConnected("the GitHub CLI isn't set up in this app")
+            async with (
+                httpx2.AsyncClient(
+                    auth=GhTokenAuth(self._gh),
+                    headers={**target.headers, **TOKEN_SOURCE_HEADERS[TokenSource.GH]},
+                    timeout=httpx2.Timeout(self._timeout_s),
+                    event_hooks=hooks,
+                ) as http,
+                Client(streamable_http_client(endpoint.url or "", http_client=http)) as client,
+            ):
+                yield client
+            return
         if target.oauth is not None:
             async with (
                 oauth_http_client(
@@ -135,6 +162,15 @@ def _tool(tool: Any) -> McpTool:
     read_only = bool(getattr(annotations, "read_only_hint", False))
     description = " ".join((tool.description or "").split())[:300]
     return McpTool(tool.name, description, read_only)
+
+
+def _gh_problem(error: BaseException, statuses: list[int]) -> str | None:
+    for leaf in _leaves(error):
+        if isinstance(leaf, GitHubNotConnected):
+            return str(leaf)
+    if 401 in statuses:
+        return "GitHub refused gh's token: run `gh auth refresh` (or `gh auth login`)"
+    return None
 
 
 def _needs_sign_in(error: BaseException) -> bool:

@@ -147,3 +147,29 @@ def test_a_disabled_server_is_not_usable() -> None:
     c.record_check(HealthStatus.CONNECTED, at=NOW)
     c.set_enabled(False, at=NOW)
     assert not c.usable
+
+
+def test_a_gh_token_is_only_for_streamable_http_and_not_with_oauth() -> None:
+    from work_assistant.platform.integrations.domain.connection import TokenSource  # noqa: PLC0415
+
+    spec = ConnectionSpec(name="github", endpoint=REMOTE, token_source=TokenSource.GH)
+    assert spec.token_source is TokenSource.GH
+    with pytest.raises(InvalidValue, match="streamable HTTP"):
+        ConnectionSpec(name="x", endpoint=STDIO, token_source=TokenSource.GH)
+    with pytest.raises(InvalidValue, match="not both"):
+        ConnectionSpec(
+            name="x", endpoint=REMOTE, token_source=TokenSource.GH, oauth=OAuthSettings(True)
+        )
+
+
+def test_a_gh_server_answering_401_is_not_switched_to_oauth() -> None:
+    from work_assistant.platform.integrations.domain.connection import TokenSource  # noqa: PLC0415
+
+    c = McpConnection.add(
+        ConnectionSpec(name="github", endpoint=REMOTE, token_source=TokenSource.GH),
+        source=Source(),
+        at=NOW,
+    )
+    c.record_check(HealthStatus.NEEDS_SIGN_IN, at=NOW)
+    assert not c.spec.oauth.enabled
+    assert c.proxied

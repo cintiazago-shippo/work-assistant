@@ -649,4 +649,4 @@ async def test_m2_d15_runs_reach_signed_in_servers_through_the_proxy(world: Worl
 
     without_run = await world.servers.resolve(["newrelic"])
     assert without_run.servers == ()
-    assert dict(without_run.skipped) == {"newrelic": "signs in, which only agent runs can use"}
+    assert dict(without_run.skipped) == {"newrelic": "uses a sign-in that only agent runs can use"}
