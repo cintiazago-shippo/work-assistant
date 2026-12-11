@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from dependency_injector import containers, providers
 
 from work_assistant.shared_kernel.application.facades import FacadeRegistry
+from work_assistant.shared_kernel.application.mcp_tools import McpToolRegistry
 from work_assistant.shared_kernel.infrastructure.clock import SystemClock
 from work_assistant.shared_kernel.infrastructure.commit_signal import CommitSignal
 from work_assistant.shared_kernel.infrastructure.db import Database
@@ -68,6 +69,7 @@ class CoreContainer(containers.DeclarativeContainer):
     )
     #: Public queries modules offer each other (``Module.facades``).
     facades = providers.Singleton(FacadeRegistry)
+    mcp_tools = providers.Singleton(McpToolRegistry)
 
     # Building blocks for module units of work (see SqlAlchemyUnitOfWork subclasses).
     required_database = providers.Callable(_required_db, database)

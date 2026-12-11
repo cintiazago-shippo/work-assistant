@@ -66,6 +66,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "jira_base_url": settings.jira_base_url,
             "data_dir": str(settings.data_dir),
             "port": settings.port,
+            "executable": settings.executable,
             "github_api_url": settings.github_api_url,
             "github_mcp_url": settings.github_mcp_url,
             "atlassian_mcp_url": settings.atlassian_mcp_url,
@@ -84,6 +85,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
     bus = core.event_bus()
     job_queue = core.job_queue()
     facades = core.facades()
+    mcp_tools = core.mcp_tools()
     for job in core_jobs(core.database()):
         job_queue.register(job)
     loaded: list[LoadedModule] = []
@@ -100,6 +102,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
                     f"job {job.name!r} of module {module.name!r} must start with '{module.name}.'"
                 )
             job_queue.register(job)
+        mcp_tools.register(*module.mcp_tools(container))
         loaded.append(LoadedModule(module, container, list(module.routers(container))))
 
     return Application(core=core, modules=loaded, installed=installed)

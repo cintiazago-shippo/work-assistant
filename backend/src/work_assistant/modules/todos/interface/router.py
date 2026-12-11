@@ -24,7 +24,7 @@ from work_assistant.modules.todos.application.use_cases import (
     TodoListView,
     TodoView,
 )
-from work_assistant.modules.todos.domain.todo import MAX_NOTES, MAX_TITLE, TodoStatus
+from work_assistant.modules.todos.domain.todo import MAX_NOTES, MAX_TITLE, TodoSource, TodoStatus
 from work_assistant.shared_kernel.domain.values import ExternalRef, ExternalSystem, Priority
 
 IfMatch = Annotated[int | None, Header(description="Version the change is based on")]
@@ -56,6 +56,8 @@ class TodoResponse(BaseModel):
     completed_at: datetime | None
     deleted: bool
     version: int
+    #: null: typed in the app; "mcp": added through the app's MCP server (M2-D18).
+    source: TodoSource | None = None
 
     @staticmethod
     def of(view: TodoView) -> "TodoResponse":

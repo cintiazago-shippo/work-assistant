@@ -280,7 +280,43 @@ every 5 min) that cache data locally for an instant dashboard.
 ## 7. MCP — server side (the app as an MCP server)
 
 The backend exposes an MCP server (`stdio` via `work-assistant mcp` and streamable HTTP on
-localhost with token) so Claude Code or any agent can interact with the app:
+localhost with token) so Claude Code or any agent can interact with the app.
+
+**As built in S2.8 (M2-D18):**
+- **HTTP**: `http://127.0.0.1:<port>/api/v1/mcp_server/mcp` (port 58765 by default),
+  streamable HTTP, **stateless with JSON responses** (each request stands alone), served by
+  the running backend (platform context `mcp_server`). DNS-rebinding protection: only
+  localhost hosts and origins.
+- **Token**: a stable random token (`Authorization: Bearer …`), separate from the per-launch
+  session token. Created on first use, kept in the Keychain (service "Work Assistant",
+  account `app-mcp:token`), cached in memory. **Regenerate** in Settings revokes the old one
+  at once. Wrong or missing token → HTTP 401.
+- **stdio**: `work-assistant-server mcp` (the backend executable; `work-assistant mcp` above)
+  is a **bridge**: it reads the token from the Keychain and forwards each JSON-RPC line to the
+  HTTP endpoint, so changes go through the running app and its windows update live. It
+  needs only `WA_PORT` (default 58765). App not running → JSON-RPC error "Work Assistant
+  isn't running — open it and try again"; no token yet → error pointing to Settings; a 401
+  re-reads the token once (it may have been regenerated).
+- **Tools come from modules**: `Module.mcp_tools(container)` returns `McpTool(name, title,
+  description, input_model (pydantic), handler, read_only)`; names look like `area_verb`
+  and are unique; bootstrap registers them in the core `McpToolRegistry`. A tool only adapts
+  input to the module's use cases. `read_only` → `readOnlyHint`. Invalid arguments and
+  domain errors come back as tool errors (`isError`) with the same message the UI shows;
+  unexpected errors say only "failed unexpectedly" (details in the app log).
+- **Source**: what's added over MCP is tagged `source = mcp` (todos show "via Claude Code";
+  activity entries carry `metadata.source`).
+- **Settings → Integrations → "Use Work Assistant from Claude Code"** shows both commands
+  (`claude mcp add --scope user …`, user scope so it works in every repo). The HTTP command
+  holds the token: it is fetched only when copied (`POST /api/v1/mcp_server:claude-code-commands`)
+  and shown masked; `POST /api/v1/mcp_server/token:regenerate` asks for confirmation first.
+- **Tools in M2**: `todos_add` (quick-add syntax), `todos_list` (`view`: today / upcoming /
+  overdue / done), `todos_complete` (id, or a part of the title matching exactly one open
+  todo — an exact title wins; several → error listing up to 5 with their ids),
+  `goals_list` (active day/week/month goals with progress, optional `day`), `activity_log`
+  (`summary`, optional http(s) `link`, optional `happened_at` with offset, not in the
+  future; kind `activity.manual`). The other tools below arrive with their modules.
+
+Planned tools:
 
 | Tool | Description |
 |------|-------------|

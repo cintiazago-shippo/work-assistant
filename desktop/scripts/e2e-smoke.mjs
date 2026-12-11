@@ -65,6 +65,16 @@ if (canImport) {
   )
 }
 
+// Linux has no Keychain: OAuth tokens go to a throwaway file keyring (dev dependency).
+// The stdio bridge of the app MCP server (S2.8) reads its token from the same place.
+const keyringEnv =
+  process.platform === 'linux'
+    ? {
+        PYTHON_KEYRING_BACKEND: 'keyrings.alt.file.PlaintextKeyring',
+        XDG_DATA_HOME: join(claudeConfigDir, 'data'),
+      }
+    : {}
+
 const app = await electron.launch({
   ...(executablePath ? { executablePath } : {}),
   args: [
@@ -84,13 +94,7 @@ const app = await electron.launch({
           WA_ATLASSIAN_MCP_URL: `${fakeAtlassianUrl}/mcp`,
         }
       : {}),
-    // Linux has no Keychain: OAuth tokens go to a throwaway file keyring (dev dependency).
-    ...(process.platform === 'linux'
-      ? {
-          PYTHON_KEYRING_BACKEND: 'keyrings.alt.file.PlaintextKeyring',
-          XDG_DATA_HOME: join(claudeConfigDir, 'data'),
-        }
-      : {}),
+    ...keyringEnv,
   },
   timeout: 60_000,
 })
@@ -380,6 +384,52 @@ try {
     await atlassianCard.getByText(/read-only: creating, editing/).waitFor()
     check(true, 'Atlassian connects, signs in and is read-only for runs')
     await screenshot(window, 'integrations-atlassian.png')
+
+    // The app's own MCP server (S2.8): copy the Claude Code command, then add a todo the way
+    // Claude Code would — through the real stdio bridge — while the Todos page is open.
+    const mcpCard = integrations.getByRole('region', {
+      name: 'Use Work Assistant from Claude Code',
+    })
+    await mcpCard.getByRole('button', { name: 'Copy the HTTP command' }).click()
+    await mcpCard.getByText('Copied').waitFor()
+    await screenshot(window, 'integrations-claude-code.png')
+    const command = await app.evaluate(({ clipboard }) => clipboard.readText())
+    const mcpUrl = command.match(/http:\/\/127\.0\.0\.1:\d+\S*/)?.[0]
+    check(Boolean(mcpUrl) && /Bearer \S{20,}"$/.test(command), 'copies the Claude Code command')
+    await window.keyboard.press(`${modifier}+2`)
+    await window.getByRole('heading', { level: 1, name: 'Todos' }).waitFor()
+    const bridge = spawn(join(backendDir, '.venv', 'bin', 'work-assistant-server'), ['mcp'], {
+      env: { ...process.env, ...keyringEnv, WA_PORT: new URL(mcpUrl).port },
+      stdio: ['pipe', 'pipe', 'inherit'],
+    })
+    const answers = createInterface({ input: bridge.stdout })[Symbol.asyncIterator]()
+    const send = (message) =>
+      bridge.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+    send({
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'e2e', version: '1' },
+      },
+    })
+    await answers.next()
+    send({ method: 'notifications/initialized' })
+    send({
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'todos_add', arguments: { text: 'Review CET-88 from Claude Code' } },
+    })
+    const added = JSON.parse((await answers.next()).value)
+    bridge.stdin.end()
+    check(!added.error && !added.result?.isError, 'todos_add answers over the stdio bridge')
+    await window
+      .getByRole('listitem', { name: 'Review CET-88 from Claude Code' })
+      .getByText('via Claude Code')
+      .waitFor({ timeout: 15_000 })
+    check(true, 'a todo added from Claude Code appears live, marked "via Claude Code"')
+    await screenshot(window, 'todos-from-claude-code.png')
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }

@@ -145,6 +145,16 @@ describe('Todos page', () => {
     expect(input).toHaveFocus()
   })
 
+  it('TOD-FR-09: a todo added from Claude Code is marked as such', async () => {
+    todos = [todo('1', 'Review CET-88', { source: 'mcp' }), todo('2', 'Typed here')]
+    renderShell([featureModule], '/todos')
+
+    const fromMcp = await screen.findByRole('listitem', { name: 'Review CET-88' })
+    expect(within(fromMcp).getByText('via Claude Code')).toBeInTheDocument()
+    const typed = screen.getByRole('listitem', { name: 'Typed here' })
+    expect(within(typed).queryByText('via Claude Code')).not.toBeInTheDocument()
+  })
+
   it('TOD-FR-03: checking a todo moves it to Done', async () => {
     todos = [todo('1', 'Write plan'), todo('2', 'Review PR')]
     renderShell([featureModule], '/todos')

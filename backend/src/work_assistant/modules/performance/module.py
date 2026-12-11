@@ -10,8 +10,10 @@ from sqlalchemy import MetaData
 from work_assistant.modules.performance.container import PerformanceContainer
 from work_assistant.modules.performance.domain.goal import EVENT_TYPES
 from work_assistant.modules.performance.infrastructure.tables import metadata
+from work_assistant.modules.performance.interface.mcp import goal_tools
 from work_assistant.modules.performance.interface.router import build_router
 from work_assistant.platform.activity.api import ActivityRecorded
+from work_assistant.shared_kernel.application.mcp_tools import McpTool
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.module import EventSubscription, Module
@@ -49,6 +51,9 @@ class PerformanceModule(Module[PerformanceContainer]):
             await count_todos(event.kind, event.happened_at)
 
         return [EventSubscription(ActivityRecorded, on_activity)]
+
+    def mcp_tools(self, container: PerformanceContainer) -> Sequence[McpTool]:
+        return goal_tools(list_goals=container.list_goals())
 
 
 MODULE = PerformanceModule()

@@ -4,6 +4,8 @@ The session token is passed by the Electron main process through the environment
 (``WA_SESSION_TOKEN``), not the command line, so it does not show up in process lists.
 """
 
+import shutil
+import sys
 from functools import cached_property
 from pathlib import Path
 from typing import Literal
@@ -11,6 +13,17 @@ from typing import Literal
 import tzlocal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _own_executable() -> str:
+    """The frozen binary when packaged, else the installed entry script."""
+    if getattr(sys, "frozen", False):
+        return sys.executable
+    script = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
+    if script is not None and script.name == "work-assistant-server" and script.exists():
+        return str(script.resolve())
+    return shutil.which("work-assistant-server") or "work-assistant-server"
+
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
@@ -45,6 +58,8 @@ class Settings(BaseSettings):
     agents_daily_budget_usd: float = Field(default=80.0, gt=0, le=1000)
     #: Default per-run budget for profiles that don't set one.
     agents_run_budget_usd: float = Field(default=5.0, gt=0, le=100)
+    #: The backend executable; ``<it> mcp`` runs the app MCP server's stdio bridge (M2-D18).
+    executable: str = Field(default_factory=_own_executable)
     allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:51730", "app://work-assistant"]
     )

@@ -47,6 +47,7 @@ beforeEach(() => {
     if (path === '/api/v1/agents/claude:test') {
       return json({ ok: true, message: 'Claude answered.', model: 'claude-sonnet-4-5' })
     }
+    if (path === '/api/v1/mcp_server') return json({ url: 'u', tools: [], stdio_command: 's' })
     return json({ status: 'ok', version: '0.1.0', database: 'ok' })
   })
 })

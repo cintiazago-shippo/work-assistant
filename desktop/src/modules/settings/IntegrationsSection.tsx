@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 import { StatusDot, type Tone } from '@/shared/ui/StatusDot'
 
+import { AppMcpCard } from './AppMcpCard'
 import { AtlassianCard } from './AtlassianCard'
 import { GitHubCard } from './GitHubCard'
 import { ImportPanel } from './ImportPanel'
@@ -172,6 +173,7 @@ export function IntegrationsSection() {
 
       <GitHubCard />
       <AtlassianCard />
+      <AppMcpCard />
       {panel.kind === 'import' && <ImportPanel onDone={close} />}
       {panel.kind === 'add' && <ServerForm onDone={close} />}
       {editing && <ServerForm key={editing.id} server={editing} onDone={close} />}

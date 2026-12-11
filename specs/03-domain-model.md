@@ -44,7 +44,9 @@ Status: Draft
 ### Todos (F7)
 - **Todo** (AR): `id, title, notes?, status(open|done|dropped), due_date(day), priority,
   order_key (fractional index, C collation), links: [ExternalRef] (found in the title),
-  link: WorkItemRef? (when Tasks/Reviews/... exist), tags, completed_at, deleted_at`.
+  link: WorkItemRef? (when Tasks/Reviews/... exist), tags, completed_at, deleted_at,
+  source? (null: typed in the app; `mcp`: added through the app's MCP server, M2-D18)`.
+  `TodoAdded` carries `source`; its activity metadata is `{"source": "mcp"}` when set.
 - Invariant: `completed_at` set iff `status=done`; a deleted todo can only be restored
   (purged after 7 days). Carry-over: open todos with past `due_date` are "overdue", never
   silently moved. A done todo is reopened before it can be dropped.
@@ -103,6 +105,9 @@ Status: Draft
 - **ActivityEntry**: `id, source_event_id (unique), source_event_type, occurred_at,
   recorded_at, kind, item: WorkItemRef, summary, metadata` — an append-only log fed by every
   `ActivityEvent` from all modules, recorded once per source event. Source of truth for F6.
+- **Manual entries** (S2.8, M2-D18): kind `activity.manual`, logged by hand through the MCP
+  tool `activity_log` — item `activity/entry/<id>`, `occurred_at` = when it happened (not in
+  the future), metadata `link` (http(s)) and `source`. No goal counts them yet.
 - Read via `GET /api/v1/activity?from&to&kind` (newest first, cursor pagination) and the
   `ActivityQueries` facade (`entries`, `count_by_kind` for a period).
 

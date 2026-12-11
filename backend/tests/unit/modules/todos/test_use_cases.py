@@ -13,6 +13,7 @@ from work_assistant.modules.todos.application.use_cases import (
     ChangeTodoHandler,
     EditTodo,
     EditTodoHandler,
+    FindOpenTodoHandler,
     GetTodoHandler,
     ListTodosHandler,
     MoveOverdueToTodayHandler,
@@ -25,7 +26,7 @@ from work_assistant.modules.todos.application.use_cases import (
     TodoListView,
     TodosConfig,
 )
-from work_assistant.modules.todos.domain.todo import Todo, TodoId, TodoStatus
+from work_assistant.modules.todos.domain.todo import Todo, TodoAdded, TodoId, TodoSource, TodoStatus
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import (
     ConcurrencyConflict,
@@ -151,6 +152,7 @@ class Todos:
         self.move_overdue = MoveOverdueToTodayHandler(*deps())
         self.list = ListTodosHandler(*deps())
         self.get = GetTodoHandler(*deps())
+        self.find = FindOpenTodoHandler(*deps())
         self.summary = SummarizeTodosHandler(*deps())
         self.purge = PurgeDeletedTodos(*deps())
 
@@ -307,3 +309,36 @@ async def test_deleted_todos_are_purged_after_a_week(todos: Todos) -> None:
     await todos.purge(timestamp=0)
 
     assert set(todos.uow.store) == {TodoId.parse(recent.id)}
+
+
+# ------------------------------------------------------------------ MCP (TOD-FR-09, M2-D18)
+
+
+async def test_tod_fr_09_a_todo_added_over_mcp_keeps_its_source(todos: Todos) -> None:
+    added = await todos.add("Review CET-88 @tomorrow", source=TodoSource.MCP)
+
+    assert added.source is TodoSource.MCP
+    [event] = todos.uow.committed_events
+    assert isinstance(event, TodoAdded)
+    assert event.source is TodoSource.MCP
+    assert event.activity().metadata == {"source": "mcp"}
+    assert (await todos.add("Typed in the app")).source is None
+
+
+async def test_tod_fr_09_find_open_todo_by_id_exact_or_partial_title(todos: Todos) -> None:
+    review = await todos.add("Review CET-88")
+    await todos.add("Review CET-88 follow-up @tomorrow")
+    deploy = await todos.add("Deploy the api")
+
+    assert (await todos.find(review.id)).id == review.id
+    assert (await todos.find("review cet-88")).id == review.id  # exact title wins
+    assert (await todos.find("  deploy  ")).id == deploy.id
+    with pytest.raises(InvariantViolation, match="2 open todos match 'Review'") as ambiguous:
+        await todos.find("Review")
+    assert ambiguous.value.code == "TODO_AMBIGUOUS"
+    with pytest.raises(NotFound):
+        await todos.find("nothing like this")
+
+    await todos.change(ChangeTodo(deploy.id, TodoAction.COMPLETE))
+    with pytest.raises(NotFound):  # only open todos
+        await todos.find("deploy")

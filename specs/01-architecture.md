@@ -97,8 +97,7 @@ backend/
       infrastructure/       # db session, outbox, event bus impl, logging, job queue
     platform/               # cross-cutting *capabilities* used by modules
       agents/               # agent runtime (see 04), AgentRun aggregate, profiles
-      mcp_hub/              # MCP client connections registry
-      integrations/         # typed gateways on top of MCP: GitHub, Jira, Slack...
+      integrations/         # MCP client connections + typed gateways: GitHub, Jira...
       activity/             # activity log fed by events (used by performance/dashboard)
       mcp_server/           # the app's own MCP server
     modules/
