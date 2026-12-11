@@ -158,3 +158,24 @@ export function useConnectAtlassian() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),
   })
 }
+
+/** The app's own MCP server (S2.8, M2-D18). */
+export function useAppMcpServer() {
+  return useQuery({
+    queryKey: ['mcp_server'],
+    queryFn: () => unwrap(api().GET('/api/v1/mcp_server')),
+  })
+}
+
+/** The Claude Code commands; the HTTP one carries the token, so it's fetched on demand. */
+export function useClaudeCodeCommands() {
+  return useMutation({
+    mutationFn: () => unwrap(api().POST('/api/v1/mcp_server:claude-code-commands')),
+  })
+}
+
+export function useRegenerateAppMcpToken() {
+  return useMutation({
+    mutationFn: () => unwrap(api().POST('/api/v1/mcp_server/token:regenerate')),
+  })
+}

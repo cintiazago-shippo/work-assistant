@@ -22,6 +22,13 @@ class TodoId(EntityId):
     prefix = "todo"
 
 
+class TodoSource(StrEnum):
+    """Where a todo came from when it wasn't typed in the app (M2-D18)."""
+
+    #: The app's MCP server, e.g. Claude Code.
+    MCP = "mcp"
+
+
 class TodoStatus(StrEnum):
     OPEN = "open"
     DONE = "done"
@@ -56,6 +63,16 @@ class TodoAdded(_TodoActivity):
     _verb: ClassVar[str] = "Added"
     due_date: date
     priority: Priority
+    #: None: typed in the app. Defaulted so events stored before S2.8 still load.
+    source: TodoSource | None = None
+
+    def activity(self) -> ActivityRecord:
+        record = super().activity()
+        if self.source is None:
+            return record
+        return ActivityRecord(
+            record.kind, record.item, record.summary, {"source": self.source.value}
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -179,6 +196,7 @@ class Todo(AggregateRoot[TodoId]):
         created_at: datetime,
         completed_at: datetime | None = None,
         deleted_at: datetime | None = None,
+        source: TodoSource | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -195,11 +213,19 @@ class Todo(AggregateRoot[TodoId]):
         self.created_at = created_at
         self.completed_at = completed_at
         self.deleted_at = deleted_at
+        self.source = source
 
     # ------------------------------------------------------------------ creation
 
     @classmethod
-    def add(cls, quick_add: QuickAdd, *, order_key: str, at: datetime) -> "Todo":
+    def add(
+        cls,
+        quick_add: QuickAdd,
+        *,
+        order_key: str,
+        at: datetime,
+        source: TodoSource | None = None,
+    ) -> "Todo":
         todo = cls(
             TodoId.new(),
             title=_clean_title(quick_add.title),
@@ -211,6 +237,7 @@ class Todo(AggregateRoot[TodoId]):
             tags=_clean_tags(quick_add.tags),
             links=quick_add.links,
             created_at=at,
+            source=source,
         )
         todo._record(
             TodoAdded(
@@ -219,6 +246,7 @@ class Todo(AggregateRoot[TodoId]):
                 title=todo.title,
                 due_date=todo.due_date,
                 priority=todo.priority,
+                source=source,
             )
         )
         return todo

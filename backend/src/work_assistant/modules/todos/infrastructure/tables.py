@@ -21,6 +21,7 @@ todos = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("completed_at", DateTime(timezone=True), nullable=True),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
+    Column("source", String(20), nullable=True),  # None: typed in the app; "mcp" (M2-D18)
     Column("version", Integer, nullable=False),
     Index(
         "ix_todos_open_by_due_date",

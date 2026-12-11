@@ -70,6 +70,37 @@ class RecordActivity:
             await uow.commit()
 
 
+@dataclass(frozen=True)
+class LogActivity:
+    summary: str
+    link: str | None = None
+    #: Default: now.
+    happened_at: datetime | None = None
+    source: str | None = None
+
+
+class LogActivityHandler:
+    """Log something by hand as ``activity.manual`` (M2-D18)."""
+
+    def __init__(self, uow: UowFactory, clock: Clock) -> None:
+        self._uow = uow
+        self._clock = clock
+
+    async def __call__(self, cmd: LogActivity) -> ActivityView:
+        now = self._clock.now()
+        entry = ActivityEntry.manual(
+            cmd.summary,
+            happened_at=cmd.happened_at or now,
+            at=now,
+            link=cmd.link,
+            source=cmd.source,
+        )
+        async with self._uow() as uow:
+            await uow.activity.add(entry)
+            await uow.commit()
+        return ActivityView.of(entry)
+
+
 # ------------------------------------------------------------------ queries
 
 

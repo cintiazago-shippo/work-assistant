@@ -1,5 +1,6 @@
 """Use cases of the todos module (F7). Depend only on ports and the domain."""
 
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -8,9 +9,9 @@ from enum import StrEnum
 from work_assistant.modules.todos.application.ports import TodosUnitOfWork
 from work_assistant.modules.todos.domain.order import key_between
 from work_assistant.modules.todos.domain.quick_add import QuickAdd, parse_quick_add
-from work_assistant.modules.todos.domain.todo import Todo, TodoId, TodoStatus
+from work_assistant.modules.todos.domain.todo import Todo, TodoId, TodoSource, TodoStatus
 from work_assistant.shared_kernel.application.ports import Clock
-from work_assistant.shared_kernel.domain.errors import InvariantViolation
+from work_assistant.shared_kernel.domain.errors import InvariantViolation, NotFound
 from work_assistant.shared_kernel.domain.values import ExternalRef, Priority, Tag
 
 type UowFactory = Callable[[], TodosUnitOfWork]
@@ -39,6 +40,8 @@ class TodoView:
     completed_at: datetime | None
     deleted: bool
     version: int
+    #: None: typed in the app; ``mcp``: added through the app's MCP server (M2-D18).
+    source: TodoSource | None = None
 
     @staticmethod
     def of(todo: Todo, today: date) -> "TodoView":
@@ -56,6 +59,7 @@ class TodoView:
             completed_at=todo.completed_at,
             deleted=todo.is_deleted,
             version=todo.version,
+            source=todo.source,
         )
 
 
@@ -106,11 +110,11 @@ class ParseQuickAddHandler(_Handler):
 
 
 class AddTodoHandler(_Handler):
-    async def __call__(self, text: str) -> TodoView:
+    async def __call__(self, text: str, *, source: TodoSource | None = None) -> TodoView:
         parsed = self._parse(text)
         async with self._uow() as uow:
             order_key = key_between(await uow.todos.last_order_key(), None)  # end of list
-            todo = Todo.add(parsed, order_key=order_key, at=self._clock.now())
+            todo = Todo.add(parsed, order_key=order_key, at=self._clock.now(), source=source)
             await uow.todos.add(todo)
             await uow.commit()
         return TodoView.of(todo, self._clock.today())
@@ -265,6 +269,49 @@ class ListTodosHandler(_Handler):
                 case TodoListView.DONE:  # done today
                     todos = await uow.todos.completed_between(*self._day_bounds(today))
         return [TodoView.of(t, today) for t in todos]
+
+
+MAX_CANDIDATES = 5
+
+
+class FindOpenTodoHandler(_Handler):
+    """The one open todo whose id is ``reference``, or whose title contains it (case
+    insensitive; an exact title wins). Used by the MCP server's ``todos_complete``."""
+
+    async def __call__(self, reference: str) -> TodoView:
+        text = " ".join(reference.split())
+        if not text:
+            raise NotFound("say which todo: its id or part of its title")
+        today = self._clock.today()
+        if _is_uuid(text):
+            async with self._uow() as uow:
+                todo = await uow.todos.get(TodoId.parse(text))
+            return TodoView.of(todo, today)
+        async with self._uow() as uow:
+            open_todos = [
+                *await uow.todos.open_due_on_or_before(today),
+                *await uow.todos.open_due_after(today),
+            ]
+        needle = text.casefold()
+        exact = [t for t in open_todos if t.title.casefold() == needle]
+        found = exact or [t for t in open_todos if needle in t.title.casefold()]
+        if not found:
+            raise NotFound(f"no open todo matches {text!r}")
+        if len(found) > 1:
+            titles = "; ".join(f"{t.title} ({t.id})" for t in found[:MAX_CANDIDATES])
+            raise InvariantViolation(
+                f"{len(found)} open todos match {text!r}: {titles}. Use the id.",
+                code="TODO_AMBIGUOUS",
+            )
+        return TodoView.of(found[0], today)
+
+
+def _is_uuid(text: str) -> bool:
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return False
+    return True
 
 
 class GetTodoHandler(_Handler):

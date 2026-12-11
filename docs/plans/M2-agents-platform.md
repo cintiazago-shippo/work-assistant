@@ -28,6 +28,7 @@ Specs: 04 Agents & MCP, 07 Security, ADR-0002 (Claude Agent SDK behind a port),
 | M2-D15 | OAuth tokens and runs (2026-12-10) | **Local proxy**: runs reach OAuth servers through the backend on 127.0.0.1 with a per-run key; the backend adds a fresh token to each call, so long runs keep working and tokens never reach the Claude process. |
 | M2-D16 | GitHub MCP for runs (2026-12-11) | **Read-only**: GitHub's hosted MCP server at its `/readonly` URL plus `X-MCP-Readonly: true` from the proxy; runs read PRs, issues, code and checks; pushes stay with git in the worktree. |
 | M2-D17 | Read-only enforced by the app (2026-12-11) | Servers that can't be limited by scopes (Atlassian lists none) are marked **read-only**: runs may use only tools that read (`readOnlyHint` or a read verb); the approval policy denies the rest and the proxy rejects their calls. |
+| M2-D18 | App MCP server (2026-12-11) | Streamable HTTP (stateless, JSON) on the running backend with a stable Keychain token (regenerable); stdio = a bridge to it (`work-assistant-server mcp`); `activity_log` records `activity.manual`; things added over MCP are tagged `source = mcp`. |
 
 ## Slices (one PR each, in order)
 

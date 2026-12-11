@@ -23,11 +23,12 @@ from sqlalchemy import MetaData
 
 from work_assistant.shared_kernel.application.facades import FacadeKey
 from work_assistant.shared_kernel.application.jobs import JobDefinition
+from work_assistant.shared_kernel.application.mcp_tools import McpTool
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.infrastructure.migrator import MigrationSource
 
-__all__ = ["EventSubscription", "JobDefinition", "Module"]
+__all__ = ["EventSubscription", "JobDefinition", "McpTool", "Module"]
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,10 @@ class Module[C: containers.DeclarativeContainer](ABC):
         Consumers resolve them with ``core.facades().get(KEY)``.
         """
         return {}
+
+    def mcp_tools(self, container: C) -> Sequence[McpTool]:
+        """Tools offered through the app's own MCP server (04 §7), e.g. ``todos_add``."""
+        return ()
 
     async def on_startup(self, container: C) -> None:  # noqa: B027 - optional hook
         """Called once the database is migrated and the job worker runs (e.g. resume work)."""

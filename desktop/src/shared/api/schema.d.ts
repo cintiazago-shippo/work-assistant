@@ -542,6 +542,57 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/mcp_server': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Status */
+    get: operations['getMcpServer']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/mcp_server:claude-code-commands': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Get Commands */
+    post: operations['getClaudeCodeCommands']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/mcp_server/token:regenerate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Regenerate */
+    post: operations['regenerateMcpServerToken']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/goals': {
     parameters: {
       query?: never
@@ -863,6 +914,24 @@ export interface components {
       /** Note */
       note?: string | null
     }
+    /** AppMcpServerResponse */
+    AppMcpServerResponse: {
+      /** Stdio Command */
+      stdio_command: string
+      /** Tools */
+      tools: components['schemas']['AppMcpToolResponse'][]
+      /** Url */
+      url: string
+    }
+    /** AppMcpToolResponse */
+    AppMcpToolResponse: {
+      /** Name */
+      name: string
+      /** Read Only */
+      read_only: boolean
+      /** Title */
+      title: string
+    }
     /**
      * ApprovalDecision
      * @enum {string}
@@ -900,6 +969,13 @@ export interface components {
        * @description The Jira site (setting jira_base_url)
        */
       site_url: string | null
+    }
+    /** ClaudeCodeCommandsResponse */
+    ClaudeCodeCommandsResponse: {
+      /** Http */
+      http: string
+      /** Stdio */
+      stdio: string
     }
     /** ClaudeStatusResponse */
     ClaudeStatusResponse: {
@@ -1484,6 +1560,7 @@ export interface components {
       /** Overdue */
       overdue: boolean
       priority: components['schemas']['Priority']
+      source?: components['schemas']['TodoSource'] | null
       status: components['schemas']['TodoStatus']
       /** Tags */
       tags: string[]
@@ -1492,6 +1569,12 @@ export interface components {
       /** Version */
       version: number
     }
+    /**
+     * TodoSource
+     * @description Where a todo came from when it wasn't typed in the app (M2-D18).
+     * @enum {string}
+     */
+    TodoSource: 'mcp'
     /**
      * TodoStatus
      * @enum {string}
@@ -1586,9 +1669,12 @@ export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryRe
 export type SchemaActivityPage = components['schemas']['ActivityPage']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
+export type SchemaAppMcpServerResponse = components['schemas']['AppMcpServerResponse']
+export type SchemaAppMcpToolResponse = components['schemas']['AppMcpToolResponse']
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
 export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
 export type SchemaAtlassianStatusResponse = components['schemas']['AtlassianStatusResponse']
+export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCodeCommandsResponse']
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
@@ -1632,6 +1718,7 @@ export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
 export type SchemaTodoResponse = components['schemas']['TodoResponse']
+export type SchemaTodoSource = components['schemas']['TodoSource']
 export type SchemaTodoStatus = components['schemas']['TodoStatus']
 export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
 export type SchemaToolResponse = components['schemas']['ToolResponse']
@@ -2666,6 +2753,96 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImportCandidateResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getMcpServer: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AppMcpServerResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getClaudeCodeCommands: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ClaudeCodeCommandsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  regenerateMcpServerToken: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ClaudeCodeCommandsResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

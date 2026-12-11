@@ -6,6 +6,7 @@ from work_assistant.modules.todos.application.use_cases import (
     AddTodoHandler,
     ChangeTodoHandler,
     EditTodoHandler,
+    FindOpenTodoHandler,
     GetTodoHandler,
     ListTodosHandler,
     MoveOverdueToTodayHandler,
@@ -50,6 +51,9 @@ class TodosContainer(containers.DeclarativeContainer):
     )
     list_todos = providers.Factory(
         ListTodosHandler, uow=unit_of_work.provider, clock=core.clock, config=config
+    )
+    find_open_todo = providers.Factory(
+        FindOpenTodoHandler, uow=unit_of_work.provider, clock=core.clock, config=config
     )
     get_todo = providers.Factory(
         GetTodoHandler, uow=unit_of_work.provider, clock=core.clock, config=config

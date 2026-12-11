@@ -8,7 +8,9 @@ from sqlalchemy import MetaData
 from work_assistant.modules.todos.container import TodosContainer
 from work_assistant.modules.todos.domain.todo import EVENT_TYPES
 from work_assistant.modules.todos.infrastructure.tables import metadata
+from work_assistant.modules.todos.interface.mcp import todo_tools
 from work_assistant.modules.todos.interface.router import build_router
+from work_assistant.shared_kernel.application.mcp_tools import McpTool
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.module import JobDefinition, Module
@@ -45,6 +47,14 @@ class TodosModule(Module[TodosContainer]):
     def jobs(self, container: TodosContainer) -> Sequence[JobDefinition]:
         # Daily at 03:30 in the user's timezone: todos deleted more than a week ago (M1-D10).
         return [JobDefinition("todos.purge_deleted", container.purge_deleted(), cron="30 3 * * *")]
+
+    def mcp_tools(self, container: TodosContainer) -> Sequence[McpTool]:
+        return todo_tools(
+            add=container.add_todo(),
+            list_todos=container.list_todos(),
+            find=container.find_open_todo(),
+            change=container.change_todo(),
+        )
 
 
 MODULE = TodosModule()

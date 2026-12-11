@@ -115,6 +115,22 @@ beforeEach(() => {
         cli_version: '2',
       })
     }
+    if (path === '/api/v1/mcp_server') {
+      return json({
+        url: 'http://127.0.0.1:58765/api/v1/mcp_server/mcp',
+        tools: [
+          { name: 'todos_add', title: 'Add a todo', read_only: false },
+          { name: 'todos_list', title: 'List todos', read_only: true },
+        ],
+        stdio_command: "claude mcp add --scope user work-assistant -- '/Apps/wa' mcp",
+      })
+    }
+    if (path === '/api/v1/mcp_server:claude-code-commands') {
+      return json({ http: 'claude mcp add … Bearer tok-1', stdio: 'stdio-command' })
+    }
+    if (path === '/api/v1/mcp_server/token:regenerate') {
+      return json({ http: 'claude mcp add … Bearer tok-2', stdio: 'stdio-command' })
+    }
     if (path === '/api/v1/integrations/atlassian') return json(atlassian)
     if (path === '/api/v1/integrations/atlassian:connect') {
       const added = server('atlassian', {
@@ -489,6 +505,34 @@ describe('Settings → Integrations (specs/04 §6)', () => {
     const row = await within(integrations).findByRole('listitem', { name: 'atlassian' })
     expect(within(row).getByText('Read-only for agent runs')).toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('S2.8: copies the Claude Code commands and regenerates the token after confirming', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const integrations = await section()
+    const card = within(integrations).getByRole('region', {
+      name: 'Use Work Assistant from Claude Code',
+    })
+    expect(await within(card).findByText(/todos_add, todos_list/)).toBeInTheDocument()
+    expect(within(card).getByText(/Bearer ••••/)).toBeInTheDocument()
+    expect(within(card).queryByText(/tok-1/)).not.toBeInTheDocument()
+
+    await userEvent.click(within(card).getByRole('button', { name: 'Copy the HTTP command' }))
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('claude mcp add … Bearer tok-1'))
+    await userEvent.click(within(card).getByRole('button', { name: 'Copy the stdio command' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenLastCalledWith(
+        "claude mcp add --scope user work-assistant -- '/Apps/wa' mcp",
+      ),
+    )
+
+    await userEvent.click(within(card).getByRole('button', { name: 'Regenerate token' }))
+    expect(calls.some((c) => c.path.endsWith('token:regenerate'))).toBe(false)
+    const confirm = within(card).getByRole('group', { name: 'Regenerate token' })
+    expect(within(confirm).getByText(/stops working at once/)).toBeInTheDocument()
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Regenerate and copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('claude mcp add … Bearer tok-2'))
   })
 
   it('M2-D17: a remote server can be made read-only', async () => {

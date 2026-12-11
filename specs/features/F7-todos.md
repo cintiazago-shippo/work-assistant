@@ -36,6 +36,10 @@ Deliberately **not** a project manager (that's Tasks).
 - **Events**: every change emits an event (the quick-add window and the dashboard refresh
   live); only added / completed / reopened / dropped / rescheduled go to the activity log.
 - **TOD-FR-05 in M1**: external links only; links to app items arrive with those modules.
+- **TOD-FR-09 (S2.8, M2-D18)**: `todos_add` uses the same quick-add syntax and links;
+  `todos_list` the same views; `todos_complete` takes an id or a part of the title that
+  matches exactly one open todo. Todos added this way have `source = mcp` and the row shows
+  "via Claude Code". Details in 04 §7.
 - **Keyboard** (Todos page): `⌘N` focuses quick add; in the list ↑/↓ or j/k move, Space/x
   checks, Enter/e edits (title, priority, date — tags and notes are changed by retyping
   them, e.g. `#tag`), Delete removes with Undo (also `⌘Z`),

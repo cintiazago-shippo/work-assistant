@@ -203,6 +203,47 @@
         "title": "AnswerApprovalRequest",
         "type": "object"
       },
+      "AppMcpServerResponse": {
+        "properties": {
+          "stdio_command": {
+            "title": "Stdio Command",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/AppMcpToolResponse"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["url", "tools", "stdio_command"],
+        "title": "AppMcpServerResponse",
+        "type": "object"
+      },
+      "AppMcpToolResponse": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "read_only": {
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["name", "title", "read_only"],
+        "title": "AppMcpToolResponse",
+        "type": "object"
+      },
       "ApprovalDecision": {
         "enum": ["approved", "denied"],
         "title": "ApprovalDecision",
@@ -311,6 +352,21 @@
         },
         "required": ["site_url", "server"],
         "title": "AtlassianStatusResponse",
+        "type": "object"
+      },
+      "ClaudeCodeCommandsResponse": {
+        "properties": {
+          "http": {
+            "title": "Http",
+            "type": "string"
+          },
+          "stdio": {
+            "title": "Stdio",
+            "type": "string"
+          }
+        },
+        "required": ["http", "stdio"],
+        "title": "ClaudeCodeCommandsResponse",
         "type": "object"
       },
       "ClaudeStatusResponse": {
@@ -1880,6 +1936,16 @@
           "priority": {
             "$ref": "#/components/schemas/Priority"
           },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodoSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/TodoStatus"
           },
@@ -1916,6 +1982,12 @@
         ],
         "title": "TodoResponse",
         "type": "object"
+      },
+      "TodoSource": {
+        "description": "Where a todo came from when it wasn't typed in the app (M2-D18).",
+        "enum": ["mcp"],
+        "title": "TodoSource",
+        "type": "string"
       },
       "TodoStatus": {
         "enum": ["open", "done", "dropped"],
@@ -3759,6 +3831,108 @@
         },
         "summary": "Import Items",
         "tags": ["integrations"]
+      }
+    },
+    "/api/v1/mcp_server": {
+      "get": {
+        "operationId": "getMcpServer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppMcpServerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Status",
+        "tags": ["mcp_server"]
+      }
+    },
+    "/api/v1/mcp_server/token:regenerate": {
+      "post": {
+        "operationId": "regenerateMcpServerToken",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeCommandsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Regenerate",
+        "tags": ["mcp_server"]
+      }
+    },
+    "/api/v1/mcp_server:claude-code-commands": {
+      "post": {
+        "operationId": "getClaudeCodeCommands",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeCommandsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Commands",
+        "tags": ["mcp_server"]
       }
     },
     "/api/v1/performance/goals": {

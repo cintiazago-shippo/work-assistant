@@ -7,7 +7,7 @@ from sqlalchemy import RowMapping, Select, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.todos.application.ports import TodoRepository
-from work_assistant.modules.todos.domain.todo import Todo, TodoId, TodoStatus
+from work_assistant.modules.todos.domain.todo import Todo, TodoId, TodoSource, TodoStatus
 from work_assistant.modules.todos.infrastructure.tables import todos
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
 from work_assistant.shared_kernel.domain.values import ExternalRef, ExternalSystem, Priority, Tag
@@ -107,6 +107,7 @@ def _columns(todo: Todo) -> dict[str, Any]:
         "created_at": todo.created_at,
         "completed_at": todo.completed_at,
         "deleted_at": todo.deleted_at,
+        "source": None if todo.source is None else todo.source.value,
         "version": todo.version,
     }
 
@@ -128,6 +129,7 @@ def _to_domain(row: RowMapping) -> Todo:
         created_at=row["created_at"],
         completed_at=row["completed_at"],
         deleted_at=row["deleted_at"],
+        source=None if row["source"] is None else TodoSource(row["source"]),
         version=row["version"],
     )
 

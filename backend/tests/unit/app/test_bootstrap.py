@@ -34,8 +34,11 @@ def test_bootstrap_registers_events_and_handlers_of_enabled_modules() -> None:
         "activity",
         "agents",
         "integrations",
+        "mcp_server",
         "bookmarks",
     ]
+    tools = application.core.mcp_tools()
+    assert tools.get("activity_log") is not None  # platform tools; no table, no migrations
     assert application.core.event_registry().is_registered(BookmarkSaved.event_type)
     assert [s.schema for s in application.migration_sources()] == [
         "core",
@@ -50,7 +53,12 @@ def test_disabled_modules_are_not_wired_but_still_migrated() -> None:
     application = bootstrap(settings(enabled_modules=[]), EXAMPLE)
 
     # Platform contexts are always on; enabled_modules only selects feature modules.
-    assert [m.module.name for m in application.modules] == ["activity", "agents", "integrations"]
+    assert [m.module.name for m in application.modules] == [
+        "activity",
+        "agents",
+        "integrations",
+        "mcp_server",
+    ]
     assert not application.core.event_registry().is_registered(BookmarkSaved.event_type)
     assert [s.schema for s in application.migration_sources()] == [
         "core",

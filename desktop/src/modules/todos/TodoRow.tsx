@@ -155,6 +155,14 @@ export function TodoRow({
               #{tag}
             </span>
           ))}
+          {todo.source === 'mcp' && (
+            <span
+              className="shrink-0 text-xs text-zinc-400"
+              title="Added through the app's MCP server"
+            >
+              via Claude Code
+            </span>
+          )}
           <PriorityBadge priority={todo.priority} />
           {showDue && (
             <span

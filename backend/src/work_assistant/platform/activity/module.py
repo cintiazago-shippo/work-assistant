@@ -12,8 +12,10 @@ from work_assistant.platform.activity.api import ACTIVITY_QUERIES
 from work_assistant.platform.activity.container import ActivityContainer
 from work_assistant.platform.activity.domain.entry import ActivityRecorded
 from work_assistant.platform.activity.infrastructure.tables import metadata
+from work_assistant.platform.activity.interface.mcp import activity_tools
 from work_assistant.platform.activity.interface.router import build_router
 from work_assistant.shared_kernel.application.facades import FacadeKey
+from work_assistant.shared_kernel.application.mcp_tools import McpTool
 from work_assistant.shared_kernel.domain.activity import ActivityEvent
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
@@ -42,6 +44,9 @@ class ActivityModule(Module[ActivityContainer]):
 
     def facades(self, container: ActivityContainer) -> Mapping[FacadeKey[Any], object]:
         return {ACTIVITY_QUERIES: container.queries()}
+
+    def mcp_tools(self, container: ActivityContainer) -> Sequence[McpTool]:
+        return activity_tools(log=container.log_activity())
 
 
 MODULE = ActivityModule()
