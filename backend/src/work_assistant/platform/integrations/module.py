@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
-from work_assistant.platform.integrations.api import GITHUB, MCP_SERVERS
+from work_assistant.platform.integrations.api import GITHUB, JIRA, MCP_SERVERS
 from work_assistant.platform.integrations.container import IntegrationsContainer
 from work_assistant.platform.integrations.domain.connection import EVENT_TYPES
 from work_assistant.platform.integrations.infrastructure.checks import CHECK_JOB
@@ -50,6 +50,8 @@ class IntegrationsModule(Module[IntegrationsContainer]):
                 sign_out=container.sign_out(),
                 github_status=container.github_status(),
                 connect_github=container.connect_github(),
+                atlassian_status=container.atlassian_status(),
+                connect_atlassian=container.connect_atlassian(),
             ),
             build_proxy_router(container.proxy()),
         ]
@@ -62,7 +64,11 @@ class IntegrationsModule(Module[IntegrationsContainer]):
         return [JobDefinition(CHECK_JOB, container.check_job(), retries=1)]
 
     def facades(self, container: IntegrationsContainer) -> Mapping[FacadeKey[Any], object]:
-        return {MCP_SERVERS: container.mcp_servers(), GITHUB: container.github()}
+        return {
+            MCP_SERVERS: container.mcp_servers(),
+            GITHUB: container.github(),
+            JIRA: container.jira(),
+        }
 
     async def on_startup(self, container: IntegrationsContainer) -> None:
         await container.check_all()()

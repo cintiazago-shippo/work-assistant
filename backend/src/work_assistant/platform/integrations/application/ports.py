@@ -163,6 +163,10 @@ class ProxyUpstream:
     token_source: TokenSource | None = None
     #: Stored header values, added by the proxy (they never reach the run).
     headers: Mapping[str, str] = field(default_factory=dict)
+    #: Refuse ``tools/call`` of tools that don't read (M2-D17).
+    read_only: bool = False
+    #: Tools the server marked ``readOnlyHint`` at the last check (also allowed).
+    read_tools: frozenset[str] = frozenset()
 
 
 class McpProxyGrants(Protocol):
@@ -269,3 +273,49 @@ class GitHubRateLimited(InvariantViolation):
         when = f" until {reset_at:%H:%M} UTC" if reset_at else ""
         super().__init__(f"GitHub's rate limit is used up{when}")
         self.reset_at = reset_at
+
+
+# ----------------------------------------------------------------------------- Atlassian (S2.7)
+
+
+class JiraNotConnected(InvariantViolation):
+    """Atlassian isn't connected or needs sign-in."""
+
+
+class McpToolError(Exception):
+    """A tool answered with an error (``isError``)."""
+
+
+class McpToolCaller(Protocol):
+    async def call(self, target: OAuthTarget, tool: str, arguments: Mapping[str, object]) -> object:
+        """Call a tool with the stored sign-in and return its JSON result. Raises
+        ``McpToolError`` (tool error), ``JiraNotConnected`` (needs sign-in / unreachable)."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class JiraIssue:
+    key: str
+    summary: str
+    status: str
+    #: To Do | In Progress | Done
+    status_category: str
+    issue_type: str | None
+    priority: str | None
+    assignee: str | None
+    project: str | None
+    labels: tuple[str, ...]
+    url: str
+    updated_at: datetime | None
+
+
+class JiraGateway(Protocol):
+    """Jira through Atlassian's MCP server and the app's sign-in (S2.7)."""
+
+    async def issue(self, key: str) -> JiraIssue:
+        """Raises ``NotFound`` or ``JiraNotConnected``."""
+        ...
+
+    async def my_open_issues(self) -> list[JiraIssue]:
+        """Assigned to me, not done, most recently updated first (up to 50)."""
+        ...

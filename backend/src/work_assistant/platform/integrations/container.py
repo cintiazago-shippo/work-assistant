@@ -4,6 +4,12 @@ from typing import ClassVar
 
 from dependency_injector import containers, providers
 
+from work_assistant.platform.integrations.application.atlassian import (
+    AtlassianConfig,
+    AtlassianStatusHandler,
+    ConnectAtlassianHandler,
+    JiraService,
+)
 from work_assistant.platform.integrations.application.github import (
     ConnectGitHubHandler,
     GitHubConfig,
@@ -38,6 +44,7 @@ from work_assistant.platform.integrations.infrastructure.repository import (
     SqlIntegrationsUnitOfWork,
 )
 from work_assistant.platform.integrations.infrastructure.secrets import KeychainSecretStore
+from work_assistant.platform.integrations.infrastructure.tool_caller import OAuthMcpToolCaller
 
 
 class IntegrationsContainer(containers.DeclarativeContainer):
@@ -104,5 +111,24 @@ class IntegrationsContainer(containers.DeclarativeContainer):
         "gateway": github,
         "config": github_config,
     }
+    atlassian_config = providers.Singleton(
+        AtlassianConfig,
+        mcp_url=core.config.provided["atlassian_mcp_url"],
+        site_url=core.config.provided["jira_base_url"],
+    )
+    _atlassian_deps: ClassVar[dict[str, object]] = {
+        "uow": unit_of_work.provider,
+        "clock": core.clock,
+        "checks": checks,
+        "config": atlassian_config,
+    }
+    atlassian_status = providers.Factory(AtlassianStatusHandler, **_atlassian_deps)
+    connect_atlassian = providers.Factory(ConnectAtlassianHandler, **_atlassian_deps)
+    jira = providers.Singleton(
+        JiraService,
+        uow=unit_of_work.provider,
+        caller=providers.Singleton(OAuthMcpToolCaller),
+        config=atlassian_config,
+    )
     github_status = providers.Factory(GitHubStatusHandler, **_github_deps)
     connect_github = providers.Factory(ConnectGitHubHandler, **_github_deps)

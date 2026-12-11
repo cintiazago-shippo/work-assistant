@@ -14,6 +14,9 @@ Status: Draft
 - Repositories live in `infrastructure`, return domain aggregates, one repository per aggregate.
 - Unit of Work wraps a transaction; domain events are written to `core.outbox` in the same
   transaction; a dispatcher publishes them after commit (at-least-once; handlers idempotent).
+  The dispatcher loop is woken by a notify after each commit and otherwise polls. It clears
+  the wakeup flag *before* dispatching a batch, so a notify that arrives mid-batch triggers
+  another pass right away instead of waiting a full poll interval (fixed in S2.7).
 - Read models for dashboards/lists can use SQL views or dedicated query services
   (no aggregate hydration needed).
 - Optimistic locking via `version` column.

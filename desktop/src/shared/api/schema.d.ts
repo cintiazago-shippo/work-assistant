@@ -302,6 +302,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/integrations/atlassian': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Atlassian
+     * @description The Jira site and the atlassian MCP server (S2.7).
+     */
+    get: operations['getAtlassianStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/atlassian:connect': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Connect Atlassian
+     * @description Add (or adopt) Atlassian's MCP server, read-only for runs (M2-D17); sign in next.
+     */
+    post: operations['connectAtlassian']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/integrations/github': {
     parameters: {
       query?: never
@@ -806,6 +846,12 @@ export interface components {
       oauth: boolean
       /** Oauth Client Id */
       oauth_client_id?: string | null
+      /**
+       * Read Only
+       * @description Runs may use only tools that read
+       * @default false
+       */
+      read_only: boolean
       transport: components['schemas']['Transport']
       /** Url */
       url?: string | null
@@ -844,6 +890,16 @@ export interface components {
       requested_at: string
       /** Tool */
       tool: string
+    }
+    /** AtlassianStatusResponse */
+    AtlassianStatusResponse: {
+      /** @description The atlassian MCP server, once added */
+      server: components['schemas']['McpServerResponse'] | null
+      /**
+       * Site Url
+       * @description The Jira site (setting jira_base_url)
+       */
+      site_url: string | null
     }
     /** ClaudeStatusResponse */
     ClaudeStatusResponse: {
@@ -1116,6 +1172,11 @@ export interface components {
        * @description Granted at the last sign-in
        */
       oauth_scopes: string | null
+      /**
+       * Read Only
+       * @description Runs may use only tools that read (M2-D17)
+       */
+      read_only: boolean
       source: components['schemas']['SourceKind']
       /** Source Name */
       source_name: string | null
@@ -1482,6 +1543,8 @@ export interface components {
       oauth?: boolean | null
       /** Oauth Client Id */
       oauth_client_id?: string | null
+      /** Read Only */
+      read_only?: boolean | null
       transport?: components['schemas']['Transport'] | null
       /** Url */
       url?: string | null
@@ -1525,6 +1588,7 @@ export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
 export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
+export type SchemaAtlassianStatusResponse = components['schemas']['AtlassianStatusResponse']
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
@@ -2156,6 +2220,66 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getAtlassianStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AtlassianStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  connectAtlassian: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AtlassianStatusResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

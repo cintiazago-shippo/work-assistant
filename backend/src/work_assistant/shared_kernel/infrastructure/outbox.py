@@ -204,11 +204,13 @@ class OutboxDispatcher:
 
     async def _run(self) -> None:
         while True:
+            # Clear before dispatching, not after: a notify() that lands while a batch is
+            # being dispatched must wake the next wait instead of being erased by it.
+            self._wakeup.clear()
             try:
                 while await self.dispatch_pending() == self._batch_size:
                     pass  # full batch: keep draining
             except Exception as exc:  # never let the loop die
                 log.exception("outbox.loop_error", error=repr(exc))
-            self._wakeup.clear()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wakeup.wait(), timeout=self._poll_interval)

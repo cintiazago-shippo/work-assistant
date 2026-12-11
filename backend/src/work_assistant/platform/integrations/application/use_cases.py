@@ -63,6 +63,8 @@ class McpServerView:
     oauth_scopes: str | None
     #: ``gh``: authenticated with the ``gh`` CLI's token (S2.6).
     token_source: str | None
+    #: Runs may use only tools that read (M2-D17).
+    read_only: bool
     source: str
     source_path: str | None
     source_name: str | None
@@ -92,6 +94,7 @@ class McpServerView:
             oauth_client_id=spec.oauth.client_id,
             oauth_scopes=spec.oauth.scopes,
             token_source=spec.token_source.value if spec.token_source else None,
+            read_only=spec.read_only,
             source=c.source.kind.value,
             source_path=c.source.path,
             source_name=c.source.name,
@@ -177,6 +180,7 @@ class AddServer:
     headers: Sequence[SecretInput] = ()
     oauth: bool = False
     oauth_client_id: str | None = None
+    read_only: bool = False
 
 
 def _transport(raw: str) -> Transport:
@@ -200,6 +204,7 @@ def _spec(
     oauth_client_id: str | None,
     oauth_scopes: str | None = None,
     token_source: TokenSource | None = None,
+    read_only: bool = False,
 ) -> ConnectionSpec:
     remote = transport.remote
     return ConnectionSpec(
@@ -215,6 +220,7 @@ def _spec(
         header_names=tuple(headers) if remote else (),
         oauth=OAuthSettings(oauth, (oauth_client_id or "").strip() or None, oauth_scopes),
         token_source=token_source,
+        read_only=read_only and remote,
     )
 
 
@@ -233,6 +239,7 @@ class AddServerHandler(_Handler):
             headers=headers,
             oauth=cmd.oauth,
             oauth_client_id=cmd.oauth_client_id,
+            read_only=cmd.read_only,
         )
         connection = McpConnection.add(spec, source=Source(), at=self._clock.now())
         async with self._uow() as uow:
@@ -272,6 +279,7 @@ class UpdateServer:
     headers: Sequence[SecretInput] | None = None
     oauth: bool | None = None
     oauth_client_id: str | None = None
+    read_only: bool | None = None
     enabled: bool | None = None
 
 
@@ -314,6 +322,7 @@ class UpdateServerHandler(_Handler):
                     ),
                     oauth_scopes=old.oauth.scopes,
                     token_source=old.token_source,
+                    read_only=cmd.read_only if cmd.read_only is not None else old.read_only,
                 )
                 connection.change(spec, at=now)
                 recheck = True
@@ -331,7 +340,9 @@ class UpdateServerHandler(_Handler):
 
 def _changes_spec(cmd: UpdateServer) -> bool:
     fields = (cmd.name, cmd.transport, cmd.command, cmd.args, cmd.cwd, cmd.url, cmd.env)
-    return any(f is not None for f in (*fields, cmd.headers, cmd.oauth, cmd.oauth_client_id))
+    return any(
+        f is not None for f in (*fields, cmd.headers, cmd.oauth, cmd.oauth_client_id, cmd.read_only)
+    )
 
 
 class RemoveServerHandler(_Handler):
@@ -683,6 +694,9 @@ class ResolvedServers:
     read_only_tools: frozenset[str] = frozenset()
     #: Requested servers that can't be used now, with the reason.
     skipped: tuple[tuple[str, str], ...] = ()
+    #: ``mcp__<server>__<tool>`` a run may not use: tools of read-only servers that write
+    #: (M2-D17). The proxy also refuses them, including ones it hasn't seen in a check.
+    blocked_tools: frozenset[str] = frozenset()
 
 
 class McpServersService(_Handler):
@@ -704,6 +718,7 @@ class McpServersService(_Handler):
         async with self._uow() as uow:
             connections = {c.name: c for c in await uow.connections.all()}
         upstreams: dict[str, ProxyUpstream] = {}
+        blocked: set[str] = set()
         servers: list[ResolvedServer] = []
         read_only: set[str] = set()
         skipped: list[tuple[str, str]] = []
@@ -735,6 +750,8 @@ class McpServersService(_Handler):
                     client_id=connection.spec.oauth.client_id,
                     token_source=connection.spec.token_source,
                     headers=dict(secrets.headers),
+                    read_only=connection.spec.read_only,
+                    read_tools=frozenset(t.name for t in connection.health.tools if t.read_only),
                 )
                 servers.append(ResolvedServer(name=name, transport="http"))
             else:
@@ -751,10 +768,13 @@ class McpServersService(_Handler):
                     )
                 )
             read_only |= {f"mcp__{name}__{t.name}" for t in connection.health.tools if t.read_only}
+            blocked |= {f"mcp__{name}__{tool}" for tool in connection.blocked_tools}
         if upstreams and run_id is not None:
             urls = self._proxy.open(run_id, upstreams)
             servers = [replace(s, url=urls[s.name]) if s.name in urls else s for s in servers]
-        return ResolvedServers(tuple(servers), frozenset(read_only), tuple(skipped))
+        return ResolvedServers(
+            tuple(servers), frozenset(read_only - blocked), tuple(skipped), frozenset(blocked)
+        )
 
     async def release(self, run_id: str) -> None:
         """The run ended: its proxy URLs stop working."""

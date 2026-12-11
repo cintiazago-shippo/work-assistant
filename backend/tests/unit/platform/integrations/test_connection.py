@@ -173,3 +173,20 @@ def test_a_gh_server_answering_401_is_not_switched_to_oauth() -> None:
     c.record_check(HealthStatus.NEEDS_SIGN_IN, at=NOW)
     assert not c.spec.oauth.enabled
     assert c.proxied
+
+
+def test_m2_d17_read_only_servers_block_their_known_write_tools() -> None:
+    c = McpConnection.add(
+        ConnectionSpec(name="atlassian", endpoint=REMOTE, read_only=True),
+        source=Source(),
+        at=NOW,
+    )
+    c.record_check(
+        HealthStatus.CONNECTED,
+        at=NOW,
+        tools=[McpTool("getJiraIssue"), McpTool("createJiraIssue"), McpTool("odd", read_only=True)],
+    )
+    assert c.blocked_tools == ("createJiraIssue",)
+    assert c.proxied
+    with pytest.raises(InvalidValue, match="read-only"):
+        ConnectionSpec(name="x", endpoint=STDIO, read_only=True)

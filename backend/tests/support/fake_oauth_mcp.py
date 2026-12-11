@@ -12,7 +12,7 @@ import secrets
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -55,7 +55,7 @@ def _challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
-def build_app(state: FakeOAuthState) -> Any:
+def new_relic_tools() -> MCPServer:
     mcp = MCPServer("fake-newrelic")
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
@@ -68,6 +68,11 @@ def build_app(state: FakeOAuthState) -> Any:
         """Create an alert."""
         return f"created {name}"
 
+    return mcp
+
+
+def build_app(state: FakeOAuthState, mcp: MCPServer | None = None) -> Any:
+    mcp = mcp or new_relic_tools()
     app = mcp.streamable_http_app(host="127.0.0.1", stateless_http=False)
 
     async def protected_resource(request: Request) -> Response:
@@ -187,13 +192,21 @@ def free_port() -> int:
 
 
 @contextmanager
-def running_fake_oauth_mcp() -> Iterator[FakeOAuthState]:
-    """Start the server; ``state.base_url`` is its address (the MCP endpoint is ``/mcp``)."""
+def running_fake_oauth_mcp(
+    tools: Callable[[FakeOAuthState], MCPServer] | None = None,
+) -> Iterator[FakeOAuthState]:
+    """Start the server; ``state.base_url`` is its address (the MCP endpoint is ``/mcp``).
+    ``tools`` builds the MCP server behind the sign-in (default: New Relic-like)."""
     state = FakeOAuthState()
     port = free_port()
     state.base_url = f"http://127.0.0.1:{port}"
     server = uvicorn.Server(
-        uvicorn.Config(build_app(state), host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.Config(
+            build_app(state, tools(state) if tools else None),
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
+        )
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

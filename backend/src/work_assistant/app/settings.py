@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     jira_base_url: str | None = "https://shippo.atlassian.net"
     #: GitHub REST API (S2.6); tests point it at a fake.
     github_api_url: str = "https://api.github.com"
+    #: Atlassian's remote MCP server (S2.7); read-only for runs (M2-D17).
+    atlassian_mcp_url: str = "https://mcp.atlassian.com/v2/mcp"
     #: GitHub's hosted MCP server, read-only for runs (M2-D16).
     github_mcp_url: str = "https://api.githubcopilot.com/mcp/readonly"
     #: Agent runs at the same time; more wait in the queue (specs/04 §4).

@@ -101,3 +101,10 @@ def test_tools_the_server_marks_read_only_are_allowed() -> None:
 
 def test_unknown_tools_ask() -> None:
     assert verdict("SomethingNew") is Verdict.ASK
+
+
+def test_m2_d17_write_tools_of_read_only_servers_are_denied() -> None:
+    tool = "mcp__atlassian__createJiraIssue"
+    denied = decide(tool, {}, workspace="/w", blocked_tools=frozenset({tool}))
+    assert denied.verdict is Verdict.DENY
+    assert "atlassian is read-only" in denied.reason

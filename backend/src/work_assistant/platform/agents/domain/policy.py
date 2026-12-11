@@ -64,6 +64,7 @@ def decide(
     workspace: str | None,
     shell_allowlist: Sequence[str] = (),
     read_only_tools: frozenset[str] = frozenset(),
+    blocked_tools: frozenset[str] = frozenset(),
 ) -> PolicyDecision:
     if tool in READ_TOOLS:
         return PolicyDecision(Verdict.ALLOW, "read", "reading is always allowed")
@@ -73,10 +74,19 @@ def decide(
     if tool == "Bash":
         return _shell(str(tool_input.get("command", "")), workspace, shell_allowlist)
     if tool.startswith("mcp__"):
-        if tool in read_only_tools:
-            return PolicyDecision(Verdict.ALLOW, "read", "the server marks this tool read-only")
-        return _mcp(tool)
+        return _mcp_tool(tool, read_only_tools, blocked_tools)
     return PolicyDecision(Verdict.ASK, tool, f"{tool} is not covered by the policy")
+
+
+def _mcp_tool(
+    tool: str, read_only_tools: frozenset[str], blocked_tools: frozenset[str]
+) -> PolicyDecision:
+    if tool in blocked_tools:  # a read-only server's tool that writes (M2-D17)
+        server = tool.split("__")[1] if tool.count("__") >= 2 else "this server"
+        return PolicyDecision(Verdict.DENY, "write", f"{server} is read-only for agent runs")
+    if tool in read_only_tools:
+        return PolicyDecision(Verdict.ALLOW, "read", "the server marks this tool read-only")
+    return _mcp(tool)
 
 
 def _inside(path: str, workspace: str) -> bool:

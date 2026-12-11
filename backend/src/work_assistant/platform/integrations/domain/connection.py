@@ -13,6 +13,7 @@ from enum import StrEnum
 from typing import ClassVar
 from urllib.parse import urlsplit
 
+from work_assistant.platform.integrations.domain.tools import is_read_tool
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue
 from work_assistant.shared_kernel.domain.events import DomainEvent
@@ -245,6 +246,8 @@ class ConnectionSpec:
     header_names: tuple[str, ...] = ()
     oauth: OAuthSettings = field(default_factory=OAuthSettings)
     token_source: TokenSource | None = None
+    #: Runs may use only tools that read (M2-D17); enforced by the policy and the proxy.
+    read_only: bool = False
 
     def __post_init__(self) -> None:
         check_name(self.name)
@@ -255,6 +258,10 @@ class ConnectionSpec:
                 raise InvalidValue("headers are only for remote servers")
             if self.oauth.enabled:
                 raise InvalidValue("sign-in (OAuth) is only for remote servers")
+        if self.read_only and self.endpoint.transport is not Transport.HTTP:
+            raise InvalidValue(
+                "read-only is for streamable HTTP servers (they go through the proxy)"
+            )
         if self.token_source is not None:
             if self.endpoint.transport is not Transport.HTTP:
                 raise InvalidValue("a token from gh is only for streamable HTTP servers")
@@ -387,7 +394,14 @@ class McpConnection(AggregateRoot[ConnectionId]):
     @property
     def proxied(self) -> bool:
         """Runs reach it through the local proxy, which adds its token (M2-D15)."""
-        return self.spec.oauth.enabled or self.spec.token_source is not None
+        return self.spec.oauth.enabled or self.spec.token_source is not None or self.spec.read_only
+
+    @property
+    def blocked_tools(self) -> tuple[str, ...]:
+        """Known tools a run may not use (read-only servers: the ones that don't read)."""
+        if not self.spec.read_only:
+            return ()
+        return tuple(t.name for t in self.health.tools if not is_read_tool(t.name, t.read_only))
 
     @property
     def usable(self) -> bool:

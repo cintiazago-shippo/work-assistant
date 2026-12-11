@@ -346,6 +346,7 @@ class _Session:
             workspace=self._workspace.path,
             shell_allowlist=self._profile.shell_allowlist,
             read_only_tools=self._mcp.read_only_tools,
+            blocked_tools=self._mcp.blocked_tools,
         )
 
     async def authorize(

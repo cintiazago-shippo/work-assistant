@@ -675,3 +675,22 @@ async def test_a_sign_in_finishing_during_a_check_is_not_lost(
     assert raced
     (view,) = await world.list()
     assert view.oauth_scopes == "observability:read offline_access"
+
+
+async def test_m2_d17_resolving_a_read_only_server_lists_its_blocked_tools(world: World) -> None:
+    view = await world.add(
+        AddServer(
+            name="atlassian",
+            transport="http",
+            url="https://mcp.atlassian.com/v2/mcp",
+            read_only=True,
+        )
+    )
+    world.probe.outcome = ProbeOutcome(
+        HealthStatus.CONNECTED, [McpTool("getJiraIssue"), McpTool("createJiraIssue")]
+    )
+    await world.check(view.id)
+    resolved = await world.servers.resolve(["atlassian"], "run-1")
+    assert resolved.blocked_tools == frozenset({"mcp__atlassian__createJiraIssue"})
+    upstream = world.proxy.open_runs["run-1"]["atlassian"]
+    assert upstream.read_only
