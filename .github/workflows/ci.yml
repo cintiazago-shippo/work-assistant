@@ -44,7 +44,7 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13 && uv sync --frozen --group build
         working-directory: backend
       - run: make backend-binary
@@ -116,7 +116,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13
       - run: uv sync --frozen
       - name: Lint
@@ -160,7 +160,7 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
       - uses: actions/setup-node@v4
@@ -201,7 +201,7 @@ jobs:
       WA_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
       - uses: actions/setup-node@v4
@@ -234,7 +234,7 @@ jobs:
       WA_DATABASE_URL: postgresql+psycopg://work_assistant:work_assistant@localhost:5432/work_assistant_e2e
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.13 && uv sync --frozen
         working-directory: backend
       - uses: actions/setup-node@v4
