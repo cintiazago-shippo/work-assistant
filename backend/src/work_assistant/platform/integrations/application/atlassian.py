@@ -1,0 +1,248 @@
+"""Atlassian in Integrations (S2.7): the `atlassian` MCP server — OAuth sign-in (M2-D11),
+read-only for runs (M2-D17) — and the Jira gateway on top of it."""
+
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Any
+from urllib.parse import urlsplit
+
+from work_assistant.platform.integrations.application.ports import (
+    CheckQueue,
+    IntegrationsUnitOfWork,
+    JiraIssue,
+    JiraNotConnected,
+    McpToolCaller,
+    McpToolError,
+    OAuthTarget,
+)
+from work_assistant.platform.integrations.application.use_cases import McpServerView
+from work_assistant.platform.integrations.domain.connection import (
+    ConnectionSpec,
+    Endpoint,
+    HealthStatus,
+    McpConnection,
+    OAuthSettings,
+    Source,
+    Transport,
+)
+from work_assistant.shared_kernel.application.ports import Clock
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation, NotFound
+
+ATLASSIAN_SERVER = "atlassian"
+ATLASSIAN_HOST = "mcp.atlassian.com"
+ISSUE_KEY = re.compile(r"^[A-Z][A-Z0-9_]{0,19}-[0-9]{1,9}$")
+MY_OPEN_ISSUES = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
+MAX_OPEN_ISSUES = 50
+
+
+@dataclass(frozen=True, slots=True)
+class AtlassianConfig:
+    mcp_url: str
+    #: e.g. ``https://shippo.atlassian.net`` (setting ``jira_base_url``)
+    site_url: str | None
+
+    @property
+    def site(self) -> str | None:
+        """The host tools take as ``cloudId``: ``shippo.atlassian.net``."""
+        return urlsplit(self.site_url).hostname if self.site_url else None
+
+
+@dataclass(frozen=True, slots=True)
+class AtlassianStatusView:
+    site_url: str | None
+    server: McpServerView | None
+
+
+def _is_atlassian(connection: McpConnection) -> bool:
+    url = connection.spec.endpoint.url
+    return bool(url) and urlsplit(url).hostname == ATLASSIAN_HOST
+
+
+async def _find(uow: IntegrationsUnitOfWork, mcp_url: str) -> McpConnection | None:
+    """The connection for Atlassian: one at ``mcp.atlassian.com``, or at the configured
+    MCP URL's host and port."""
+    where = urlsplit(mcp_url).netloc
+    for connection in await uow.connections.all():
+        url = connection.spec.endpoint.url
+        if _is_atlassian(connection) or (url and urlsplit(url).netloc == where):
+            return connection
+    return None
+
+
+class _AtlassianHandler:
+    def __init__(
+        self,
+        *,
+        uow: Callable[[], IntegrationsUnitOfWork],
+        clock: Clock,
+        checks: CheckQueue,
+        config: AtlassianConfig,
+    ) -> None:
+        self._uow = uow
+        self._clock = clock
+        self._checks = checks
+        self._config = config
+
+    async def _status(self) -> AtlassianStatusView:
+        async with self._uow() as uow:
+            server = await _find(uow, self._config.mcp_url)
+        return AtlassianStatusView(
+            self._config.site_url, McpServerView.of(server) if server else None
+        )
+
+
+class AtlassianStatusHandler(_AtlassianHandler):
+    async def __call__(self) -> AtlassianStatusView:
+        return await self._status()
+
+
+class ConnectAtlassianHandler(_AtlassianHandler):
+    """Add the read-only `atlassian` server — or adopt one already pointing at Atlassian's
+    MCP (e.g. imported from Claude Code): it moves to the v2 URL, signs in with OAuth and
+    becomes read-only. Signing in is the next step (S2.5)."""
+
+    async def __call__(self) -> AtlassianStatusView:
+        now = self._clock.now()
+        async with self._uow() as uow:
+            connection = await _find(uow, self._config.mcp_url)
+            if connection is None:
+                if await uow.connections.by_name(ATLASSIAN_SERVER) is not None:
+                    raise InvariantViolation(
+                        f"a server called {ATLASSIAN_SERVER!r} already exists and isn't "
+                        "Atlassian's: remove or rename it to connect Atlassian"
+                    )
+                connection = McpConnection.add(self._spec(None), source=Source(), at=now)
+                await uow.connections.add(connection)
+            else:
+                spec = self._spec(connection.spec)
+                if spec != connection.spec:
+                    connection.change(spec, at=now)
+                connection.set_enabled(True, at=now)
+                await uow.connections.save(connection)
+            await uow.commit()
+        await self._checks.check_later(connection.id)
+        return await self._status()
+
+    def _spec(self, old: ConnectionSpec | None) -> ConnectionSpec:
+        endpoint = Endpoint(Transport.HTTP, url=self._config.mcp_url)
+        if old is None:
+            return ConnectionSpec(
+                name=ATLASSIAN_SERVER, endpoint=endpoint, oauth=OAuthSettings(True), read_only=True
+            )
+        return replace(
+            old,
+            endpoint=endpoint,
+            env_names=(),
+            oauth=replace(old.oauth, enabled=True),
+            token_source=None,
+            read_only=True,
+        )
+
+
+# ----------------------------------------------------------------------------- Jira
+
+
+class JiraService:
+    """Implements ``JiraGateway`` with the `atlassian` server's read tools."""
+
+    def __init__(
+        self,
+        *,
+        uow: Callable[[], IntegrationsUnitOfWork],
+        caller: McpToolCaller,
+        config: AtlassianConfig,
+    ) -> None:
+        self._uow = uow
+        self._caller = caller
+        self._config = config
+
+    async def issue(self, key: str) -> JiraIssue:
+        key = key.strip().upper()
+        if not ISSUE_KEY.match(key):
+            raise InvalidValue(f"{key!r} is not a Jira issue key (like CET-88)")
+        try:
+            result = await self._call("getJiraIssue", {"issueIdOrKey": key, "view": "compact"})
+        except McpToolError as error:
+            if _looks_missing(str(error)):
+                raise NotFound(f"Jira has no issue {key} (or you can't see it)") from None
+            raise InvariantViolation(f"Jira couldn't read {key}: {error}") from None
+        data = _data(result)
+        if not isinstance(data, Mapping) or "key" not in data:
+            raise NotFound(f"Jira has no issue {key}")
+        return self._issue(data)
+
+    async def my_open_issues(self) -> list[JiraIssue]:
+        try:
+            result = await self._call(
+                "searchJiraIssuesUsingJql",
+                {"jql": MY_OPEN_ISSUES, "maxResults": MAX_OPEN_ISSUES, "view": "compact"},
+            )
+        except McpToolError as error:
+            raise InvariantViolation(f"Jira search failed: {error}") from None
+        data = _data(result)
+        issues = data.get("issues", []) if isinstance(data, Mapping) else []
+        return [self._issue(i) for i in issues if isinstance(i, Mapping) and "key" in i]
+
+    async def _call(self, tool: str, arguments: dict[str, object]) -> object:
+        site = self._config.site
+        if not site:
+            raise JiraNotConnected("set the Jira site (jira_base_url) first")
+        async with self._uow() as uow:
+            connection = await _find(uow, self._config.mcp_url)
+        if connection is None or not connection.enabled:
+            raise JiraNotConnected("connect Atlassian in Settings → Integrations")
+        if connection.health.status is HealthStatus.NEEDS_SIGN_IN:
+            raise JiraNotConnected("sign in to Atlassian in Settings → Integrations")
+        target = OAuthTarget(
+            connection.id, connection.spec.endpoint.url or "", connection.spec.oauth.client_id
+        )
+        return await self._caller.call(target, tool, {"cloudId": site, **arguments})
+
+    def _issue(self, data: Mapping[str, Any]) -> JiraIssue:
+        fields = data.get("fields") or {}
+        status = fields.get("status") or {}
+        key = str(data["key"])
+        site = (self._config.site_url or "").rstrip("/")
+        return JiraIssue(
+            key=key,
+            summary=str(fields.get("summary") or ""),
+            status=str(status.get("name") or ""),
+            status_category=str((status.get("statusCategory") or {}).get("name") or ""),
+            issue_type=_name(fields.get("issuetype")),
+            priority=_name(fields.get("priority")),
+            assignee=(fields.get("assignee") or {}).get("displayName"),
+            project=(fields.get("project") or {}).get("key"),
+            labels=tuple(str(label) for label in fields.get("labels") or []),
+            url=f"{site}/browse/{key}",
+            updated_at=_time(fields.get("updated")),
+        )
+
+
+def _data(result: object) -> Any:
+    return result.get("data", result) if isinstance(result, Mapping) else result
+
+
+def _name(value: object) -> str | None:
+    return str(value["name"]) if isinstance(value, Mapping) and value.get("name") else None
+
+
+def _time(raw: object) -> datetime | None:
+    """Jira's ``2026-12-11T08:10-0800`` (and ISO variants)."""
+    if not isinstance(raw, str) or not raw:
+        return None
+    for pattern in ("%Y-%m-%dT%H:%M%z", "%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z"):
+        try:
+            return datetime.strptime(raw, pattern)
+        except ValueError:
+            continue
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _looks_missing(text: str) -> bool:
+    lowered = text.lower()
+    return any(p in lowered for p in ("not found", "does not exist", "404", "no issue"))

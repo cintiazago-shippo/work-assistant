@@ -1,4 +1,5 @@
 from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, Table, Text
+from sqlalchemy import false as sa_false
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from work_assistant.shared_kernel.infrastructure.db import schema_metadata
@@ -24,6 +25,8 @@ mcp_connections = Table(
     Column("oauth_scopes", Text, nullable=True),
     #: ``gh``: the bearer token comes from ``gh auth token`` (S2.6); never stored.
     Column("token_source", String(10), nullable=True),
+    #: Runs may use only tools that read (M2-D17).
+    Column("read_only", Boolean, nullable=False, server_default=sa_false()),
     Column("source_kind", String(30), nullable=False),
     Column("source_path", Text, nullable=True),
     Column("source_name", Text, nullable=True),

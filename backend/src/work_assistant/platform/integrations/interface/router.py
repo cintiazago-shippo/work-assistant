@@ -10,6 +10,11 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, Field
 
+from work_assistant.platform.integrations.application.atlassian import (
+    AtlassianStatusHandler,
+    AtlassianStatusView,
+    ConnectAtlassianHandler,
+)
 from work_assistant.platform.integrations.application.github import (
     ConnectGitHubHandler,
     GitHubStatusHandler,
@@ -65,6 +70,7 @@ class McpServerResponse(BaseModel):
     oauth_client_id: str | None
     oauth_scopes: str | None = Field(description="Granted at the last sign-in")
     token_source: str | None = Field(description="gh: the token comes from the gh CLI")
+    read_only: bool = Field(description="Runs may use only tools that read (M2-D17)")
     source: SourceKind
     source_path: str | None
     source_name: str | None
@@ -102,6 +108,7 @@ class AddServerRequest(BaseModel):
     headers: list[SecretField] = Field(default_factory=list, max_length=50)
     oauth: bool = False
     oauth_client_id: str | None = Field(default=None, max_length=200)
+    read_only: bool = Field(default=False, description="Runs may use only tools that read")
 
 
 class UpdateServerRequest(BaseModel):
@@ -117,6 +124,7 @@ class UpdateServerRequest(BaseModel):
     headers: list[SecretField] | None = Field(default=None, max_length=50)
     oauth: bool | None = None
     oauth_client_id: str | None = Field(default=None, max_length=200)
+    read_only: bool | None = None
     enabled: bool | None = None
 
 
@@ -170,6 +178,18 @@ class GitHubStatusResponse(BaseModel):
         )
 
 
+class AtlassianStatusResponse(BaseModel):
+    site_url: str | None = Field(description="The Jira site (setting jira_base_url)")
+    server: McpServerResponse | None = Field(description="The atlassian MCP server, once added")
+
+    @staticmethod
+    def of(view: AtlassianStatusView) -> "AtlassianStatusResponse":
+        return AtlassianStatusResponse(
+            site_url=view.site_url,
+            server=McpServerResponse.of(view.server) if view.server else None,
+        )
+
+
 class SignInResponse(BaseModel):
     authorization_url: str | None = Field(
         description="Open in the default browser; null when the server needs no sign-in"
@@ -194,6 +214,8 @@ def build_router(
     sign_out: SignOutHandler,
     github_status: GitHubStatusHandler,
     connect_github: ConnectGitHubHandler,
+    atlassian_status: AtlassianStatusHandler,
+    connect_atlassian: ConnectAtlassianHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -223,6 +245,7 @@ def build_router(
                 headers=_secrets(body.headers) or [],
                 oauth=body.oauth,
                 oauth_client_id=body.oauth_client_id,
+                read_only=body.read_only,
             )
         )
         return McpServerResponse.of(view)
@@ -274,6 +297,7 @@ def build_router(
                 headers=_secrets(body.headers),
                 oauth=body.oauth,
                 oauth_client_id=body.oauth_client_id,
+                read_only=body.read_only,
                 enabled=body.enabled,
             )
         )
@@ -337,5 +361,21 @@ def build_router(
     async def post_connect_github() -> GitHubStatusResponse:
         """Add GitHub's read-only MCP server, authenticated with gh's token (M2-D16)."""
         return GitHubStatusResponse.of(await connect_github())
+
+    @router.get(
+        "/atlassian", response_model=AtlassianStatusResponse, operation_id="getAtlassianStatus"
+    )
+    async def get_atlassian() -> AtlassianStatusResponse:
+        """The Jira site and the atlassian MCP server (S2.7)."""
+        return AtlassianStatusResponse.of(await atlassian_status())
+
+    @router.post(
+        "/atlassian:connect",
+        response_model=AtlassianStatusResponse,
+        operation_id="connectAtlassian",
+    )
+    async def post_connect_atlassian() -> AtlassianStatusResponse:
+        """Add (or adopt) Atlassian's MCP server, read-only for runs (M2-D17); sign in next."""
+        return AtlassianStatusResponse.of(await connect_atlassian())
 
     return router

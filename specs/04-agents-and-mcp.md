@@ -145,7 +145,8 @@ asks. Compound commands take the strictest verdict.
 | Write inside run workspace (edit files, run tests) | auto-allow |
 | Shell commands outside allowlist | ask |
 | `git push`, open/update PR | ask (PRs always created as **draft**) |
-| Comment on PR / Jira / Slack, transition tickets | ask |
+| Comment on PR / Jira / Slack, transition tickets | ask — **deny** on read-only servers (M2-D17: GitHub, Atlassian) |
+| Tools of read-only servers that don't read | deny (policy) + refused by the proxy |
 | Anything destructive (delete branch, force push) | deny |
 
 Approvals appear as a card in the owning item and as a desktop notification;
@@ -220,7 +221,34 @@ user can import existing config.
   errors: not connected, not found, rate limited (with reset time). API: `GET
   /integrations/github`, `POST /integrations/github:connect`. Settings `WA_GITHUB_API_URL`
   and `WA_GITHUB_MCP_URL` exist for tests.
-- **Runs and OAuth / gh servers** (M2-D15): reached through the local proxy
+- **Read-only servers (S2.7, M2-D17)**: a streamable-HTTP server can be marked read-only
+  (checkbox in its edit form; Atlassian always is). Runs may then use only tools that read:
+  the server marks them `readOnlyHint`, or the name's first word is a read verb (`get`,
+  `list`, `search`, `fetch`, `read`, `lookup`, `find`, `query`, `describe`, `discover`,
+  `show`, `view`, `count`, `check`, `explain`, `summarize`, `whoami`), or it is
+  `execute` + `Read…`, or its last word is `Info`. Everything else is refused twice: the
+  approval policy **denies** the known ones (resolved per run from the last check), and the
+  proxy answers a `tools/call` for any non-reading tool — including one new since the last
+  check — with a JSON-RPC error (`-32001`, "`<tool>` is blocked: `<server>` is read-only for
+  agent runs") without forwarding it; a batch containing one is refused whole. Read-only
+  servers always go through the proxy.
+- **Atlassian (S2.7)**: Atlassian's MCP (`https://mcp.atlassian.com/v2/mcp`, setting
+  `atlassian_mcp_url`) signs in with S2.5's flow; its metadata lists **no scopes**, so the
+  sign-in can't be narrowed (M2-D14 sends none) and read-only is enforced by the app
+  (M2-D17). *Connect Atlassian* adds `atlassian` (OAuth, read-only) — or adopts a server
+  already pointing at `mcp.atlassian.com` (e.g. imported from Claude Code, possibly v1/SSE):
+  it moves to the v2 URL over streamable HTTP and becomes OAuth + read-only, keeping its
+  name. Another server called `atlassian` isn't taken over (409). Then *Sign in*. The card
+  shows the Jira site (`jira_base_url`, default `https://shippo.atlassian.net`). The `JIRA`
+  facade calls the server's read tools from the backend with the stored sign-in (`cloudId`
+  = the site's host): `issue(key)` (`getJiraIssue`, view `compact`; key upper-cased and
+  validated; a "does not exist" tool error → not found) and `my_open_issues()`
+  (`searchJiraIssuesUsingJql` with `assignee = currentUser() AND statusCategory != Done
+  ORDER BY updated DESC`, 50). Results are Atlassian's `{"data": …}` JSON text; dates like
+  `2026-12-11T08:10-0800` are parsed with their offset; issue URL = `<site>/browse/<key>`.
+  Errors: not connected / needs sign-in (says where to fix it), not found, tool errors.
+  API: `GET /integrations/atlassian`, `POST /integrations/atlassian:connect`.
+- **Runs and OAuth / gh / read-only servers** (M2-D15): reached through the local proxy
   `/api/v1/integrations/mcp-proxy/<run key>/<server>`, which adds a fresh token and the
   server's stored headers to every call (the run never receives them; headers the run sends
   can't override them) and streams the response; the key works only for that run's servers

@@ -133,6 +133,7 @@ const NEWRELIC = {
   oauth_client_id: null,
   oauth_scopes: null,
   token_source: null,
+  read_only: false,
   source: 'claude_code_user',
   source_path: null,
   source_name: 'newrelic',

@@ -8,9 +8,11 @@ stream and the ``Mcp-Session-Id`` header — are streamed back. Tokens never rea
 agent's process.
 """
 
+import json
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import httpx2
 import structlog
@@ -28,6 +30,7 @@ from work_assistant.platform.integrations.domain.connection import (
     TOKEN_SOURCE_HEADERS,
     TokenSource,
 )
+from work_assistant.platform.integrations.domain.tools import is_read_tool
 from work_assistant.platform.integrations.infrastructure.github_cli import GhTokenAuth
 from work_assistant.platform.integrations.infrastructure.oauth import (
     NeedsSignIn,
@@ -96,6 +99,12 @@ class ProxyGrants:
         upstream = grant.upstreams.get(server) if grant else None
         if grant is None or upstream is None:
             return _problem(404, "No such MCP proxy (the run may have ended)")
+        body = await request.body()
+        if upstream.read_only and request.method == "POST":
+            refused = _refuse_writes(body, server, upstream)
+            if refused is not None:
+                log.info("integrations.proxy_blocked_write", server=server, run=grant.run_id)
+                return refused
         try:
             client = await self._client(grant, server, upstream)
             headers = {k: v for k, v in request.headers.items() if k.lower() in _FORWARD}
@@ -107,9 +116,7 @@ class ProxyGrants:
             url = upstream.url
             if request.url.query:
                 url = f"{url}{'&' if '?' in url else '?'}{request.url.query}"
-            outgoing = client.build_request(
-                request.method, url, headers=headers, content=await request.body()
-            )
+            outgoing = client.build_request(request.method, url, headers=headers, content=body)
             response = await client.send(outgoing, stream=True)
         except Exception as error:
             return _failure(error, server, grant.run_id)
@@ -142,6 +149,54 @@ class ProxyGrants:
             )
             grant.clients[server] = client
         return client
+
+
+#: JSON-RPC error code for a call the app refuses (implementation-defined range).
+BLOCKED_CODE = -32001
+
+
+def _refuse_writes(body: bytes, server: str, upstream: ProxyUpstream) -> JSONResponse | None:
+    """M2-D17: a ``tools/call`` of a tool that doesn't read gets a JSON-RPC error instead of
+    reaching the server. A batch with one is refused whole."""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return None  # not JSON-RPC: the server will reject it itself
+    messages = payload if isinstance(payload, list) else [payload]
+    blocked = [
+        m
+        for m in messages
+        if isinstance(m, dict)
+        and m.get("method") == "tools/call"
+        and not _reads(m.get("params"), upstream)
+    ]
+    if not blocked:
+        return None
+
+    def error(message: dict[str, Any]) -> dict[str, Any]:
+        params = message.get("params")
+        tool = params.get("name") if isinstance(params, dict) else None
+        text = (
+            f"{tool} is blocked: {server} is read-only for agent runs"
+            if message in blocked
+            else "refused with a blocked tool call in the same batch"
+        )
+        return {
+            "jsonrpc": "2.0",
+            "id": message.get("id"),
+            "error": {"code": BLOCKED_CODE, "message": text},
+        }
+
+    requests = [m for m in messages if isinstance(m, dict) and "id" in m]
+    content: Any = [error(m) for m in requests] if isinstance(payload, list) else error(payload)
+    return JSONResponse(content, status_code=200)
+
+
+def _reads(params: object, upstream: ProxyUpstream) -> bool:
+    name = params.get("name") if isinstance(params, dict) else None
+    if not isinstance(name, str):
+        return False
+    return name in upstream.read_tools or is_read_tool(name)
 
 
 def _failure(error: BaseException, server: str, run_id: str) -> JSONResponse:

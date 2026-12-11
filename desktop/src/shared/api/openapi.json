@@ -154,6 +154,12 @@
             ],
             "title": "Oauth Client Id"
           },
+          "read_only": {
+            "default": false,
+            "description": "Runs may use only tools that read",
+            "title": "Read Only",
+            "type": "boolean"
+          },
           "transport": {
             "$ref": "#/components/schemas/Transport"
           },
@@ -275,6 +281,36 @@
           "decided_at"
         ],
         "title": "ApprovalResponse",
+        "type": "object"
+      },
+      "AtlassianStatusResponse": {
+        "properties": {
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpServerResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The atlassian MCP server, once added"
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Jira site (setting jira_base_url)",
+            "title": "Site Url"
+          }
+        },
+        "required": ["site_url", "server"],
+        "title": "AtlassianStatusResponse",
         "type": "object"
       },
       "ClaudeStatusResponse": {
@@ -1063,6 +1099,11 @@
             "description": "Granted at the last sign-in",
             "title": "Oauth Scopes"
           },
+          "read_only": {
+            "description": "Runs may use only tools that read (M2-D17)",
+            "title": "Read Only",
+            "type": "boolean"
+          },
           "source": {
             "$ref": "#/components/schemas/SourceKind"
           },
@@ -1148,6 +1189,7 @@
           "oauth_client_id",
           "oauth_scopes",
           "token_source",
+          "read_only",
           "source",
           "source_path",
           "source_name",
@@ -2041,6 +2083,17 @@
               }
             ],
             "title": "Oauth Client Id"
+          },
+          "read_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Only"
           },
           "transport": {
             "anyOf": [
@@ -3090,6 +3143,76 @@
         },
         "summary": "Get Health",
         "tags": ["system"]
+      }
+    },
+    "/api/v1/integrations/atlassian": {
+      "get": {
+        "description": "The Jira site and the atlassian MCP server (S2.7).",
+        "operationId": "getAtlassianStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtlassianStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Atlassian",
+        "tags": ["integrations"]
+      }
+    },
+    "/api/v1/integrations/atlassian:connect": {
+      "post": {
+        "description": "Add (or adopt) Atlassian's MCP server, read-only for runs (M2-D17); sign in next.",
+        "operationId": "connectAtlassian",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AtlassianStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Connect Atlassian",
+        "tags": ["integrations"]
       }
     },
     "/api/v1/integrations/github": {

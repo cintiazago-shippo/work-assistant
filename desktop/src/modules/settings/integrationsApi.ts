@@ -140,3 +140,21 @@ export function useConnectGitHub() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),
   })
 }
+
+export type AtlassianStatus = components['schemas']['AtlassianStatusResponse']
+
+/** The Jira site and the atlassian MCP server (S2.7). */
+export function useAtlassianStatus() {
+  return useQuery({
+    queryKey: ['integrations', 'atlassian'],
+    queryFn: () => unwrap(api().GET('/api/v1/integrations/atlassian')),
+  })
+}
+
+export function useConnectAtlassian() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unwrap(api().POST('/api/v1/integrations/atlassian:connect')),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),
+  })
+}

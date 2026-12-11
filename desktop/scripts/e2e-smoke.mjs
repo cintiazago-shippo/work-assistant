@@ -39,10 +39,19 @@ writeFileSync(
 )
 // WA_E2E_EXECUTABLE: test the packaged app (bundled backend) instead of the dev build.
 const executablePath = process.env.WA_E2E_EXECUTABLE
-// A fake GitHub (REST + MCP) and a fake `gh` that prints the token it accepts (S2.6).
+// A fake GitHub (REST + MCP) and a fake `gh` that prints the token it accepts (S2.6),
+// and a fake Atlassian MCP behind an OAuth sign-in (S2.7).
 let fakeGitHub = null
 let fakeGitHubUrl = null
+let fakeAtlassian = null
+let fakeAtlassianUrl = null
 if (canImport) {
+  fakeAtlassian = spawn(fixturePython, ['-m', 'tests.support.fake_atlassian'], {
+    cwd: backendDir,
+    stdio: ['pipe', 'pipe', 'inherit'],
+  })
+  const [atlassianLine] = await once(createInterface({ input: fakeAtlassian.stdout }), 'line')
+  fakeAtlassianUrl = String(atlassianLine).trim()
   fakeGitHub = spawn(fixturePython, ['-m', 'tests.support.fake_github'], {
     cwd: backendDir,
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -72,6 +81,7 @@ const app = await electron.launch({
           WA_GH_CLI: join(claudeConfigDir, 'gh'),
           WA_GITHUB_API_URL: fakeGitHubUrl,
           WA_GITHUB_MCP_URL: `${fakeGitHubUrl}/mcp`,
+          WA_ATLASSIAN_MCP_URL: `${fakeAtlassianUrl}/mcp`,
         }
       : {}),
     // Linux has no Keychain: OAuth tokens go to a throwaway file keyring (dev dependency).
@@ -350,6 +360,26 @@ try {
     await githubRow.getByText('Uses gh’s login · read-only').waitFor()
     check(true, 'GitHub connects with gh’s login and lists its read-only tools')
     await screenshot(window, 'integrations-github.png')
+
+    // Atlassian (S2.7): connect, sign in (this test plays the browser), read-only.
+    const atlassianCard = integrations.getByRole('region', { name: 'Atlassian' })
+    const connectAtlassian = atlassianCard.getByRole('button', { name: 'Connect Atlassian' })
+    if (await connectAtlassian.count()) await connectAtlassian.click()
+    const atlassianRow = integrations.getByRole('listitem', { name: 'atlassian' })
+    await atlassianRow.getByText('Read-only for agent runs').waitFor()
+    const before = (await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())).length
+    await atlassianRow.getByRole('button', { name: 'Sign in' }).click({ timeout: 30_000 })
+    await atlassianRow.getByText(/Waiting for the browser/).waitFor()
+    let opened = []
+    for (let i = 0; i < 50 && opened.length <= before; i++) {
+      opened = await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await fetch(opened.at(-1))
+    await atlassianRow.getByText('Connected').waitFor({ timeout: 30_000 })
+    await atlassianCard.getByText(/read-only: creating, editing/).waitFor()
+    check(true, 'Atlassian connects, signs in and is read-only for runs')
+    await screenshot(window, 'integrations-atlassian.png')
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }
@@ -358,9 +388,11 @@ try {
   check(nodeIntegration === 'undefined', 'renderer has no Node.js access')
 } finally {
   await app.close()
-  if (fakeGitHub) {
-    fakeGitHub.stdin.end()
-    fakeGitHub.kill()
+  for (const fake of [fakeGitHub, fakeAtlassian]) {
+    if (fake) {
+      fake.stdin.end()
+      fake.kill()
+    }
   }
 }
 console.log(`screenshots in ${shots}`)

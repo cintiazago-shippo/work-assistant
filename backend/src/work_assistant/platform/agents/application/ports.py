@@ -109,6 +109,8 @@ class RunMcpServers:
     read_only_tools: frozenset[str] = frozenset()
     #: ``(name, why)`` for requested servers that can't be used now.
     skipped: tuple[tuple[str, str], ...] = ()
+    #: Tools of read-only servers that don't read: denied (M2-D17).
+    blocked_tools: frozenset[str] = frozenset()
 
 
 class McpServerResolver(Protocol):

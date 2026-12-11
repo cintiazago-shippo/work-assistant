@@ -27,6 +27,7 @@ function server(name: string, extra: Partial<McpServer> = {}): McpServer {
     oauth_client_id: null,
     oauth_scopes: null,
     token_source: null,
+    read_only: false,
     source: 'manual',
     source_path: null,
     source_name: null,
@@ -76,6 +77,7 @@ let calls: {
   ifMatch?: string | null
 }[] = []
 let github: Record<string, unknown> = {}
+let atlassian: Record<string, unknown> = {}
 
 beforeEach(() => {
   servers = []
@@ -88,6 +90,7 @@ beforeEach(() => {
     error: null,
     server: null,
   }
+  atlassian = { site_url: 'https://shippo.atlassian.net', server: null }
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
@@ -111,6 +114,23 @@ beforeEach(() => {
         cli_path: '/c',
         cli_version: '2',
       })
+    }
+    if (path === '/api/v1/integrations/atlassian') return json(atlassian)
+    if (path === '/api/v1/integrations/atlassian:connect') {
+      const added = server('atlassian', {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: 'https://mcp.atlassian.com/v2/mcp',
+        oauth: true,
+        read_only: true,
+        status: 'needs_sign_in',
+        error: 'the server asks to sign in',
+        tools: [],
+      })
+      servers.push(added)
+      atlassian = { ...atlassian, server: added }
+      return json(atlassian)
     }
     if (path === '/api/v1/integrations/github') return json(github)
     if (path === '/api/v1/integrations/github:connect') {
@@ -252,6 +272,7 @@ describe('Settings → Integrations (specs/04 §6)', () => {
           env: [{ name: 'LINEAR_API_KEY', value: 'lin_secret' }],
           headers: [],
           oauth: false,
+          read_only: false,
         },
       }),
     )
@@ -455,5 +476,37 @@ describe('Settings → Integrations (specs/04 §6)', () => {
     expect(await within(card).findByText(/isn't installed/)).toBeInTheDocument()
     expect(within(card).getByText('brew install gh')).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: 'Connect GitHub' })).not.toBeInTheDocument()
+  })
+
+  it('S2.7: connects Atlassian read-only, then asks to sign in', async () => {
+    const integrations = await section()
+    const card = within(integrations).getByRole('region', { name: 'Atlassian' })
+    expect(await within(card).findByText(/shippo\.atlassian\.net/)).toBeInTheDocument()
+
+    await userEvent.click(within(card).getByRole('button', { name: 'Connect Atlassian' }))
+    expect(await within(card).findByText(/Sign in needed/)).toBeInTheDocument()
+    expect(within(card).getByText(/read-only: creating, editing/)).toBeInTheDocument()
+    const row = await within(integrations).findByRole('listitem', { name: 'atlassian' })
+    expect(within(row).getByText('Read-only for agent runs')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('M2-D17: a remote server can be made read-only', async () => {
+    const integrations = await section()
+    await userEvent.click(within(integrations).getByRole('button', { name: /Add server/ }))
+    const form = screen.getByRole('form', { name: 'Add MCP server' })
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'docs')
+    await userEvent.selectOptions(within(form).getByRole('combobox', { name: 'Kind' }), 'http')
+    await userEvent.type(
+      within(form).getByRole('textbox', { name: 'URL' }),
+      'https://docs.example.com/mcp',
+    )
+    await userEvent.click(within(form).getByRole('checkbox', { name: /Read-only for agent runs/ }))
+    await userEvent.click(within(form).getByRole('button', { name: 'Add server' }))
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.method === 'POST' && c.path.endsWith('/mcp-servers'))?.body,
+      ).toMatchObject({ transport: 'http', read_only: true }),
+    )
   })
 })

@@ -13,6 +13,9 @@ from work_assistant.platform.integrations.application.ports import (
     GitHubNotConnected,
     GitHubRateLimited,
     GitHubUser,
+    JiraGateway,
+    JiraIssue,
+    JiraNotConnected,
     PullRequest,
     PullRequestSummary,
 )
@@ -29,6 +32,7 @@ from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
     "GITHUB",
+    "JIRA",
     "MCP_SERVERS",
     "Check",
     "ConnectionChecked",
@@ -37,6 +41,9 @@ __all__ = [
     "GitHubNotConnected",
     "GitHubRateLimited",
     "GitHubUser",
+    "JiraGateway",
+    "JiraIssue",
+    "JiraNotConnected",
     "McpServers",
     "PullRequest",
     "PullRequestSummary",
@@ -63,6 +70,9 @@ class McpServers(Protocol):
 
 
 MCP_SERVERS = FacadeKey[McpServers]("integrations.mcp_servers")
+
+#: Jira through Atlassian's MCP server and the app's sign-in (S2.7): an issue, my open ones.
+JIRA = FacadeKey[JiraGateway]("integrations.jira")
 
 #: GitHub's REST API with the gh login (S2.6): who I am, PRs, my review requests, checks.
 GITHUB = FacadeKey[GitHubGateway]("integrations.github")

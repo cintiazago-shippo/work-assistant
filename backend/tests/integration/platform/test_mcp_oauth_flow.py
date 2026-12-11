@@ -24,6 +24,7 @@ from work_assistant.platform.integrations.infrastructure.oauth import (
     keychain_account,
 )
 from work_assistant.platform.integrations.infrastructure.probe import SdkMcpProbe
+from work_assistant.shared_kernel.domain.errors import InvalidValue
 
 
 @pytest.fixture
@@ -164,12 +165,19 @@ async def test_cancel_and_timeout(fake: FakeOAuthState, keychain: MemoryKeyring)
     assert outcome.failure == "sign-in cancelled"
     assert not await flows.cancel(cid)
 
+    # The flow can time out before or after the sign-in URL is ready (a loaded machine is
+    # slower than 0.5 s): before, start() raises; after, on_failure gets the reason.
     slow = SdkOAuthSignIn(timeout_s=0.5)
     late = Outcome()
-    await slow.start(target(fake, cid), on_success=late.success, on_failure=late.failure_)
-    await asyncio.wait_for(late.done.wait(), 5)
-    assert late.failure is not None
-    assert "didn't finish" in late.failure
+    try:
+        await slow.start(target(fake, cid), on_success=late.success, on_failure=late.failure_)
+    except InvalidValue as error:
+        failure: str | None = str(error)
+    else:
+        await asyncio.wait_for(late.done.wait(), 5)
+        failure = late.failure
+    assert failure is not None
+    assert "didn't finish" in failure
 
 
 async def test_a_pre_registered_client_id_is_used(
@@ -190,8 +198,6 @@ async def test_a_pre_registered_client_id_is_used(
 
 
 async def test_an_unreachable_server_cannot_start(keychain: MemoryKeyring) -> None:
-    from work_assistant.shared_kernel.domain.errors import InvalidValue  # noqa: PLC0415
-
     with pytest.raises(InvalidValue):
         await SdkOAuthSignIn(start_timeout_s=5).start(
             OAuthTarget(ConnectionId.new(), "http://127.0.0.1:1/mcp"),

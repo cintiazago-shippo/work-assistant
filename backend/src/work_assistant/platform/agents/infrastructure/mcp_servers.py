@@ -35,6 +35,7 @@ class IntegrationsMcpServers:
             ),
             read_only_tools=resolved.read_only_tools,
             skipped=resolved.skipped,
+            blocked_tools=resolved.blocked_tools,
         )
 
     async def release(self, run_id: str) -> None:

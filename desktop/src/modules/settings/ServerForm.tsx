@@ -100,6 +100,7 @@ export function ServerForm({ server, onDone }: { server?: McpServer; onDone: () 
   const [url, setUrl] = useState(server?.url ?? '')
   const [env, setEnv] = useState(() => rows(server?.env_names))
   const [headers, setHeaders] = useState(() => rows(server?.header_names))
+  const [readOnly, setReadOnly] = useState(server?.read_only ?? false)
   const local = kind === 'stdio'
   const mutation = server ? update : add
 
@@ -115,6 +116,8 @@ export function ServerForm({ server, onDone }: { server?: McpServer; onDone: () 
       headers: local ? [] : secrets(headers),
       // Sign-in is detected by the server's check (a 401); S2.5 adds the sign-in itself.
       oauth: local ? false : (server?.oauth ?? false),
+      // M2-D17: only streamable HTTP servers can be read-only (they go through the proxy).
+      read_only: kind === 'http' && readOnly,
     }
     if (server)
       update.mutate({ id: server.id, version: server.version, ...body }, { onSuccess: onDone })
@@ -194,6 +197,23 @@ export function ServerForm({ server, onDone }: { server?: McpServer; onDone: () 
             />
           </label>
           <SecretRows label="Headers" placeholder="Api-Key" value={headers} onChange={setHeaders} />
+          {kind === 'http' && (
+            <label className="flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={readOnly}
+                onChange={(e) => setReadOnly(e.target.checked)}
+              />
+              <span>
+                <span className="font-medium">Read-only for agent runs</span>
+                <span className="block text-zinc-500">
+                  Runs can use only tools that read; anything that creates, edits, comments or
+                  deletes is refused.
+                </span>
+              </span>
+            </label>
+          )}
         </>
       )}
       <p className="text-xs text-zinc-500">
