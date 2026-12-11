@@ -40,3 +40,6 @@ Nav order: Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance, Sett
   configurable per type; Do-Not-Disturb during focus sessions.
 - Tray icon with counters (todos left today, approvals waiting) and quick add.
 - Accessibility: WCAG AA contrast, all actions reachable by keyboard, ARIA via Radix.
+- Weeks start on **Monday** (goals, week views); dates are in my timezone.
+- Destructive actions without an Undo ask for a second click on the same spot ("Remove" →
+  "Remove <name>" / "Keep").

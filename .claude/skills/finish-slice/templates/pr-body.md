@@ -12,10 +12,10 @@
 - [ ] Integration tests run against Postgres (if persistence changed)
 
 ## Decisions not in the spec
-<list, or "none">
+<each decision, and the spec section where it is now recorded (e.g. "→ 04 §6"); or "none">
 
 ## Checklist (Definition of Done — specs/10-ai-driven-development.md §4)
-- [ ] Spec updated if behavior changed
+- [ ] Every decision above is written in the specs; spec updated if behavior changed
 - [ ] ADR added if an architectural decision was made
 - [ ] API client regenerated (`make gen-api`), no drift
 - [ ] UI: keyboard accessible, loading / empty / error states

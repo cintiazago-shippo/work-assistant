@@ -145,14 +145,17 @@ async def test_editing_keeps_secrets_and_turning_off_removes_it_from_runs(
     edited = (
         await client.patch(
             f"{SERVERS}/{added['id']}",
-            json={"version": added["version"], "env": [{"name": "FIXTURE_TOKEN"}]},
+            json={"env": [{"name": "FIXTURE_TOKEN"}]},
+            headers={"If-Match": str(added["version"])},
         )
     ).json()
     assert edited["status"] == "unknown"
     assert (await check(client, added["id"]))["status"] == "connected"
 
     stale = await client.patch(
-        f"{SERVERS}/{added['id']}", json={"version": added["version"], "enabled": False}
+        f"{SERVERS}/{added['id']}",
+        json={"enabled": False},
+        headers={"If-Match": str(added["version"])},
     )
     assert stale.status_code == 412
 

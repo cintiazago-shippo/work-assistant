@@ -19,6 +19,11 @@ How we build Work Assistant itself with AI agents (Claude Code), safely and fast
    interface → UI), **tests first** for domain and use cases.
 4. **Verify** — `make check` (lint, types, import-linter, unit, integration, contract tests)
    must pass locally before a PR.
+   **Specs stay current**: every decision the spec didn't cover — behaviour, limits, defaults,
+   error handling, UX details, settings, test tooling — is written into the relevant spec
+   (feature spec, 01–11, or an ADR for architecture) in the same PR. Milestone decisions also
+   go in the plan's decisions table. The PR's "Decisions not in the spec" section lists what
+   was added and where; a decision recorded only in a PR description is a bug.
 5. **Review** — PR template links requirement IDs; AI pre-review + human review.
 6. **Merge** — squash with Conventional Commit message; spec status updated.
 
@@ -47,5 +52,6 @@ How we build Work Assistant itself with AI agents (Claude Code), safely and fast
 - [ ] Acceptance criteria covered by tests (IDs referenced in test names/docstrings)
 - [ ] `make check` green; coverage on domain/application ≥ 90 %
 - [ ] OpenAPI client regenerated, no drift
+- [ ] Every decision the spec didn't cover is now written in the spec (section named in the PR)
 - [ ] Spec status/changelog updated; ADR added if an architectural decision was made
 - [ ] UI: keyboard accessible, empty/error/loading states

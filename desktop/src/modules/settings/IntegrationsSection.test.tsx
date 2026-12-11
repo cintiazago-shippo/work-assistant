@@ -68,7 +68,13 @@ function candidate(name: string, extra: Partial<ImportCandidate> = {}): ImportCa
 
 let servers: McpServer[] = []
 let preview: ImportCandidate[] = []
-let calls: { method: string; path: string; query: string; body?: unknown }[] = []
+let calls: {
+  method: string
+  path: string
+  query: string
+  body?: unknown
+  ifMatch?: string | null
+}[] = []
 let github: Record<string, unknown> = {}
 
 beforeEach(() => {
@@ -89,7 +95,13 @@ beforeEach(() => {
     const body = ['POST', 'PATCH'].includes(request.method)
       ? await request.json().catch(() => undefined)
       : undefined
-    calls.push({ method: request.method, path, query: url.search, body })
+    calls.push({
+      method: request.method,
+      path,
+      query: url.search,
+      body,
+      ...(request.method === 'PATCH' ? { ifMatch: request.headers.get('if-match') } : {}),
+    })
     const base = '/api/v1/integrations/mcp-servers'
     if (path === '/api/v1/agents/claude') {
       return json({
@@ -261,9 +273,9 @@ describe('Settings → Integrations (specs/04 §6)', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
-      expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
-        version: 1,
-        env: [{ name: 'LINEAR_API_KEY', value: null }],
+      expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
+        ifMatch: '1',
+        body: { env: [{ name: 'LINEAR_API_KEY', value: null }] },
       }),
     )
   })
@@ -278,7 +290,10 @@ describe('Settings → Integrations (specs/04 §6)', () => {
 
     await userEvent.click(within(row).getByRole('button', { name: 'Turn off' }))
     await waitFor(() =>
-      expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, enabled: false }),
+      expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({
+        ifMatch: '1',
+        body: { enabled: false },
+      }),
     )
     expect(await within(row).findByText('Off')).toBeInTheDocument()
 

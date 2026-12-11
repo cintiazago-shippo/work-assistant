@@ -14,3 +14,5 @@ Status: Draft
 | SEC-NFR-08 | Performance/personal data never leaves the machine except the LLM call for the daily review (can be disabled → local heuristics only). |
 | SEC-NFR-09 | Dependencies scanned in CI (pip-audit, npm audit / Dependabot); signed & notarized macOS builds. |
 | SEC-NFR-10 | All LLM/agent calls use my **Shippo Claude Code login** (token from `claude setup-token`, M2-D1; an API key also works), stored in the macOS Keychain and passed only to the Claude Code process. Settings → Claude shows how agents are connected and which CLI they run. |
+| SEC-NFR-11 | Tokens for remote MCP servers never reach agent runs: runs use OAuth and `gh`-token servers through the backend's local proxy with a per-run key (M2-D15, ADR-0005); the `gh` token is read from `gh` when needed and never stored; stored headers are added by the proxy. Keys in MCP commands, arguments or URLs are refused (04 §6). |
+| SEC-NFR-12 | Remote access for agents is read-only where the service allows it: OAuth sign-ins ask only for read scopes (M2-D14); GitHub's MCP server runs read-only (M2-D16). |

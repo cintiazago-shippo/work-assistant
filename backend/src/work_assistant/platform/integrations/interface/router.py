@@ -7,7 +7,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, Field
 
 from work_assistant.platform.integrations.application.github import (
@@ -41,6 +41,8 @@ from work_assistant.platform.integrations.domain.connection import (
     SourceKind,
     Transport,
 )
+
+IfMatch = Annotated[int | None, Header(description="Version the change is based on (412 if stale)")]
 
 
 class ToolResponse(BaseModel):
@@ -105,7 +107,6 @@ class AddServerRequest(BaseModel):
 class UpdateServerRequest(BaseModel):
     """Fields left out keep their value. ``env``/``headers`` replace the whole list."""
 
-    version: int | None = Field(default=None, description="Fails with 412 if it moved on")
     name: str | None = Field(default=None, min_length=1, max_length=40)
     transport: Transport | None = None
     command: str | None = Field(default=None, max_length=MAX_ARG)
@@ -256,11 +257,13 @@ def build_router(
         response_model=McpServerResponse,
         operation_id="updateMcpServer",
     )
-    async def update_item(server_id: str, body: UpdateServerRequest) -> McpServerResponse:
+    async def update_item(
+        server_id: str, body: UpdateServerRequest, if_match: IfMatch = None
+    ) -> McpServerResponse:
         view = await update(
             UpdateServer(
                 server_id,
-                expected_version=body.version,
+                expected_version=if_match,
                 name=body.name,
                 transport=body.transport.value if body.transport else None,
                 command=body.command,

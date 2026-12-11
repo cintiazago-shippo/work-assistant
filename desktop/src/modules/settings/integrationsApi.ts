@@ -39,13 +39,14 @@ export function useAddMcpServer() {
 }
 
 export function useUpdateMcpServer() {
-  return useServerMutation(({ id, ...body }: McpServerChanges & { id: string }) =>
-    unwrap(
-      api().PATCH('/api/v1/integrations/mcp-servers/{server_id}', {
-        params: { path: { server_id: id } },
-        body,
-      }),
-    ),
+  return useServerMutation(
+    ({ id, version, ...body }: McpServerChanges & { id: string; version: number }) =>
+      unwrap(
+        api().PATCH('/api/v1/integrations/mcp-servers/{server_id}', {
+          params: { path: { server_id: id }, header: { 'if-match': version } },
+          body,
+        }),
+      ),
   )
 }
 
