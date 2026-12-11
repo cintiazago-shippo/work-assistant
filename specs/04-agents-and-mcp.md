@@ -203,6 +203,8 @@ user can import existing config.
   offline_access`) — the filter sits on the client metadata, because after a 401 the SDK
   would otherwise ask for every scope the server lists; the granted ones are shown.
   Streamable HTTP servers only. A sign-in that fails or is cancelled shows why on the server.
+  A sign-in that ends while a check is saving the same server is applied again on the fresh
+  copy (never lost); one that ends after the server was removed is ignored.
 - **GitHub (S2.6, M2-D2, M2-D16)**: *Connect GitHub* adds the `github` server — GitHub's
   hosted MCP at `/readonly` — whose bearer token comes from `gh auth token --hostname
   github.com` (`gh` found via `WA_GH_CLI`, PATH or Homebrew folders; token read when
