@@ -285,7 +285,7 @@ try {
   await window.keyboard.press(`${modifier}+,`)
   await window.getByText('Backend version').waitFor()
   check(
-    (await window.getByText(/http:\/\/127\.0\.0\.1:\d+\/api\/v1/).count()) === 1,
+    (await window.getByText(/^http:\/\/127\.0\.0\.1:\d+\/api\/v1$/).count()) === 1,
     'settings shows the backend address',
   )
   await screenshot(window, 'settings.png')
