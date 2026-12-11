@@ -178,7 +178,12 @@ user can import existing config.
   Keychain (`mcp-oauth:<id>`); 5-minute limit; `:cancel-sign-in`, `:sign-out`. Only
   **read-only scopes** are asked for (M2-D14; New Relic: `observability:read
   offline_access`); the granted ones are shown. Streamable HTTP servers only.
-- **Runs and OAuth servers** (M2-D15): reached through the local proxy
+- **GitHub (S2.6, M2-D2, M2-D16)**: *Connect GitHub* adds the `github` server — GitHub's
+  hosted MCP at `/readonly` — whose bearer token comes from `gh auth token` (read when needed,
+  cached minutes, never stored). The proxy always adds `X-MCP-Readonly: true`. The
+  `GITHUB` facade (`whoami`, `pull_request`, `review_requests`, `checks`) uses the REST API
+  with the same token. API: `GET /integrations/github`, `POST /integrations/github:connect`.
+- **Runs and OAuth / gh servers** (M2-D15): reached through the local proxy
   `/api/v1/integrations/mcp-proxy/<run key>/<server>`, which adds a fresh token to every
   call; the key works only for that run's servers and until the run ends.
 - **Import from Claude Code** (M2-D12): reads `~/.claude.json` (`$CLAUDE_CONFIG_DIR`) and a

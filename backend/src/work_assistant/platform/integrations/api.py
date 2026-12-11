@@ -7,6 +7,15 @@ resolves a run's servers with their secrets for the agent runtime (M2-D13).
 from collections.abc import Sequence
 from typing import Protocol
 
+from work_assistant.platform.integrations.application.ports import (
+    Check,
+    GitHubGateway,
+    GitHubNotConnected,
+    GitHubRateLimited,
+    GitHubUser,
+    PullRequest,
+    PullRequestSummary,
+)
 from work_assistant.platform.integrations.application.use_cases import (
     ResolvedServer,
     ResolvedServers,
@@ -19,10 +28,18 @@ from work_assistant.platform.integrations.domain.connection import (
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
+    "GITHUB",
     "MCP_SERVERS",
+    "Check",
     "ConnectionChecked",
     "ConnectionRemoved",
+    "GitHubGateway",
+    "GitHubNotConnected",
+    "GitHubRateLimited",
+    "GitHubUser",
     "McpServers",
+    "PullRequest",
+    "PullRequestSummary",
     "ResolvedServer",
     "ResolvedServers",
     "ServerSummary",
@@ -46,3 +63,6 @@ class McpServers(Protocol):
 
 
 MCP_SERVERS = FacadeKey[McpServers]("integrations.mcp_servers")
+
+#: GitHub's REST API with the gh login (S2.6): who I am, PRs, my review requests, checks.
+GITHUB = FacadeKey[GitHubGateway]("integrations.github")

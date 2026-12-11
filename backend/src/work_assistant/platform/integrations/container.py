@@ -4,6 +4,11 @@ from typing import ClassVar
 
 from dependency_injector import containers, providers
 
+from work_assistant.platform.integrations.application.github import (
+    ConnectGitHubHandler,
+    GitHubConfig,
+    GitHubStatusHandler,
+)
 from work_assistant.platform.integrations.application.use_cases import (
     AddServerHandler,
     CancelSignInHandler,
@@ -21,6 +26,8 @@ from work_assistant.platform.integrations.application.use_cases import (
 )
 from work_assistant.platform.integrations.infrastructure.checks import JobCheckQueue
 from work_assistant.platform.integrations.infrastructure.claude_code_files import ClaudeCodeFiles
+from work_assistant.platform.integrations.infrastructure.github_cli import InstalledGhCli
+from work_assistant.platform.integrations.infrastructure.github_gateway import RestGitHubGateway
 from work_assistant.platform.integrations.infrastructure.oauth import (
     KeychainOAuthTokens,
     SdkOAuthSignIn,
@@ -43,13 +50,21 @@ class IntegrationsContainer(containers.DeclarativeContainer):
         on_committed=core.commit_notifier,
     )
     secrets = providers.Singleton(KeychainSecretStore)
-    probe = providers.Singleton(SdkMcpProbe)
+    gh = providers.Singleton(InstalledGhCli)
+    probe = providers.Singleton(SdkMcpProbe, gh=gh)
     checks = providers.Singleton(JobCheckQueue, jobs=core.job_queue)
     claude_code = providers.Singleton(ClaudeCodeFiles)
     sign_in = providers.Singleton(SdkOAuthSignIn)
+    github = providers.Singleton(
+        RestGitHubGateway, gh=gh, api_url=core.config.provided["github_api_url"]
+    )
+    github_config = providers.Singleton(
+        GitHubConfig, mcp_url=core.config.provided["github_mcp_url"]
+    )
     tokens = providers.Singleton(KeychainOAuthTokens)
     proxy = providers.Singleton(
         ProxyGrants,
+        gh=gh,
         base_url=providers.Callable(
             lambda port: f"http://127.0.0.1:{port}/api/v1/integrations{PROXY_PATH}",
             core.config.provided["port"],
@@ -81,3 +96,13 @@ class IntegrationsContainer(containers.DeclarativeContainer):
     cancel_sign_in = providers.Factory(CancelSignInHandler, **_deps)
     sign_out = providers.Factory(SignOutHandler, **_deps)
     mcp_servers = providers.Singleton(McpServersService, **_deps)
+    _github_deps: ClassVar[dict[str, object]] = {
+        "uow": unit_of_work.provider,
+        "clock": core.clock,
+        "checks": checks,
+        "gh": gh,
+        "gateway": github,
+        "config": github_config,
+    }
+    github_status = providers.Factory(GitHubStatusHandler, **_github_deps)
+    connect_github = providers.Factory(ConnectGitHubHandler, **_github_deps)

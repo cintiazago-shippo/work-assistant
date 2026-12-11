@@ -26,6 +26,7 @@ function server(name: string, extra: Partial<McpServer> = {}): McpServer {
     oauth: false,
     oauth_client_id: null,
     oauth_scopes: null,
+    token_source: null,
     source: 'manual',
     source_path: null,
     source_name: null,
@@ -68,11 +69,19 @@ function candidate(name: string, extra: Partial<ImportCandidate> = {}): ImportCa
 let servers: McpServer[] = []
 let preview: ImportCandidate[] = []
 let calls: { method: string; path: string; query: string; body?: unknown }[] = []
+let github: Record<string, unknown> = {}
 
 beforeEach(() => {
   servers = []
   preview = []
   calls = []
+  github = {
+    cli_path: '/opt/homebrew/bin/gh',
+    login: 'cintiazago-shippo',
+    name: 'Cintia',
+    error: null,
+    server: null,
+  }
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
@@ -90,6 +99,19 @@ beforeEach(() => {
         cli_path: '/c',
         cli_version: '2',
       })
+    }
+    if (path === '/api/v1/integrations/github') return json(github)
+    if (path === '/api/v1/integrations/github:connect') {
+      const added = server('github', {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: 'https://api.githubcopilot.com/mcp/readonly',
+        token_source: 'gh',
+      })
+      servers.push(added)
+      github = { ...github, server: added }
+      return json(github)
     }
     if (path === base && request.method === 'GET') return json(servers)
     if (path === base && request.method === 'POST') {
@@ -389,5 +411,34 @@ describe('Settings → Integrations (specs/04 §6)', () => {
     expect(
       await within(integrations).findByText('Sign-in didn’t finish: sign-in cancelled.'),
     ).toBeInTheDocument()
+  })
+
+  it('S2.6: connects GitHub with gh’s login, read-only', async () => {
+    const integrations = await section()
+    const card = within(integrations).getByRole('region', { name: 'GitHub' })
+    expect(
+      await within(card).findByText(/gh is logged in as cintiazago-shippo/),
+    ).toBeInTheDocument()
+
+    await userEvent.click(within(card).getByRole('button', { name: 'Connect GitHub' }))
+    expect(await within(card).findByText(/read-only/)).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Connect GitHub' })).not.toBeInTheDocument()
+    const row = await within(integrations).findByRole('listitem', { name: 'github' })
+    expect(within(row).getByText('Uses gh’s login · read-only')).toBeInTheDocument()
+  })
+
+  it('says how to set up gh when it is missing or logged out', async () => {
+    github = {
+      cli_path: null,
+      login: null,
+      name: null,
+      error: "the GitHub CLI (gh) isn't installed: run `brew install gh`, then `gh auth login`",
+      server: null,
+    }
+    const integrations = await section()
+    const card = within(integrations).getByRole('region', { name: 'GitHub' })
+    expect(await within(card).findByText(/isn't installed/)).toBeInTheDocument()
+    expect(within(card).getByText('brew install gh')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Connect GitHub' })).not.toBeInTheDocument()
   })
 })

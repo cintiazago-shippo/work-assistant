@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     jobs_concurrency: int = Field(default=2, ge=1, le=16)
     #: Jira site: issue keys in todos link to ``<jira_base_url>/browse/<KEY>`` (M1-D1).
     jira_base_url: str | None = "https://shippo.atlassian.net"
+    #: GitHub REST API (S2.6); tests point it at a fake.
+    github_api_url: str = "https://api.github.com"
+    #: GitHub's hosted MCP server, read-only for runs (M2-D16).
+    github_mcp_url: str = "https://api.githubcopilot.com/mcp/readonly"
     #: Agent runs at the same time; more wait in the queue (specs/04 §4).
     agents_max_parallel: int = Field(default=3, ge=1, le=10)
     #: Estimated USD per day for all agent runs; reaching it pauses them (M2-D4).

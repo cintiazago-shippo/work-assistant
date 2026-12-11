@@ -26,6 +26,7 @@ Specs: 04 Agents & MCP, 07 Security, ADR-0002 (Claude Agent SDK behind a port),
 | M2-D13 | MCP servers per run (2026-12-09) | The profile's `mcp_servers` are preselected in the New run form, and I can add or remove any connected server for that run. A requested server that isn't connected is skipped with a warning line in the run log. |
 | M2-D14 | OAuth scopes (2026-12-10) | **Read-only**: the app asks for the scopes a server lists that only read, plus offline access (New Relic: `observability:read offline_access`). |
 | M2-D15 | OAuth tokens and runs (2026-12-10) | **Local proxy**: runs reach OAuth servers through the backend on 127.0.0.1 with a per-run key; the backend adds a fresh token to each call, so long runs keep working and tokens never reach the Claude process. |
+| M2-D16 | GitHub MCP for runs (2026-12-11) | **Read-only**: GitHub's hosted MCP server at its `/readonly` URL plus `X-MCP-Readonly: true` from the proxy; runs read PRs, issues, code and checks; pushes stay with git in the worktree. |
 
 ## Slices (one PR each, in order)
 

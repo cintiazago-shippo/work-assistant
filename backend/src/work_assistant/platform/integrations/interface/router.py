@@ -10,6 +10,11 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 from pydantic import BaseModel, Field
 
+from work_assistant.platform.integrations.application.github import (
+    ConnectGitHubHandler,
+    GitHubStatusHandler,
+    GitHubStatusView,
+)
 from work_assistant.platform.integrations.application.use_cases import (
     AddServer,
     AddServerHandler,
@@ -57,6 +62,7 @@ class McpServerResponse(BaseModel):
     oauth: bool
     oauth_client_id: str | None
     oauth_scopes: str | None = Field(description="Granted at the last sign-in")
+    token_source: str | None = Field(description="gh: the token comes from the gh CLI")
     source: SourceKind
     source_path: str | None
     source_name: str | None
@@ -145,6 +151,24 @@ class ImportServersRequest(BaseModel):
     repo: str | None = Field(default=None, max_length=4000)
 
 
+class GitHubStatusResponse(BaseModel):
+    cli_path: str | None = Field(description="Where gh is; null when it isn't installed")
+    login: str | None = Field(description="Who gh is logged in as")
+    name: str | None
+    error: str | None = Field(description="Why it isn't connected, with what to run")
+    server: McpServerResponse | None = Field(description="The github MCP server, once added")
+
+    @staticmethod
+    def of(view: GitHubStatusView) -> "GitHubStatusResponse":
+        return GitHubStatusResponse(
+            cli_path=view.cli_path,
+            login=view.login,
+            name=view.name,
+            error=view.error,
+            server=McpServerResponse.of(view.server) if view.server else None,
+        )
+
+
 class SignInResponse(BaseModel):
     authorization_url: str | None = Field(
         description="Open in the default browser; null when the server needs no sign-in"
@@ -167,6 +191,8 @@ def build_router(
     sign_in: SignInHandler,
     cancel_sign_in: CancelSignInHandler,
     sign_out: SignOutHandler,
+    github_status: GitHubStatusHandler,
+    connect_github: ConnectGitHubHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -296,5 +322,17 @@ def build_router(
     async def sign_out_item(server_id: str) -> McpServerResponse:
         """Delete the server's tokens from the Keychain."""
         return McpServerResponse.of(await sign_out(server_id))
+
+    @router.get("/github", response_model=GitHubStatusResponse, operation_id="getGitHubStatus")
+    async def get_github() -> GitHubStatusResponse:
+        """The gh CLI's login and the github MCP server (S2.6)."""
+        return GitHubStatusResponse.of(await github_status())
+
+    @router.post(
+        "/github:connect", response_model=GitHubStatusResponse, operation_id="connectGitHub"
+    )
+    async def post_connect_github() -> GitHubStatusResponse:
+        """Add GitHub's read-only MCP server, authenticated with gh's token (M2-D16)."""
+        return GitHubStatusResponse.of(await connect_github())
 
     return router

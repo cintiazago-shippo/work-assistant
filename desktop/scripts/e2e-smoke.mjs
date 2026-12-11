@@ -39,6 +39,23 @@ writeFileSync(
 )
 // WA_E2E_EXECUTABLE: test the packaged app (bundled backend) instead of the dev build.
 const executablePath = process.env.WA_E2E_EXECUTABLE
+// A fake GitHub (REST + MCP) and a fake `gh` that prints the token it accepts (S2.6).
+let fakeGitHub = null
+let fakeGitHubUrl = null
+if (canImport) {
+  fakeGitHub = spawn(fixturePython, ['-m', 'tests.support.fake_github'], {
+    cwd: backendDir,
+    stdio: ['pipe', 'pipe', 'inherit'],
+  })
+  const [line] = await once(createInterface({ input: fakeGitHub.stdout }), 'line')
+  fakeGitHubUrl = String(line).trim()
+  writeFileSync(
+    join(claudeConfigDir, 'gh'),
+    '#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo gho_fake_token_123 && exit 0\nexit 1\n',
+    { mode: 0o755 },
+  )
+}
+
 const app = await electron.launch({
   ...(executablePath ? { executablePath } : {}),
   args: [
@@ -50,6 +67,13 @@ const app = await electron.launch({
     WA_DATABASE_URL: databaseUrl,
     WA_E2E: '1',
     CLAUDE_CONFIG_DIR: claudeConfigDir,
+    ...(fakeGitHubUrl
+      ? {
+          WA_GH_CLI: join(claudeConfigDir, 'gh'),
+          WA_GITHUB_API_URL: fakeGitHubUrl,
+          WA_GITHUB_MCP_URL: `${fakeGitHubUrl}/mcp`,
+        }
+      : {}),
     // Linux has no Keychain: OAuth tokens go to a throwaway file keyring (dev dependency).
     ...(process.platform === 'linux'
       ? {
@@ -315,6 +339,17 @@ try {
       fake.stdin.end()
       fake.kill()
     }
+
+    // GitHub through gh's login (S2.6), read-only.
+    const github = integrations.getByRole('region', { name: 'GitHub' })
+    await github.getByText(/gh is logged in as cintiazago-shippo/).waitFor()
+    const connectGitHub = github.getByRole('button', { name: 'Connect GitHub' })
+    if (await connectGitHub.count()) await connectGitHub.click()
+    const githubRow = integrations.getByRole('listitem', { name: 'github' })
+    await githubRow.getByText('Connected').waitFor({ timeout: 30_000 })
+    await githubRow.getByText('Uses gh’s login · read-only').waitFor()
+    check(true, 'GitHub connects with gh’s login and lists its read-only tools')
+    await screenshot(window, 'integrations-github.png')
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }
@@ -323,5 +358,9 @@ try {
   check(nodeIntegration === 'undefined', 'renderer has no Node.js access')
 } finally {
   await app.close()
+  if (fakeGitHub) {
+    fakeGitHub.stdin.end()
+    fakeGitHub.kill()
+  }
 }
 console.log(`screenshots in ${shots}`)

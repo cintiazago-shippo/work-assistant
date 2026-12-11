@@ -64,6 +64,20 @@ class HealthStatus(StrEnum):
     NEEDS_SIGN_IN = "needs_sign_in"
 
 
+class TokenSource(StrEnum):
+    """Where a remote server's ``Authorization: Bearer`` token comes from, when it isn't a
+    stored header or an OAuth sign-in."""
+
+    #: ``gh auth token`` (M2-D2): GitHub's MCP server, always read-only (M2-D16).
+    GH = "gh"
+
+
+#: Headers a token source always adds: GitHub's MCP server stays read-only (M2-D16).
+TOKEN_SOURCE_HEADERS: dict[TokenSource, dict[str, str]] = {
+    TokenSource.GH: {"X-MCP-Readonly": "true"},
+}
+
+
 class SourceKind(StrEnum):
     MANUAL = "manual"
     CLAUDE_CODE_USER = "claude_code_user"  # ~/.claude.json → mcpServers
@@ -230,6 +244,7 @@ class ConnectionSpec:
     #: remote: headers whose values are in the Keychain.
     header_names: tuple[str, ...] = ()
     oauth: OAuthSettings = field(default_factory=OAuthSettings)
+    token_source: TokenSource | None = None
 
     def __post_init__(self) -> None:
         check_name(self.name)
@@ -240,6 +255,11 @@ class ConnectionSpec:
                 raise InvalidValue("headers are only for remote servers")
             if self.oauth.enabled:
                 raise InvalidValue("sign-in (OAuth) is only for remote servers")
+        if self.token_source is not None:
+            if self.endpoint.transport is not Transport.HTTP:
+                raise InvalidValue("a token from gh is only for streamable HTTP servers")
+            if self.oauth.enabled:
+                raise InvalidValue("a server signs in or uses the gh token, not both")
 
 
 class McpConnection(AggregateRoot[ConnectionId]):
@@ -319,7 +339,11 @@ class McpConnection(AggregateRoot[ConnectionId]):
         if error is not None:
             error = " ".join(error.split())[:MAX_ERROR] or None
         self.health = Health(status, at, tools, error)
-        if status is HealthStatus.NEEDS_SIGN_IN and not self.spec.oauth.enabled:
+        if (
+            status is HealthStatus.NEEDS_SIGN_IN
+            and not self.spec.oauth.enabled
+            and self.spec.token_source is None
+        ):
             # The server answered 401: it uses sign-in even if the config didn't say so.
             self.spec = replace(self.spec, oauth=replace(self.spec.oauth, enabled=True))
         self._record(
@@ -359,6 +383,11 @@ class McpConnection(AggregateRoot[ConnectionId]):
 
     def remove(self, *, at: datetime) -> None:
         self._record(ConnectionRemoved(aggregate_id=str(self.id), occurred_at=at, name=self.name))
+
+    @property
+    def proxied(self) -> bool:
+        """Runs reach it through the local proxy, which adds its token (M2-D15)."""
+        return self.spec.oauth.enabled or self.spec.token_source is not None
 
     @property
     def usable(self) -> bool:

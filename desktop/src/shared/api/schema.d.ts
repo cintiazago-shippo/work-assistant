@@ -302,6 +302,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/integrations/github': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Github
+     * @description The gh CLI's login and the github MCP server (S2.6).
+     */
+    get: operations['getGitHubStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/github:connect': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Connect Github
+     * @description Add GitHub's read-only MCP server, authenticated with gh's token (M2-D16).
+     */
+    post: operations['connectGitHub']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/integrations/mcp-servers': {
     parameters: {
       query?: never
@@ -892,6 +932,28 @@ export interface components {
      * @enum {string}
      */
     ExternalSystem: 'jira' | 'github' | 'slack' | 'newrelic' | 'incidentio' | 'confluence' | 'url'
+    /** GitHubStatusResponse */
+    GitHubStatusResponse: {
+      /**
+       * Cli Path
+       * @description Where gh is; null when it isn't installed
+       */
+      cli_path: string | null
+      /**
+       * Error
+       * @description Why it isn't connected, with what to run
+       */
+      error: string | null
+      /**
+       * Login
+       * @description Who gh is logged in as
+       */
+      login: string | null
+      /** Name */
+      name: string | null
+      /** @description The github MCP server, once added */
+      server: components['schemas']['McpServerResponse'] | null
+    }
     /**
      * GoalKind
      * @enum {string}
@@ -1060,6 +1122,11 @@ export interface components {
       /** Source Path */
       source_path: string | null
       status: components['schemas']['HealthStatus']
+      /**
+       * Token Source
+       * @description gh: the token comes from the gh CLI
+       */
+      token_source: string | null
       /** Tools */
       tools: components['schemas']['ToolResponse'][]
       transport: components['schemas']['Transport']
@@ -1470,6 +1537,7 @@ export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
+export type SchemaGitHubStatusResponse = components['schemas']['GitHubStatusResponse']
 export type SchemaGoalKind = components['schemas']['GoalKind']
 export type SchemaGoalResponse = components['schemas']['GoalResponse']
 export type SchemaGoalsOverviewResponse = components['schemas']['GoalsOverviewResponse']
@@ -2093,6 +2161,66 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getGitHubStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GitHubStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  connectGitHub: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GitHubStatusResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
