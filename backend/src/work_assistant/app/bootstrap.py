@@ -73,6 +73,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "agents_max_parallel": settings.agents_max_parallel,
             "agents_daily_budget_usd": settings.agents_daily_budget_usd,
             "agents_run_budget_usd": settings.agents_run_budget_usd,
+            "repos_root": settings.repos_root,
         }
     )
 

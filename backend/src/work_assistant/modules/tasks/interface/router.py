@@ -17,11 +17,17 @@ from work_assistant.modules.tasks.application.use_cases import (
     EditTaskHandler,
     GetTaskHandler,
     JiraView,
+    ListReposHandler,
     ListTasksHandler,
     OutcomeView,
     RemoveOutcomeHandler,
+    RepoChoice,
+    RepoListView,
+    SetTaskRepos,
+    SetTaskReposHandler,
     TaskView,
 )
+from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK
 from work_assistant.modules.tasks.domain.task import (
     MAX_DESCRIPTION,
     MAX_NOTES,
@@ -84,6 +90,12 @@ class OutcomeResponse(BaseModel):
         )
 
 
+class TaskRepoResponse(BaseModel):
+    path: str
+    name: str
+    base_branch: str
+
+
 class TaskResponse(BaseModel):
     id: str
     title: str
@@ -92,6 +104,7 @@ class TaskResponse(BaseModel):
     notes_md: str
     jira: JiraResponse | None
     outcomes: list[OutcomeResponse]
+    repos: list[TaskRepoResponse]
     active_run_ids: list[str]
     created_at: datetime
     updated_at: datetime
@@ -107,6 +120,10 @@ class TaskResponse(BaseModel):
             notes_md=view.notes_md,
             jira=JiraResponse.of(view.jira) if view.jira else None,
             outcomes=[OutcomeResponse.of(o) for o in view.outcomes],
+            repos=[
+                TaskRepoResponse(path=r.path, name=r.name, base_branch=r.base_branch)
+                for r in view.repos
+            ],
             active_run_ids=list(view.active_run_ids),
             created_at=view.created_at,
             updated_at=view.updated_at,
@@ -141,6 +158,56 @@ class AddOutcomeRequest(BaseModel):
     content_md: str | None = Field(default=None, max_length=MAX_DESCRIPTION)
 
 
+class RepoResponse(BaseModel):
+    path: str
+    name: str
+    base_branch: str
+    remote: str | None
+    #: How well it fits the task asked about (0: no match); the list is best first.
+    score: int
+    reasons: list[str]
+    #: Already chosen for that task.
+    chosen: bool
+
+
+class RepoListResponse(BaseModel):
+    root: str
+    root_exists: bool
+    scanned_at: datetime
+    repos: list[RepoResponse]
+
+    @staticmethod
+    def of(view: RepoListView) -> "RepoListResponse":
+        return RepoListResponse(
+            root=view.root,
+            root_exists=view.root_exists,
+            scanned_at=view.scanned_at,
+            repos=[
+                RepoResponse(
+                    path=r.path,
+                    name=r.name,
+                    base_branch=r.base_branch,
+                    remote=r.remote,
+                    score=r.score,
+                    reasons=list(r.reasons),
+                    chosen=r.chosen,
+                )
+                for r in view.repos
+            ],
+        )
+
+
+class RepoChoiceRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+    base_branch: str | None = Field(default=None, max_length=200)
+
+
+class SetReposRequest(BaseModel):
+    """The task's repositories, in order (replaces the current ones)."""
+
+    repos: list[RepoChoiceRequest] = Field(max_length=MAX_REPOS_PER_TASK)
+
+
 def build_router(
     *,
     create: CreateTaskHandler,
@@ -150,8 +217,21 @@ def build_router(
     change_status: ChangeStatusHandler,
     add_outcome: AddOutcomeHandler,
     remove_outcome: RemoveOutcomeHandler,
+    list_repos: ListReposHandler,
+    set_repos: SetTaskReposHandler,
 ) -> APIRouter:
     router = APIRouter()
+
+    # Before "/{task_id}", which would read "repos" as a task id.
+    @router.get("/repos", response_model=RepoListResponse, operation_id="listRepos")
+    async def list_repos_route(
+        suggest_for: Annotated[
+            str | None, Query(description="A task id: rank the repos for it")
+        ] = None,
+        refresh: Annotated[bool, Query(description="Scan the folder again")] = False,
+    ) -> RepoListResponse:
+        """Git repositories under the repos root (``~/dev/projects``)."""
+        return RepoListResponse.of(await list_repos(suggest_for=suggest_for, refresh=refresh))
 
     @router.get("", response_model=list[TaskResponse], operation_id="listTasks")
     async def list_items(
@@ -222,5 +302,18 @@ def build_router(
     )
     async def remove_outcome_item(task_id: str, outcome_id: str) -> TaskResponse:
         return TaskResponse.of(await remove_outcome(task_id, outcome_id))
+
+    @router.put("/{task_id}/repos", response_model=TaskResponse, operation_id="setTaskRepos")
+    async def set_repos_route(
+        task_id: str, body: SetReposRequest, if_match: IfMatch = None
+    ) -> TaskResponse:
+        view = await set_repos(
+            SetTaskRepos(
+                task_id,
+                tuple(RepoChoice(r.path, r.base_branch) for r in body.repos),
+                expected_version=if_match,
+            )
+        )
+        return TaskResponse.of(view)
 
     return router

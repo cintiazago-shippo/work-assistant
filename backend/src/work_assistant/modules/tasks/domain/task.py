@@ -6,11 +6,13 @@ plan (S3.4) and agent runs per step (S3.5) arrive in later slices.
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK, TaskRepo
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation, NotFound
@@ -147,6 +149,16 @@ class OutcomeAdded(ActivityEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TaskReposChanged(DomainEvent):
+    """The repositories a task works in (TSK-FR-02)."""
+
+    event_type: ClassVar[str] = "Tasks.TaskReposChanged"
+    paths: tuple[str, ...]
+    #: The Jira project, so the repos can be remembered for it (M3-D9).
+    project: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class OutcomeRemoved(DomainEvent):
     event_type: ClassVar[str] = "Tasks.OutcomeRemoved"
     outcome_id: str
@@ -158,6 +170,7 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TaskStatusChanged,
     OutcomeAdded,
     OutcomeRemoved,
+    TaskReposChanged,
 )
 
 
@@ -213,6 +226,7 @@ class Task(AggregateRoot[TaskId]):
         notes_md: str = "",
         jira: JiraSnapshot | None = None,
         outcomes: tuple[TaskOutcome, ...] = (),
+        repos: tuple[TaskRepo, ...] = (),
         active_run_ids: tuple[str, ...] = (),
         version: int = 0,
     ) -> None:
@@ -225,6 +239,7 @@ class Task(AggregateRoot[TaskId]):
         self.notes_md = notes_md
         self.jira = jira
         self.outcomes = outcomes
+        self.repos = repos
         #: Agent runs of this task still queued or running (filled from S3.4 on).
         self.active_run_ids = active_run_ids
 
@@ -280,6 +295,32 @@ class Task(AggregateRoot[TaskId]):
         if changed:
             self.updated_at = at
             self._record(TaskEdited(aggregate_id=str(self.id), occurred_at=at))
+
+    def set_repos(self, repos: Sequence[TaskRepo], at: datetime) -> None:
+        """The repositories the task works in, in order (TSK-FR-02): each once, at most
+        five. Changing them while an agent run is active is refused."""
+        paths = [r.path for r in repos]
+        if len(set(paths)) != len(paths):
+            raise InvalidValue("each repository can be added once")
+        if len(repos) > MAX_REPOS_PER_TASK:
+            raise InvalidValue(f"a task works in at most {MAX_REPOS_PER_TASK} repositories")
+        if tuple(repos) == self.repos:
+            return
+        if self.active_run_ids:
+            raise InvariantViolation(
+                "an agent run of this task is still running: wait for it before changing"
+                " repositories",
+                code="TASK_RUN_ACTIVE",
+            )
+        self.repos, self.updated_at = tuple(repos), at
+        self._record(
+            TaskReposChanged(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                paths=tuple(paths),
+                project=self.jira.project if self.jira else None,
+            )
+        )
 
     def move_to(self, status: TaskStatus, at: datetime) -> None:
         """Any status can follow any other (I steer the board); a task can't be done while
@@ -368,6 +409,7 @@ __all__ = [
     "TaskEdited",
     "TaskId",
     "TaskOutcome",
+    "TaskReposChanged",
     "TaskStatus",
     "TaskStatusChanged",
     "clean_title",

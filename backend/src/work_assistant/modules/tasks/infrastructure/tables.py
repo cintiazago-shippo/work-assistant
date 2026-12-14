@@ -1,4 +1,14 @@
-from sqlalchemy import Column, DateTime, Index, Integer, String, Table, Text
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    String,
+    Table,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from work_assistant.shared_kernel.infrastructure.db import schema_metadata
@@ -19,10 +29,23 @@ tasks = Table(
     Column("jira", JSONB, nullable=True),
     # [{"id", "kind", "title", "url", "content_md", "source", "run_id", "created_at"}, ...]
     Column("outcomes", JSONB, nullable=False),
+    # [{"path", "name", "base_branch"}, ...] (TSK-FR-02)
+    Column("repos", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("active_run_ids", JSONB, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),
     Index("ix_tasks_status_updated", "status", "updated_at"),
     Index("ix_tasks_jira_key", "jira_key"),
+)
+
+# Repos picked for tasks of each Jira project, to suggest them first next time (M3-D9).
+project_repos = Table(
+    "project_repos",
+    metadata,
+    Column("project", String(50), nullable=False),
+    Column("path", String(1000), nullable=False),
+    Column("uses", Integer, nullable=False),
+    Column("last_used_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("project", "path"),
 )

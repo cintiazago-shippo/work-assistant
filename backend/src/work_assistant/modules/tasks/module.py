@@ -35,6 +35,8 @@ class TasksModule(Module[TasksContainer]):
                 change_status=container.change_status(),
                 add_outcome=container.add_outcome(),
                 remove_outcome=container.remove_outcome(),
+                list_repos=container.list_repos(),
+                set_repos=container.set_repos(),
             )
         ]
 

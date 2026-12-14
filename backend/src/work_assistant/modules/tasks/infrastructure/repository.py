@@ -1,13 +1,15 @@
 """SQLAlchemy adapters for this module's ports."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from work_assistant.modules.tasks.application.ports import TaskRepository
+from work_assistant.modules.tasks.application.ports import RepoMemory, TaskRepository
+from work_assistant.modules.tasks.domain.repos import RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
     OutcomeSource,
@@ -16,7 +18,7 @@ from work_assistant.modules.tasks.domain.task import (
     TaskOutcome,
     TaskStatus,
 )
-from work_assistant.modules.tasks.infrastructure.tables import tasks
+from work_assistant.modules.tasks.infrastructure.tables import project_repos, tasks
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
 from work_assistant.shared_kernel.domain.values import (
     ExternalRef,
@@ -94,6 +96,9 @@ def _columns(task: Task) -> dict[str, Any]:
         "jira_key": task.jira.key if task.jira else None,
         "jira": _jira_json(task.jira),
         "outcomes": [_outcome_json(o) for o in task.outcomes],
+        "repos": [
+            {"path": r.path, "name": r.name, "base_branch": r.base_branch} for r in task.repos
+        ],
         "active_run_ids": list(task.active_run_ids),
         "created_at": task.created_at,
         "updated_at": task.updated_at,
@@ -170,11 +175,38 @@ def _to_domain(row: Any) -> Task:
         if jira
         else None,
         outcomes=tuple(_outcome(o) for o in row["outcomes"]),
+        repos=tuple(TaskRepo(r["path"], r["name"], r["base_branch"]) for r in row["repos"]),
         active_run_ids=tuple(row["active_run_ids"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         version=row["version"],
     )
+
+
+class SqlRepoMemory:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def uses(self, project: str) -> dict[str, RepoUse]:
+        query = select(project_repos).where(project_repos.c.project == project)
+        rows = (await self._session.execute(query)).mappings().all()
+        return {row["path"]: RepoUse(row["uses"], row["last_used_at"]) for row in rows}
+
+    async def record(self, project: str, paths: Sequence[str], at: datetime) -> None:
+        if not paths:
+            return
+        statement = pg_insert(project_repos).values(
+            [{"project": project, "path": p, "uses": 1, "last_used_at": at} for p in paths]
+        )
+        await self._session.execute(
+            statement.on_conflict_do_update(
+                index_elements=["project", "path"],
+                set_={
+                    "uses": project_repos.c.uses + 1,
+                    "last_used_at": statement.excluded.last_used_at,
+                },
+            )
+        )
 
 
 class SqlTasksUnitOfWork(SqlAlchemyUnitOfWork):
@@ -184,3 +216,7 @@ class SqlTasksUnitOfWork(SqlAlchemyUnitOfWork):
     @property
     def tasks(self) -> TaskRepository:
         return SqlTaskRepository(self.session, self)
+
+    @property
+    def repo_memory(self) -> RepoMemory:
+        return SqlRepoMemory(self.session)

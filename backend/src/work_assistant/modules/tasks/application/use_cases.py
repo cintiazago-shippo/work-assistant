@@ -1,10 +1,16 @@
 """Use cases (commands and queries). Depend only on ports and the domain."""
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from work_assistant.modules.tasks.application.ports import JiraTickets, TasksUnitOfWork
+from work_assistant.modules.tasks.application.ports import (
+    JiraTickets,
+    RepoScan,
+    RepoScanner,
+    TasksUnitOfWork,
+)
+from work_assistant.modules.tasks.domain.repos import Suggestion, TaskRepo, suggest
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
     OutcomeSource,
@@ -74,6 +80,13 @@ class OutcomeView:
 
 
 @dataclass(frozen=True)
+class TaskRepoView:
+    path: str
+    name: str
+    base_branch: str
+
+
+@dataclass(frozen=True)
 class TaskView:
     """Read DTO returned to the interface layer."""
 
@@ -84,6 +97,7 @@ class TaskView:
     notes_md: str
     jira: JiraView | None
     outcomes: tuple[OutcomeView, ...]
+    repos: tuple[TaskRepoView, ...]
     active_run_ids: tuple[str, ...]
     created_at: datetime
     updated_at: datetime
@@ -99,6 +113,7 @@ class TaskView:
             notes_md=task.notes_md,
             jira=JiraView.of(task.jira) if task.jira else None,
             outcomes=tuple(OutcomeView.of(o) for o in task.outcomes),
+            repos=tuple(TaskRepoView(r.path, r.name, r.base_branch) for r in task.repos),
             active_run_ids=task.active_run_ids,
             created_at=task.created_at,
             updated_at=task.updated_at,
@@ -249,7 +264,130 @@ class RemoveOutcomeHandler(_Handler):
         return TaskView.of(task)
 
 
+@dataclass(frozen=True)
+class RepoChoice:
+    path: str
+    #: Default: the repository's default branch.
+    base_branch: str | None = None
+
+
+@dataclass(frozen=True)
+class SetTaskRepos:
+    task_id: str
+    repos: tuple[RepoChoice, ...]
+    expected_version: int | None = None
+
+
+class SetTaskReposHandler(_Handler):
+    """Which repositories a task works in (TSK-FR-02). Each must be one the scan found; the
+    choice is remembered for the ticket's Jira project (M3-D9)."""
+
+    def __init__(self, uow: UowFactory, clock: Clock, scanner: RepoScanner) -> None:
+        super().__init__(uow, clock)
+        self._scanner = scanner
+
+    async def __call__(self, cmd: SetTaskRepos) -> TaskView:
+        repos = await self._resolve(cmd.repos)
+        now = self._clock.now()
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
+            before = {r.path for r in task.repos}
+            task.set_repos(repos, now)
+            await uow.tasks.save(task, expected_version=cmd.expected_version)
+            added = [r.path for r in repos if r.path not in before]
+            if task.jira and task.jira.project and added:
+                await uow.repo_memory.record(task.jira.project, added, now)
+            await uow.commit()
+        return TaskView.of(task)
+
+    async def _resolve(self, choices: tuple[RepoChoice, ...]) -> list[TaskRepo]:
+        scan = await self._scanner.scan()
+        if any(scan.find(c.path) is None for c in choices):
+            scan = await self._scanner.scan(refresh=True)  # cloned since the last scan?
+        resolved = []
+        for choice in choices:
+            found = scan.find(choice.path)
+            if found is None:
+                raise InvalidValue(f"{choice.path} isn't a git repository under {scan.root}")
+            resolved.append(
+                TaskRepo(found.path, found.name, choice.base_branch or found.base_branch)
+            )
+        return resolved
+
+
 # ------------------------------------------------------------------ queries
+
+
+@dataclass(frozen=True)
+class RepoView:
+    path: str
+    name: str
+    base_branch: str
+    remote: str | None
+    score: int
+    reasons: tuple[str, ...]
+    #: Already chosen for the task asked about.
+    chosen: bool
+
+
+@dataclass(frozen=True)
+class RepoListView:
+    root: str
+    root_exists: bool
+    scanned_at: datetime
+    repos: tuple[RepoView, ...]
+
+
+class ListReposHandler(_Handler):
+    """The repos under the root; for a task, ranked by how well they fit it (TSK-FR-02)."""
+
+    def __init__(self, uow: UowFactory, clock: Clock, scanner: RepoScanner) -> None:
+        super().__init__(uow, clock)
+        self._scanner = scanner
+
+    async def __call__(
+        self, *, suggest_for: str | None = None, refresh: bool = False
+    ) -> RepoListView:
+        scan = await self._scanner.scan(refresh=refresh)
+        if suggest_for is None:
+            ranked = suggest(scan.repos)
+            chosen: set[str] = set()
+        else:
+            async with self._uow() as uow:
+                task = await uow.tasks.get(TaskId.parse(suggest_for))
+                project = task.jira.project if task.jira else None
+                used = await uow.repo_memory.uses(project) if project else {}
+            jira = task.jira
+            ranked = suggest(
+                scan.repos,
+                text=f"{task.title}\n{task.description_md}",
+                components=jira.components if jira else (),
+                labels=jira.labels if jira else (),
+                project=project,
+                used=used,
+            )
+            chosen = {r.path for r in task.repos}
+        return _list_view(scan, ranked, chosen)
+
+
+def _list_view(scan: RepoScan, ranked: Sequence[Suggestion], chosen: set[str]) -> RepoListView:
+    return RepoListView(
+        root=scan.root,
+        root_exists=scan.root_exists,
+        scanned_at=scan.scanned_at,
+        repos=tuple(
+            RepoView(
+                path=s.repo.path,
+                name=s.repo.name,
+                base_branch=s.repo.base_branch,
+                remote=s.repo.remote,
+                score=s.score,
+                reasons=s.reasons,
+                chosen=s.repo.path in chosen,
+            )
+            for s in ranked
+        ),
+    )
 
 
 class GetTaskHandler(_Handler):

@@ -62,8 +62,13 @@ Status: Draft
   (key, url, status, issue_type, priority, project, parent_key, labels, components — read
   once, never written, M3-D11), outcomes: [TaskOutcome{id, outcome: Outcome, source me|agent,
   run_id?}], active_run_ids, created_at, updated_at}`; events `Tasks.TaskCreated`,
-  `TaskEdited`, `TaskStatusChanged`, `OutcomeAdded`, `OutcomeRemoved`. Repos, plan and step
-  runs arrive in S3.2–S3.5.
+  `TaskEdited`, `TaskStatusChanged`, `OutcomeAdded`, `OutcomeRemoved`. Plan and step runs
+  arrive in S3.4–S3.5.
+- As built in S3.2: `Task.repos: [TaskRepo{path (absolute), name, base_branch}]` (≤ 5,
+  distinct paths, JSONB column; not changeable while a run is active), event
+  `Tasks.TaskReposChanged{paths, project}`. **ProjectRepo** (table `tasks.project_repos`,
+  key project + path): `uses, last_used_at` — the repos picked per Jira project (M3-D9).
+  **LocalRepo** (VO, from the scan, not stored): `path, name, base_branch, remote`.
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)

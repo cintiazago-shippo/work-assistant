@@ -1,9 +1,11 @@
 """Ports: what the use cases need from the outside world (implemented in infrastructure)."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
+from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 
@@ -28,11 +30,44 @@ class TaskRepository(Protocol):
         ...
 
 
+class RepoMemory(Protocol):
+    """Which repos were picked for tasks of each Jira project (M3-D9)."""
+
+    async def uses(self, project: str) -> dict[str, RepoUse]:
+        """By repository path."""
+        ...
+
+    async def record(self, project: str, paths: Sequence[str], at: datetime) -> None:
+        """One more use of each path for the project."""
+        ...
+
+
 class TasksUnitOfWork(UnitOfWork, Protocol):
     """A transaction that also exposes this module's repositories."""
 
     @property
     def tasks(self) -> TaskRepository: ...
+
+    @property
+    def repo_memory(self) -> RepoMemory: ...
+
+
+@dataclass(frozen=True)
+class RepoScan:
+    root: str
+    #: False when the folder doesn't exist (nothing to suggest).
+    root_exists: bool
+    scanned_at: datetime
+    repos: tuple[LocalRepo, ...]
+
+    def find(self, path: str) -> LocalRepo | None:
+        return next((r for r in self.repos if r.path == path), None)
+
+
+class RepoScanner(Protocol):
+    """Git repos under the repos root (D3), kept until refreshed."""
+
+    async def scan(self, *, refresh: bool = False) -> RepoScan: ...
 
 
 @dataclass(frozen=True)

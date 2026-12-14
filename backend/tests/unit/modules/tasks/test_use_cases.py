@@ -1,13 +1,18 @@
-"""Tasks use cases with in-memory fakes (TSK-FR-01, 07)."""
+"""Tasks use cases with in-memory fakes (TSK-FR-01, 02, 07)."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any, Self
 
 import pytest
 
-from work_assistant.modules.tasks.application.ports import JiraTicket, TaskRepository
+from work_assistant.modules.tasks.application.ports import (
+    JiraTicket,
+    RepoMemory,
+    RepoScan,
+    TaskRepository,
+)
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
@@ -18,9 +23,14 @@ from work_assistant.modules.tasks.application.use_cases import (
     EditTask,
     EditTaskHandler,
     GetTaskHandler,
+    ListReposHandler,
     ListTasksHandler,
     RemoveOutcomeHandler,
+    RepoChoice,
+    SetTaskRepos,
+    SetTaskReposHandler,
 )
+from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import (
@@ -98,9 +108,44 @@ class FakeRepository:
         )
 
 
+class FakeRepoMemory:
+    def __init__(self) -> None:
+        self.by_project: dict[str, dict[str, RepoUse]] = {}
+
+    async def uses(self, project: str) -> dict[str, RepoUse]:
+        return dict(self.by_project.get(project, {}))
+
+    async def record(self, project: str, paths: Sequence[str], at: datetime) -> None:
+        mine = self.by_project.setdefault(project, {})
+        for path in paths:
+            mine[path] = RepoUse((mine[path].uses if path in mine else 0) + 1, at)
+
+
+ROOT = "/home/me/dev/projects"
+
+
+def repo(name: str, branch: str = "main") -> LocalRepo:
+    return LocalRepo(f"{ROOT}/{name}", name, branch, f"goshippo/{name}")
+
+
+class FakeScanner:
+    def __init__(self) -> None:
+        self.repos = [repo("rating"), repo("manifest-service"), repo("api", "master")]
+        self.later: list[LocalRepo] = []  # appear on the next refresh
+        self.refreshes = 0
+
+    async def scan(self, *, refresh: bool = False) -> RepoScan:
+        if refresh:
+            self.refreshes += 1
+            self.repos += self.later
+            self.later = []
+        return RepoScan(ROOT, True, NOW, tuple(self.repos))
+
+
 class FakeUow:
     def __init__(self) -> None:
         self.store: dict[TaskId, Task] = {}
+        self.memory = FakeRepoMemory()
         self.committed_events: list[DomainEvent] = []
         self._tracked: list[AggregateRoot[Any]] = []
 
@@ -120,6 +165,10 @@ class FakeUow:
     def tasks(self) -> TaskRepository:
         return FakeRepository(self)
 
+    @property
+    def repo_memory(self) -> RepoMemory:
+        return self.memory
+
     def track(self, aggregate: AggregateRoot[Any]) -> None:
         self._tracked.append(aggregate)
 
@@ -138,6 +187,7 @@ class World:
     def __init__(self) -> None:
         self.uow = FakeUow()
         self.jira = FakeJira()
+        self.scanner = FakeScanner()
         clock = FixedClock(NOW)
         deps = (lambda: self.uow, clock)
         self.create = CreateTaskHandler(*deps, jira=self.jira)
@@ -147,6 +197,8 @@ class World:
         self.status = ChangeStatusHandler(*deps)
         self.add_outcome = AddOutcomeHandler(*deps)
         self.remove_outcome = RemoveOutcomeHandler(*deps)
+        self.set_repos = SetTaskReposHandler(*deps, scanner=self.scanner)
+        self.repos = ListReposHandler(*deps, scanner=self.scanner)
 
 
 @pytest.fixture
@@ -223,3 +275,70 @@ async def test_edit_status_and_outcomes_with_versions(world: World) -> None:
     without = await world.remove_outcome(created.id, outcome.id)
     assert without.outcomes == ()
     assert (await world.get(created.id)).version == without.version
+
+
+async def test_tsk_fr_02_choose_repos_found_by_the_scan(world: World) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    chosen = await world.set_repos(
+        SetTaskRepos(
+            task.id,
+            (RepoChoice(f"{ROOT}/api"), RepoChoice(f"{ROOT}/rating", base_branch="develop")),
+            expected_version=1,
+        )
+    )
+
+    assert [(r.name, r.base_branch) for r in chosen.repos] == [
+        ("api", "master"),
+        ("rating", "develop"),
+    ]
+    assert chosen.version == 2
+    assert world.uow.committed_events[-1].event_type == "Tasks.TaskReposChanged"
+    assert set(world.uow.memory.by_project["CET"]) == {f"{ROOT}/api", f"{ROOT}/rating"}
+
+
+async def test_tsk_fr_02_a_repo_cloned_since_the_scan_is_found_after_one_refresh(
+    world: World,
+) -> None:
+    task = await world.create(CreateTask(title="Spike"))
+    world.scanner.later = [repo("address")]
+
+    chosen = await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/address"),)))
+    assert [r.name for r in chosen.repos] == ["address"]
+    assert world.scanner.refreshes == 1
+    assert world.uow.memory.by_project == {}  # no Jira project to remember it for
+
+    with pytest.raises(InvalidValue, match="isn't a git repository"):
+        await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/nope"),)))
+
+
+async def test_m3_d9_memory_counts_only_newly_added_repos(world: World) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/api"),)))
+    await world.set_repos(
+        SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/api"), RepoChoice(f"{ROOT}/rating")))
+    )
+    uses = world.uow.memory.by_project["CET"]
+    assert (uses[f"{ROOT}/api"].uses, uses[f"{ROOT}/rating"].uses) == (1, 1)
+
+
+async def test_tsk_fr_02_suggestions_rank_used_before_then_the_ticket(world: World) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    world.uow.memory.by_project["CET"] = {f"{ROOT}/rating": RepoUse(3, NOW)}
+    await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/api"),)))
+
+    listed = await world.repos(suggest_for=task.id)
+
+    names = [r.name for r in listed.repos]
+    # memory (3 uses, then the 1 just recorded), then the "manifests" component
+    assert names == ["rating", "api", "manifest-service"]
+    by_name = {r.name: r for r in listed.repos}
+    assert (by_name["api"].chosen, by_name["rating"].chosen) == (True, False)
+    assert by_name["rating"].reasons[0] == "Used 3 times for CET"
+    assert (listed.root, listed.root_exists) == (ROOT, True)
+
+
+async def test_without_a_task_the_repos_are_listed_by_name(world: World) -> None:
+    listed = await world.repos(refresh=True)
+    assert [r.name for r in listed.repos] == ["api", "manifest-service", "rating"]
+    assert all(r.score == 0 and not r.chosen for r in listed.repos)
+    assert world.scanner.refreshes == 1
