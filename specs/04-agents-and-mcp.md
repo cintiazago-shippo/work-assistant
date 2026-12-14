@@ -150,6 +150,7 @@ asks. Compound commands take the strictest verdict.
 | Shell commands outside allowlist | ask |
 | `git push`, open/update PR | ask (PRs always created as **draft**) |
 | Comment on PR / Jira / Slack, transition tickets | ask — **deny** on read-only servers (M2-D17: GitHub, Atlassian) |
+| Any change to a Jira ticket or comment on it, by any route (Atlassian MCP, `acli`/`jira` CLI, HTTP to `*.atlassian.net`) | **always ask, one action per approval**, even if a profile allowlist or a server's read-only hint matches; Atlassian MCP writes are denied while Atlassian is read-only (M3-D11, SEC-NFR-14). Detected by name: MCP tools of Atlassian/Jira servers (or naming Jira) with a write word; `acli`/`jira` commands without a read action; `curl`/`wget`/`http` to `*.atlassian.net` with a write method or a body. Runs never get Atlassian tokens (SEC-NFR-11), so a script can only reach Jira with credentials of its own |
 | Tools of read-only servers that don't read | deny (policy) + refused by the proxy |
 | Anything destructive (delete branch, force push) | deny |
 

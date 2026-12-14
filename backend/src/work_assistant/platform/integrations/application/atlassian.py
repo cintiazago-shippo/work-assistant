@@ -163,7 +163,11 @@ class JiraService:
         if not ISSUE_KEY.match(key):
             raise InvalidValue(f"{key!r} is not a Jira issue key (like CET-88)")
         try:
-            result = await self._call("getJiraIssue", {"issueIdOrKey": key, "view": "compact"})
+            # "evidence" adds the type and parent; the description comes back as markdown.
+            result = await self._call(
+                "getJiraIssue",
+                {"issueIdOrKey": key, "view": "evidence", "responseContentFormat": "markdown"},
+            )
         except McpToolError as error:
             if _looks_missing(str(error)):
                 raise NotFound(f"Jira has no issue {key} (or you can't see it)") from None
@@ -213,15 +217,25 @@ class JiraService:
             issue_type=_name(fields.get("issuetype")),
             priority=_name(fields.get("priority")),
             assignee=(fields.get("assignee") or {}).get("displayName"),
-            project=(fields.get("project") or {}).get("key"),
+            project=(fields.get("project") or {}).get("key") or key.split("-", 1)[0],
             labels=tuple(str(label) for label in fields.get("labels") or []),
             url=f"{site}/browse/{key}",
             updated_at=_time(fields.get("updated")),
+            description_md=_text(fields.get("description")),
+            components=tuple(
+                n for c in fields.get("components") or [] if (n := _name(c)) is not None
+            ),
+            parent_key=(fields.get("parent") or {}).get("key"),
         )
 
 
 def _data(result: object) -> Any:
     return result.get("data", result) if isinstance(result, Mapping) else result
+
+
+def _text(value: object) -> str | None:
+    """Markdown (or HTML when it can't be markdown); anything else (ADF) is dropped."""
+    return value.strip() or None if isinstance(value, str) else None
 
 
 def _name(value: object) -> str | None:

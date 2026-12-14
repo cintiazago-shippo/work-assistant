@@ -1,0 +1,226 @@
+"""HTTP API of the Tasks module (F3), mounted at ``/api/v1/tasks``."""
+
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Query, status
+from pydantic import BaseModel, Field
+
+from work_assistant.modules.tasks.application.use_cases import (
+    AddOutcome,
+    AddOutcomeHandler,
+    ChangeStatus,
+    ChangeStatusHandler,
+    CreateTask,
+    CreateTaskHandler,
+    EditTask,
+    EditTaskHandler,
+    GetTaskHandler,
+    JiraView,
+    ListTasksHandler,
+    OutcomeView,
+    RemoveOutcomeHandler,
+    TaskView,
+)
+from work_assistant.modules.tasks.domain.task import (
+    MAX_DESCRIPTION,
+    MAX_NOTES,
+    MAX_TITLE,
+    OutcomeSource,
+    TaskStatus,
+)
+from work_assistant.shared_kernel.domain.values import OutcomeKind
+
+IfMatch = Annotated[int | None, Header(description="Version the change is based on")]
+
+
+class JiraResponse(BaseModel):
+    key: str
+    url: str
+    status: str | None
+    issue_type: str | None
+    priority: str | None
+    project: str | None
+    parent_key: str | None
+    labels: list[str]
+    components: list[str]
+
+    @staticmethod
+    def of(view: JiraView) -> "JiraResponse":
+        return JiraResponse(
+            key=view.key,
+            url=view.url,
+            status=view.status,
+            issue_type=view.issue_type,
+            priority=view.priority,
+            project=view.project,
+            parent_key=view.parent_key,
+            labels=list(view.labels),
+            components=list(view.components),
+        )
+
+
+class OutcomeResponse(BaseModel):
+    id: str
+    kind: OutcomeKind
+    title: str
+    url: str | None
+    content_md: str | None
+    source: OutcomeSource
+    run_id: str | None
+    created_at: datetime
+
+    @staticmethod
+    def of(view: OutcomeView) -> "OutcomeResponse":
+        return OutcomeResponse(
+            id=view.id,
+            kind=view.kind,
+            title=view.title,
+            url=view.url,
+            content_md=view.content_md,
+            source=view.source,
+            run_id=view.run_id,
+            created_at=view.created_at,
+        )
+
+
+class TaskResponse(BaseModel):
+    id: str
+    title: str
+    status: TaskStatus
+    description_md: str
+    notes_md: str
+    jira: JiraResponse | None
+    outcomes: list[OutcomeResponse]
+    active_run_ids: list[str]
+    created_at: datetime
+    updated_at: datetime
+    version: int
+
+    @staticmethod
+    def of(view: TaskView) -> "TaskResponse":
+        return TaskResponse(
+            id=view.id,
+            title=view.title,
+            status=view.status,
+            description_md=view.description_md,
+            notes_md=view.notes_md,
+            jira=JiraResponse.of(view.jira) if view.jira else None,
+            outcomes=[OutcomeResponse.of(o) for o in view.outcomes],
+            active_run_ids=list(view.active_run_ids),
+            created_at=view.created_at,
+            updated_at=view.updated_at,
+            version=view.version,
+        )
+
+
+class CreateTaskRequest(BaseModel):
+    """A Jira key (title and description come from the ticket), or a title."""
+
+    jira_key: str | None = Field(default=None, max_length=50, examples=["CET-88"])
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE)
+    description_md: str | None = Field(default=None, max_length=MAX_DESCRIPTION)
+
+
+class EditTaskRequest(BaseModel):
+    """Only the fields present are changed."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE)
+    description_md: str | None = Field(default=None, max_length=MAX_DESCRIPTION)
+    notes_md: str | None = Field(default=None, max_length=MAX_NOTES)
+
+
+class ChangeStatusRequest(BaseModel):
+    status: TaskStatus
+
+
+class AddOutcomeRequest(BaseModel):
+    kind: OutcomeKind
+    title: str = Field(default="", max_length=MAX_TITLE)
+    url: str | None = Field(default=None, max_length=2000)
+    content_md: str | None = Field(default=None, max_length=MAX_DESCRIPTION)
+
+
+def build_router(
+    *,
+    create: CreateTaskHandler,
+    get: GetTaskHandler,
+    list_tasks: ListTasksHandler,
+    edit: EditTaskHandler,
+    change_status: ChangeStatusHandler,
+    add_outcome: AddOutcomeHandler,
+    remove_outcome: RemoveOutcomeHandler,
+) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("", response_model=list[TaskResponse], operation_id="listTasks")
+    async def list_items(
+        status_: Annotated[
+            list[TaskStatus] | None, Query(alias="status", description="Default: all")
+        ] = None,
+    ) -> list[TaskResponse]:
+        """Most recently updated first."""
+        return [TaskResponse.of(t) for t in await list_tasks(status_)]
+
+    @router.post(
+        "",
+        response_model=TaskResponse,
+        status_code=status.HTTP_201_CREATED,
+        operation_id="createTask",
+    )
+    async def create_item(body: CreateTaskRequest) -> TaskResponse:
+        """From a Jira key (read through Atlassian's MCP, never written) or by hand."""
+        view = await create(
+            CreateTask(jira_key=body.jira_key, title=body.title, description_md=body.description_md)
+        )
+        return TaskResponse.of(view)
+
+    @router.get("/{task_id}", response_model=TaskResponse, operation_id="getTask")
+    async def get_item(task_id: str) -> TaskResponse:
+        return TaskResponse.of(await get(task_id))
+
+    @router.patch("/{task_id}", response_model=TaskResponse, operation_id="editTask")
+    async def edit_item(
+        task_id: str, body: EditTaskRequest, if_match: IfMatch = None
+    ) -> TaskResponse:
+        view = await edit(
+            EditTask(
+                task_id,
+                title=body.title,
+                description_md=body.description_md,
+                notes_md=body.notes_md,
+                expected_version=if_match,
+            )
+        )
+        return TaskResponse.of(view)
+
+    @router.post("/{task_id}:status", response_model=TaskResponse, operation_id="changeTaskStatus")
+    async def status_item(
+        task_id: str, body: ChangeStatusRequest, if_match: IfMatch = None
+    ) -> TaskResponse:
+        view = await change_status(ChangeStatus(task_id, body.status, expected_version=if_match))
+        return TaskResponse.of(view)
+
+    @router.post(
+        "/{task_id}/outcomes",
+        response_model=TaskResponse,
+        status_code=status.HTTP_201_CREATED,
+        operation_id="addTaskOutcome",
+    )
+    async def add_outcome_item(task_id: str, body: AddOutcomeRequest) -> TaskResponse:
+        view = await add_outcome(
+            AddOutcome(
+                task_id, body.kind, title=body.title, url=body.url, content_md=body.content_md
+            )
+        )
+        return TaskResponse.of(view)
+
+    @router.delete(
+        "/{task_id}/outcomes/{outcome_id}",
+        response_model=TaskResponse,
+        operation_id="removeTaskOutcome",
+    )
+    async def remove_outcome_item(task_id: str, outcome_id: str) -> TaskResponse:
+        return TaskResponse.of(await remove_outcome(task_id, outcome_id))
+
+    return router

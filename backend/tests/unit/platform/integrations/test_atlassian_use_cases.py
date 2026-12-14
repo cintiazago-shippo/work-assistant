@@ -99,8 +99,22 @@ async def test_jira_issue_parsing(world: World) -> None:
     assert issue.updated_at.utcoffset() == -timedelta(hours=8)
     assert caller.calls[0] == (
         "getJiraIssue",
-        {"cloudId": "shippo.atlassian.net", "issueIdOrKey": "CET-88", "view": "compact"},
+        {
+            "cloudId": "shippo.atlassian.net",
+            "issueIdOrKey": "CET-88",
+            "view": "evidence",
+            "responseContentFormat": "markdown",
+        },
     )
+    # S3.1: what Tasks imports (M3-D10).
+    assert issue.description_md is not None
+    assert issue.description_md.startswith("Ensure instrumentation")
+    assert (issue.issue_type, issue.parent_key, issue.components) == (
+        "Task",
+        "CET-1",
+        ("manifests",),
+    )
+    assert issue.project == "CET"  # from the key when Jira leaves the project out
 
 
 async def test_jira_errors(world: World) -> None:

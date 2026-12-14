@@ -1,0 +1,45 @@
+"""Tasks module (F3): Jira ticket → plan → agent runs → draft PRs (M3). Everything it plugs
+into the app (specs/01-architecture.md §4)."""
+
+from collections.abc import Sequence
+
+from fastapi import APIRouter
+from sqlalchemy import MetaData
+
+from work_assistant.modules.tasks.container import TasksContainer
+from work_assistant.modules.tasks.domain.task import EVENT_TYPES
+from work_assistant.modules.tasks.infrastructure.tables import metadata
+from work_assistant.modules.tasks.interface.router import build_router
+from work_assistant.shared_kernel.domain.events import DomainEvent
+from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
+from work_assistant.shared_kernel.module import Module
+
+
+class TasksModule(Module[TasksContainer]):
+    name = "tasks"
+    schema = "tasks"
+
+    def create_container(self, core: CoreContainer) -> TasksContainer:
+        return TasksContainer(core=core)
+
+    def metadata(self) -> MetaData:
+        return metadata
+
+    def routers(self, container: TasksContainer) -> Sequence[APIRouter]:
+        return [
+            build_router(
+                create=container.create_task(),
+                get=container.get_task(),
+                list_tasks=container.list_tasks(),
+                edit=container.edit_task(),
+                change_status=container.change_status(),
+                add_outcome=container.add_outcome(),
+                remove_outcome=container.remove_outcome(),
+            )
+        ]
+
+    def event_types(self) -> Sequence[type[DomainEvent]]:
+        return EVENT_TYPES
+
+
+MODULE = TasksModule()

@@ -108,3 +108,81 @@ def test_m2_d17_write_tools_of_read_only_servers_are_denied() -> None:
     denied = decide(tool, {}, workspace="/w", blocked_tools=frozenset({tool}))
     assert denied.verdict is Verdict.DENY
     assert "atlassian is read-only" in denied.reason
+
+
+# ------------------------------------------------------------------ Jira guardrail (M3-D11)
+
+JIRA = "Jira change"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "acli jira workitem comment create --key CET-88 --body done",
+        "acli jira workitem transition --key CET-88 --status Done",
+        "acli jira workitem edit --key CET-88 --summary x",
+        "jira issue move CET-88 Done",
+        "jira issue comment add CET-88 hello",
+        "curl -X PUT https://shippo.atlassian.net/rest/api/3/issue/CET-88 -d '{}'",
+        "curl -d @body.json https://shippo.atlassian.net/rest/api/3/issue/CET-88/comment",
+        "curl --json '{}' https://shippo.atlassian.net/rest/api/3/issue/CET-88/transitions",
+        "wget --post-data=x https://shippo.atlassian.net/rest/api/3/issue/CET-88/comment",
+        "http POST https://shippo.atlassian.net/rest/api/3/issue/CET-88/comment body=x",
+        "pytest && acli jira workitem comment create --key CET-88 --body x",
+    ],
+)
+def test_jira_changes_from_the_shell_always_ask_even_if_allowlisted(command: str) -> None:
+    allowlist = ("pytest", "acli", "jira", "curl", "wget", "http")
+    decision = decide("Bash", {"command": command}, workspace=WS, shell_allowlist=allowlist)
+    assert decision.verdict is Verdict.ASK
+    assert decision.action == JIRA
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "acli jira workitem view --key CET-88",
+        "acli jira workitem search --jql 'project = CET'",
+        "jira issue list",
+        "curl https://shippo.atlassian.net/rest/api/3/issue/CET-88",
+    ],
+)
+def test_reading_jira_from_the_shell_follows_the_allowlist(command: str) -> None:
+    allowed = decide(
+        "Bash", {"command": command}, workspace=WS, shell_allowlist=("acli", "jira", "curl")
+    )
+    assert allowed.verdict is Verdict.ALLOW
+    assert decide("Bash", {"command": command}, workspace=WS).verdict is Verdict.ASK
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "mcp__atlassian__addCommentToJiraIssue",
+        "mcp__atlassian__editJiraIssue",
+        "mcp__atlassian__transitionJiraIssue",
+        "mcp__atlassian__createJiraIssue",
+        "mcp__atlassian__addWorklogToJiraIssue",
+        "mcp__atlassian__createIssueLink",
+        "mcp__atlassian__executeWrite",
+        "mcp__jira__update_issue",
+    ],
+)
+def test_jira_writes_over_mcp_ask_even_if_the_server_calls_them_read_only(tool: str) -> None:
+    decision = decide(tool, {}, workspace=WS, read_only_tools=frozenset({tool}))
+    assert decision.verdict is Verdict.ASK
+    assert decision.action == JIRA
+    # A read-only Atlassian server (today) refuses them outright.
+    blocked = decide(tool, {}, workspace=WS, blocked_tools=frozenset({tool}))
+    assert blocked.verdict is Verdict.DENY
+
+
+def test_reading_jira_over_mcp_is_allowed() -> None:
+    assert verdict("mcp__atlassian__getJiraIssue") is Verdict.ALLOW
+    assert verdict("mcp__atlassian__searchJiraIssuesUsingJql") is Verdict.ALLOW
+
+
+def test_the_guardrail_is_about_jira_not_every_issue_tracker() -> None:
+    decision = decide("mcp__linear__add_issue_comment", {}, workspace=WS)
+    assert decision.verdict is Verdict.ASK
+    assert decision.action != JIRA

@@ -1,0 +1,186 @@
+"""SQLAlchemy adapters for this module's ports."""
+
+from collections.abc import Collection
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import insert, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from work_assistant.modules.tasks.application.ports import TaskRepository
+from work_assistant.modules.tasks.domain.task import (
+    JiraSnapshot,
+    OutcomeSource,
+    Task,
+    TaskId,
+    TaskOutcome,
+    TaskStatus,
+)
+from work_assistant.modules.tasks.infrastructure.tables import tasks
+from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
+from work_assistant.shared_kernel.domain.values import (
+    ExternalRef,
+    ExternalSystem,
+    Outcome,
+    OutcomeKind,
+)
+from work_assistant.shared_kernel.infrastructure.db import Database
+from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
+from work_assistant.shared_kernel.infrastructure.uow import SqlAlchemyUnitOfWork
+
+_CLOSED = (TaskStatus.DONE.value, TaskStatus.CANCELLED.value)
+
+
+class SqlTaskRepository:
+    """Maps rows to aggregates by hand: the domain stays persistence-ignorant."""
+
+    def __init__(self, session: AsyncSession, uow: SqlAlchemyUnitOfWork) -> None:
+        self._session = session
+        self._uow = uow
+
+    async def add(self, task: Task) -> None:
+        task.version = 1
+        await self._session.execute(insert(tasks).values(**_columns(task), version=1))
+        self._uow.track(task)
+
+    async def get(self, task_id: TaskId) -> Task:
+        query = select(tasks).where(tasks.c.id == task_id.value)
+        row = (await self._session.execute(query)).mappings().one_or_none()
+        if row is None:
+            raise NotFound(f"task {task_id} not found")
+        return self._track(_to_domain(row))
+
+    async def save(self, task: Task, *, expected_version: int | None = None) -> None:
+        if expected_version is not None and expected_version != task.version:
+            raise ConcurrencyConflict(
+                f"task {task.id} is at version {task.version}, not {expected_version}"
+            )
+        if not task.pending_events:
+            return  # nothing changed
+        result = await self._session.execute(
+            update(tasks)
+            .where(tasks.c.id == task.id.value, tasks.c.version == task.version)
+            .values(**_columns(task), version=task.version + 1)
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            raise ConcurrencyConflict(f"task {task.id} was changed concurrently")
+        task.version += 1
+
+    async def list(self, statuses: Collection[TaskStatus] | None = None) -> list[Task]:
+        query = select(tasks)
+        if statuses:
+            query = query.where(tasks.c.status.in_([s.value for s in statuses]))
+        query = query.order_by(tasks.c.updated_at.desc(), tasks.c.id.desc())
+        rows = (await self._session.execute(query)).mappings().all()
+        return [self._track(_to_domain(row)) for row in rows]
+
+    async def open_for_jira(self, key: str) -> Task | None:
+        query = select(tasks).where(tasks.c.jira_key == key, tasks.c.status.not_in(_CLOSED))
+        row = (await self._session.execute(query.limit(1))).mappings().one_or_none()
+        return None if row is None else self._track(_to_domain(row))
+
+    def _track(self, task: Task) -> Task:
+        self._uow.track(task)
+        return task
+
+
+def _columns(task: Task) -> dict[str, Any]:
+    return {
+        "id": task.id.value,
+        "title": task.title,
+        "status": task.status.value,
+        "description_md": task.description_md,
+        "notes_md": task.notes_md,
+        "jira_key": task.jira.key if task.jira else None,
+        "jira": _jira_json(task.jira),
+        "outcomes": [_outcome_json(o) for o in task.outcomes],
+        "active_run_ids": list(task.active_run_ids),
+        "created_at": task.created_at,
+        "updated_at": task.updated_at,
+    }
+
+
+def _jira_json(jira: JiraSnapshot | None) -> dict[str, Any] | None:
+    if jira is None:
+        return None
+    return {
+        "key": jira.key,
+        "url": jira.url,
+        "status": jira.status,
+        "issue_type": jira.issue_type,
+        "priority": jira.priority,
+        "project": jira.project,
+        "parent_key": jira.parent_key,
+        "labels": list(jira.labels),
+        "components": list(jira.components),
+    }
+
+
+def _outcome_json(item: TaskOutcome) -> dict[str, Any]:
+    outcome = item.outcome
+    return {
+        "id": item.id,
+        "kind": outcome.kind.value,
+        "title": outcome.title,
+        "url": outcome.ref.url if outcome.ref else None,
+        "system": outcome.ref.system.value if outcome.ref else None,
+        "content_md": outcome.content_md,
+        "source": item.source.value,
+        "run_id": item.run_id,
+        "created_at": outcome.created_at.isoformat(),
+    }
+
+
+def _outcome(data: dict[str, Any]) -> TaskOutcome:
+    url = data.get("url")
+    ref = ExternalRef(ExternalSystem(data.get("system") or "url"), url, url) if url else None
+    return TaskOutcome(
+        id=data["id"],
+        outcome=Outcome(
+            OutcomeKind(data["kind"]),
+            data["title"],
+            datetime.fromisoformat(data["created_at"]),
+            ref,
+            data.get("content_md"),
+        ),
+        source=OutcomeSource(data.get("source") or "me"),
+        run_id=data.get("run_id"),
+    )
+
+
+def _to_domain(row: Any) -> Task:
+    jira = row["jira"]
+    return Task(
+        TaskId(row["id"]),
+        title=row["title"],
+        status=TaskStatus(row["status"]),
+        description_md=row["description_md"],
+        notes_md=row["notes_md"],
+        jira=JiraSnapshot(
+            key=jira["key"],
+            url=jira["url"],
+            status=jira.get("status"),
+            issue_type=jira.get("issue_type"),
+            priority=jira.get("priority"),
+            project=jira.get("project"),
+            parent_key=jira.get("parent_key"),
+            labels=tuple(jira.get("labels") or ()),
+            components=tuple(jira.get("components") or ()),
+        )
+        if jira
+        else None,
+        outcomes=tuple(_outcome(o) for o in row["outcomes"]),
+        active_run_ids=tuple(row["active_run_ids"]),
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        version=row["version"],
+    )
+
+
+class SqlTasksUnitOfWork(SqlAlchemyUnitOfWork):
+    def __init__(self, db: Database, registry: EventRegistry, on_committed: Any = None) -> None:
+        super().__init__(db, registry, on_committed=on_committed)
+
+    @property
+    def tasks(self) -> TaskRepository:
+        return SqlTaskRepository(self.session, self)

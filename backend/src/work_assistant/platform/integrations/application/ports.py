@@ -307,6 +307,10 @@ class JiraIssue:
     labels: tuple[str, ...]
     url: str
     updated_at: datetime | None
+    #: Markdown, as Atlassian's MCP returns it (S3.1); None in search results.
+    description_md: str | None = None
+    components: tuple[str, ...] = ()
+    parent_key: str | None = None
 
 
 class JiraGateway(Protocol):

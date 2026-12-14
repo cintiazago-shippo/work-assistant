@@ -32,10 +32,44 @@ backlog → planning → in_progress → in_review → done
 | TSK-FR-08 | P0 | Send follow-up instructions to a running or finished agent ("also handle the null case"). |
 | TSK-FR-09 | P1 | Spawn multiple agents in parallel on independent steps (separate worktrees); option for stacked PRs. |
 | TSK-FR-10 | P1 | Review agent changes in-app (diff viewer) before allowing push; "open in editor" button. |
-| TSK-FR-11 | P1 | Sync status to Jira (transition on PR open / merge) with approval or auto rule. |
+| TSK-FR-11 | P1 | Sync status to Jira (transition on PR open / merge), **only with my explicit approval of each transition** — no auto rule (M3-D11, SEC-NFR-14). |
 | TSK-FR-12 | P1 | Time tracking: time in `in_progress` + focus sessions linked to task (feeds F6). |
 | TSK-FR-13 | P2 | Task templates (bugfix, feature, refactor, migration) with predefined agent pipelines. |
 | TSK-FR-14 | P0 | Worktree cleanup when task is done/cancelled (with confirmation). |
+
+## Jira guardrail (M3-D11, SEC-NFR-14)
+The app and its agents **never update a Jira ticket or add a comment to it without my
+explicit approval** of that specific action (the approval card shows the exact change or
+comment text). This covers fields, status transitions, assignee, links and worklogs, by any
+route (Atlassian MCP, CLI or HTTP from a run, or the app itself). No automatic rules, no
+"approve all". In M3 the app only reads Jira.
+
+## Decisions for M3 (2026-12-14)
+See `docs/plans/M3-tasks.md` (M3-D1..D11): one worktree and branch per plan step
+(`wa/<KEY>-<n>-<slug>`), stacked on the previous step until it is merged; pipeline planner →
+approve → implementer per step → draft PR; PR sync every 5 min while in review; "all PRs
+merged — mark done?" is only suggested; the planner returns structured output and only
+reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned under
+`~/dev/projects`; Jira imported read-only; the Jira guardrail above.
+
+## As built
+- **S3.1 backend**
+  - **Create** (`POST /tasks`): a Jira key (title, description as markdown, status, type,
+    priority, project — from the key if Jira omits it —, parent, labels, components are
+    read through the `JIRA` facade, Atlassian MCP `getJiraIssue` view `evidence`) or a
+    title. A title or description I send wins over the ticket's. **One open task per
+    ticket**: another task for a key whose task isn't done or cancelled → 409
+    `TASK_EXISTS`. Atlassian not connected → 409; unknown key → 404; not a key → 422.
+  - **Status** (`POST /tasks/{id}:status`): any status can follow any other (I steer the
+    board); `done` is refused while one of the task's runs is active (409
+    `TASK_RUN_ACTIVE`).
+  - **Edit** (`PATCH /tasks/{id}`, If-Match): title, description, notes.
+  - **Outcomes** (`POST /tasks/{id}/outcomes`, `DELETE …/outcomes/{outcome_id}`): kind,
+    title (the link if empty), an http(s) link and/or text; a link is listed once (409
+    `OUTCOME_EXISTS`); at most 100; source `me` or `agent` (with the run id, S3.6).
+  - **List** (`GET /tasks?status=…`, repeatable): most recently updated first.
+  - **Activity**: `tasks.task_created` (with the Jira key), `tasks.status_changed`
+    (previous → new), `tasks.outcome_added` (kind, link).
 
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →
