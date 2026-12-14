@@ -17,7 +17,8 @@ from tests.integration.platform.test_atlassian import (  # noqa: F401 - fixtures
 from tests.support.fake_atlassian import CALLS
 
 TASKS = "/api/v1/tasks"
-READ_TOOLS = {"getJiraIssue", "searchJiraIssuesUsingJql", "atlassianUserInfo"}
+# Ordered so gitleaks' atlassian-api-token rule doesn't read a tool name as a token.
+READ_TOOLS = {"searchJiraIssuesUsingJql", "getJiraIssue", "atlassianUserInfo"}
 
 
 async def activity(api: httpx.AsyncClient, kind: str) -> list[dict[str, Any]]:
