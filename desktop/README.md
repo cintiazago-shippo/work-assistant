@@ -9,8 +9,12 @@ make db-up        # from the repo root: dev Postgres in Docker (port 54330; `mak
 make dev          # Electron + Vite dev server; the app starts the backend with `uv`
 make dev-managed-db   # same, but the app runs its own Postgres container (like the real app)
 make check        # lint, format, types, unit tests (backend + desktop)
-make e2e          # build + launch the real app and check the shell (needs make db-up)
+make e2e          # build + launch the real app and drive every section (needs make db-up)
 ```
+
+The e2e smoke (`scripts/e2e-smoke.mjs`) starts fake MCP / OAuth / GitHub / Atlassian
+servers and checks todos, goals, the dashboard, an agent run with an approval, integrations
+and the app MCP server; screenshots land in `out/e2e/`.
 
 ## Layout
 
@@ -21,7 +25,12 @@ electron/shared/   types shared by main, preload and renderer
 src/app/           shell, startup screen, router, module registry
 src/shared/        API client, connection store, UI components (no feature code)
 src/modules/<id>/  one folder per section; imports only src/shared and itself
+                   dashboard · todos · tasks · performance · agents · settings
 ```
+
+Server state uses TanStack Query (keys start with the module id, so live events from the
+backend refresh them); UI state uses Zustand. Shortcuts: ⌘1–8 sections, ⌘, settings,
+⌘⇧T quick add from anywhere (a small window), ⌘Z undo after a delete or archive.
 
 ## How startup works
 

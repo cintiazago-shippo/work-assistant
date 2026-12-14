@@ -55,3 +55,14 @@ How we build Work Assistant itself with AI agents (Claude Code), safely and fast
 - [ ] Every decision the spec didn't cover is now written in the spec (section named in the PR)
 - [ ] Spec status/changelog updated; ADR added if an architectural decision was made
 - [ ] UI: keyboard accessible, empty/error/loading states
+
+## 5. Closing a milestone
+When the last slice of a milestone is merged (rule from 2026-12-14), one docs PR —
+`docs/close-m<N>`, made with the `finish-milestone` skill — brings the documentation up to
+what the app does now:
+- [ ] Root `README.md`: status line, "What works today", first-run steps, commands.
+- [ ] Every sub README (`backend/`, `desktop/`, `specs/`, `specs/adr/`, …): layout, modules
+      and contexts, settings / environment variables, scripts, anything the milestone changed.
+- [ ] `specs/12-roadmap.md`: the milestone's status → Done (date, PRs); the plan in
+      `docs/plans/` → Status Done.
+- [ ] Every statement checked against the code (settings, shortcuts, commands), not memory.

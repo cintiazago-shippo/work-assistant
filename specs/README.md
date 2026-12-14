@@ -36,7 +36,8 @@ a spec is a bug in either the code or the spec — fix one of them, never leave 
 |---|------|----------------|
 | 10 | [AI-Driven Development](10-ai-driven-development.md) | How we build this app with agents: SDD loop, CLAUDE.md, review gates |
 | 11 | [Testing & Quality](11-testing-and-quality.md) | Test pyramid, fitness functions, CI |
-| 12 | [Roadmap](12-roadmap.md) | Milestones and delivery order |
+| 12 | [Roadmap](12-roadmap.md) | Milestones, delivery order and status |
+| — | [Plans](../docs/plans/) | One plan per milestone (decisions `M<n>-D<k>`, slices, done-when) |
 | — | [ADRs](adr/) | Architecture Decision Records |
 | — | [Feature spec template](templates/feature-spec-template.md) | Copy this to add a new section |
 
@@ -49,4 +50,6 @@ a spec is a bug in either the code or the spec — fix one of them, never leave 
 - **Status** header on each spec: `Draft` → `Reviewed` → `Implementing` → `Done`.
 - Specs describe *what* and *why*; they only prescribe *how* where it is an architectural
   constraint (see 01, 03, 04).
-- Changing behavior = change the spec in the same PR.
+- Changing behavior = change the spec in the same PR; decisions a spec didn't cover are written
+  into it in the same PR (10 §1).
+- Closing a milestone = a docs PR that brings every README up to date (10 §5).
