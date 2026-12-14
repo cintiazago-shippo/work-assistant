@@ -53,3 +53,10 @@ agents correlate them, track hypotheses and a timeline, and end with a root caus
 ## UI
 List (filters: kind, severity, status) → Detail page with tabs: **Overview** (summary,
 status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **Agents** · **Write-up**.
+
+## Design preview (M6)
+Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+
+**Investigation detail, Hypotheses tab** — Hypotheses with confidence and evidence (confirm, reject, mark root cause), the mixed human and agent timeline, and Create fix task (INC-FR-03, 04, 05, 07).
+
+![Investigation detail, Hypotheses tab](images/F2-investigation.png)

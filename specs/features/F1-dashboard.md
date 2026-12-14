@@ -63,3 +63,19 @@ away.
 ## Design notes
 - Dashboard module is a **read-only composition** (BFF): it calls module facades/widget
   providers; it owns only the layout preferences and usage stats.
+
+## Design preview (M3–M7)
+Design demo (2026-12-14) of the dashboard once every section is built: sample data, the
+app's current look (zinc + indigo, system font). The requirements above win where they
+differ; each section's slice that adds its widget updates this preview. The shortcuts on the
+quick actions (⌘N, ⌘I, ⌘R, ⌘⇧S) are proposals, not decisions yet. Source:
+[design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+
+**Dashboard** — Greeting with the day's state; quick actions with shortcuts and End day
+(DSH-FR-03); Today's todos, Waiting for you (agent approvals, review requests, finished
+runs; DSH-FR-02) and Today's goals; Active tasks with their next step, Running agents with
+cost, Incidents with an on-call badge; the review queue and "continue reading" from Study,
+following the default layout above (DSH-FR-01).
+
+![Dashboard](images/F1-dashboard.png)
+

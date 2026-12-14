@@ -90,3 +90,14 @@ self-review with `pr-reviewer` profile → user reviews diff → approval → dr
 ## UI
 Kanban board (by status) + list view. Task detail: header (Jira link, status, repos) ·
 **Plan** · **Progress** · **Agents** · **Outcomes** · **Notes**. Right panel = live agent log.
+
+## Design preview (M3)
+Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+
+**Tasks board** — Board by status: Jira key, repos, live agent status per card, an Approve badge when a run waits for you, and today's spend (TSK-FR-01, 05).
+
+![Tasks board](images/F3-tasks-board.png)
+
+**Task detail, Progress tab** — Plan steps on stacked branches (M3-D1, D2), acceptance criteria, the live log of the running step and the draft-PR approval card with title, base branch and diff stat (TSK-FR-05, 06, 08, M3-D8).
+
+![Task detail, Progress tab](images/F3-task-detail.png)

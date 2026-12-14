@@ -53,3 +53,5 @@ a spec is a bug in either the code or the spec — fix one of them, never leave 
 - Changing behavior = change the spec in the same PR; decisions a spec didn't cover are written
   into it in the same PR (10 §1).
 - Closing a milestone = a docs PR that brings every README up to date (10 §5).
+- Feature specs for pages not built yet end with a **Design preview** (PNG in
+  `features/images/`): a demo for planning; the requirements win where they differ.
