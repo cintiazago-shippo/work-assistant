@@ -3,3 +3,8 @@
 
 # Dummy session token in a smoke test of a since-removed release workflow (S0.11, PR #14).
 41ee25d01183c18d3cce40d0e52ef9a96d1a9480:.github/workflows/release.yml:curl-auth-header:42
+
+# Not a secret: the atlassian-api-token rule read the public MCP tool name
+# "searchJiraIssuesUsingJql" in a test as a token (S3.1, PR #41); the line was reordered in
+# the next commit, so only this first commit carries it.
+7c6822ef1781949b7f7403815a06c2201392f4fe:backend/tests/integration/modules/test_tasks_api.py:atlassian-api-token:20
