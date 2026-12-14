@@ -1,11 +1,11 @@
-import { Check, GripVertical, Pencil, Trash2 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { Check, GripVertical, NotebookText, Pencil, Trash2 } from 'lucide-react'
+import { type FormEvent, type KeyboardEvent, useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 
 import type { Priority, Todo, TodoChanges, TodoView } from './api'
-import { formatDue, localToday } from './format'
+import { formatDue, localToday, MAX_NOTES, MAX_TAGS, parseTags, sameTags } from './format'
 import { PriorityBadge } from './PriorityBadge'
 import { TodoTitle } from './TodoTitle'
 
@@ -30,15 +30,32 @@ function EditForm({
   const [title, setTitle] = useState(todo.title)
   const [priority, setPriority] = useState(todo.priority)
   const [due, setDue] = useState(todo.due_date)
+  const [tags, setTags] = useState(todo.tags.join(' '))
+  const [notes, setNotes] = useState(todo.notes ?? '')
+  const parsedTags = parseTags(tags)
+  const tooManyTags = parsedTags.length > MAX_TAGS
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (!title.trim()) return
+  const save = () => {
+    if (!title.trim() || tooManyTags) return
     const changes: TodoChanges = {}
     if (title.trim() !== todo.title) changes.title = title.trim()
     if (priority !== todo.priority) changes.priority = priority
     if (due !== todo.due_date) changes.due_date = due
+    if (!sameTags(parsedTags, todo.tags)) changes.tags = parsedTags
+    const newNotes = notes.trim() ? notes : null
+    if (newNotes !== (todo.notes ?? null)) changes.notes = newNotes // null clears them
     onSave(changes)
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    save()
+  }
+  // In Notes, Enter adds a line; ⌘Enter / Ctrl+Enter saves.
+  const notesKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      save()
+    }
   }
 
   return (
@@ -77,12 +94,41 @@ function EditForm({
         onChange={(e) => setDue(e.target.value)}
         className="h-7 rounded border border-zinc-300 bg-transparent px-1 text-xs dark:border-zinc-700"
       />
-      <Button type="submit" variant="primary" className="h-7">
-        Save
-      </Button>
-      <Button className="h-7" onClick={onCancel}>
-        Cancel
-      </Button>
+      <input
+        aria-label="Tags"
+        placeholder="tags"
+        value={tags}
+        onChange={(e) => setTags(e.target.value)}
+        aria-invalid={tooManyTags}
+        className={cn(
+          'h-7 w-40 rounded border bg-transparent px-2 text-xs dark:border-zinc-700',
+          tooManyTags ? 'border-red-500' : 'border-zinc-300',
+        )}
+      />
+      <textarea
+        aria-label="Notes"
+        placeholder="Notes (⌘Enter saves)"
+        rows={Math.min(6, Math.max(2, notes.split('\n').length))}
+        maxLength={MAX_NOTES}
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        onKeyDown={notesKey}
+        className="w-full basis-full rounded border border-zinc-300 bg-transparent px-2 py-1 text-xs outline-none focus:border-indigo-500 dark:border-zinc-700"
+      />
+      <div className="flex basis-full items-center gap-2">
+        {tooManyTags && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+            At most {MAX_TAGS} tags.
+          </p>
+        )}
+        <span className="ml-auto" />
+        <Button type="submit" variant="primary" className="h-7" disabled={tooManyTags}>
+          Save
+        </Button>
+        <Button className="h-7" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
     </form>
   )
 }
@@ -150,6 +196,17 @@ export function TodoRow({
           >
             <TodoTitle todo={todo} />
           </span>
+          {todo.notes && (
+            <button
+              type="button"
+              aria-label={`Notes: ${todo.notes}`}
+              title={todo.notes}
+              onClick={() => onEditingChange(true)}
+              className="shrink-0 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
+            >
+              <NotebookText className="size-3.5" aria-hidden />
+            </button>
+          )}
           {todo.tags.map((tag) => (
             <span key={tag} className="shrink-0 text-xs text-zinc-400">
               #{tag}

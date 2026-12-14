@@ -4259,6 +4259,52 @@
         "tags": ["performance"]
       }
     },
+    "/api/v1/performance/goals/{goal_id}:restore": {
+      "post": {
+        "description": "Undo archiving (S2.9); an active goal is returned unchanged.",
+        "operationId": "restoreGoal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "goal_id",
+            "required": true,
+            "schema": {
+              "title": "Goal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Restore Item",
+        "tags": ["performance"]
+      }
+    },
     "/api/v1/todos": {
       "get": {
         "description": "Today (overdue first), upcoming, overdue, or done today (TOD-FR-02).",

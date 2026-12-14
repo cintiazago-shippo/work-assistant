@@ -9,6 +9,7 @@ from work_assistant.modules.performance.application.use_cases import (
     EditGoalHandler,
     GetGoalHandler,
     ListGoalsHandler,
+    RestoreGoalHandler,
     UpdateProgressHandler,
 )
 from work_assistant.modules.performance.infrastructure.repository import (
@@ -40,6 +41,9 @@ class PerformanceContainer(containers.DeclarativeContainer):
     )
     archive_goal = providers.Factory(
         ArchiveGoalHandler, uow=unit_of_work.provider, clock=core.clock, completions=completions
+    )
+    restore_goal = providers.Factory(
+        RestoreGoalHandler, uow=unit_of_work.provider, clock=core.clock, completions=completions
     )
     list_goals = providers.Factory(
         ListGoalsHandler, uow=unit_of_work.provider, clock=core.clock, completions=completions

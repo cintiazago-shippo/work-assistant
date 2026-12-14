@@ -89,7 +89,8 @@ Status: Draft
   Links to items (PRF-FR-01) arrive with the Tasks/Study modules. Invariants: progress ≥ 0;
   only the activity log moves automatic goals; a parent covers a longer period containing
   this one. Events: `GoalCreated`, `GoalEdited`, `GoalProgressed` (progress, target, achieved),
-  `GoalAchieved` (activity `performance.goal_achieved`, once per crossing), `GoalArchived`.
+  `GoalAchieved` (activity `performance.goal_achieved`, once per crossing), `GoalArchived`,
+  `GoalRestored` (Undo of archive, S2.9; automatic goals are recounted on restore).
 - **DailyReview** (AR): `id, date, activity_snapshot, accomplishments_md, blockers_md,
   ai_suggestions[]{title, rationale, action}, mood/energy (1-5, optional), plan_for_tomorrow[]`.
 - **FocusSession** (Entity, P1): start/end, linked item.

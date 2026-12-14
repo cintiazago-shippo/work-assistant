@@ -1,5 +1,4 @@
 import { Archive, Check, CornerLeftUp, Minus, Pencil, Plus, Sparkles } from 'lucide-react'
-import { useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
@@ -27,8 +26,6 @@ export function GoalCard({
   children: Goal[]
   actions: GoalActions
 }) {
-  const [confirmArchive, setConfirmArchive] = useState(false)
-
   return (
     <article
       aria-label={goal.title}
@@ -69,13 +66,11 @@ export function GoalCard({
           </Button>
           <Button
             variant="ghost"
-            className={cn('h-6 px-1.5', confirmArchive && 'text-red-600')}
-            aria-label={confirmArchive ? `Confirm archive ${goal.title}` : `Archive ${goal.title}`}
-            onClick={() => (confirmArchive ? actions.archive(goal) : setConfirmArchive(true))}
-            onBlur={() => setConfirmArchive(false)}
+            className="h-6 px-1.5"
+            aria-label={`Archive ${goal.title}`}
+            onClick={() => actions.archive(goal)}
           >
             <Archive className="size-3.5" aria-hidden />
-            {confirmArchive && <span className="text-xs">Archive?</span>}
           </Button>
         </span>
       </div>

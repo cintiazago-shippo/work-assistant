@@ -111,6 +111,17 @@ export function useGoalProgress() {
   )
 }
 
+/** Undo an archive (S2.9): the goal comes back, recounted if automatic. */
+export function useRestoreGoal() {
+  return useGoalMutation((goal: Goal) =>
+    unwrap(
+      api().POST('/api/v1/performance/goals/{goal_id}:restore', {
+        params: { path: { goal_id: goal.id } },
+      }),
+    ),
+  )
+}
+
 export function useArchiveGoal() {
   return useGoalMutation(
     (goal: Goal) =>

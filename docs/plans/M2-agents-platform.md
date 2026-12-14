@@ -29,6 +29,8 @@ Specs: 04 Agents & MCP, 07 Security, ADR-0002 (Claude Agent SDK behind a port),
 | M2-D16 | GitHub MCP for runs (2026-12-11) | **Read-only**: GitHub's hosted MCP server at its `/readonly` URL plus `X-MCP-Readonly: true` from the proxy; runs read PRs, issues, code and checks; pushes stay with git in the worktree. |
 | M2-D17 | Read-only enforced by the app (2026-12-11) | Servers that can't be limited by scopes (Atlassian lists none) are marked **read-only**: runs may use only tools that read (`readOnlyHint` or a read verb); the approval policy denies the rest and the proxy rejects their calls. |
 | M2-D18 | App MCP server (2026-12-11) | Streamable HTTP (stateless, JSON) on the running backend with a stable Keychain token (regenerable); stdio = a bridge to it (`work-assistant-server mcp`); `activity_log` records `activity.manual`; things added over MCP are tagged `source = mcp`. |
+| M2-D19 | No automatic resume (2026-12-11) | Runs paused by the daily budget stay paused when the day changes; *Resume* restarts them. |
+| M2-D20 | Claude CLI not bundled yet (2026-12-11) | Runs use the `claude` installed on the Mac; the SDK's bundled copy is not shipped. |
 
 ## Slices (one PR each, in order)
 
@@ -52,7 +54,7 @@ Exit criterion is met at S2.2 + S2.3; S2.4–S2.8 complete the milestone.
 
 ## Risks and checks
 - **Subscription use**: Anthropic's terms allow the Claude Code login for ordinary individual use of Claude Code and the Agent SDK; heavy parallel runs count against my Shippo plan's limits. If Shippo's admins restrict tokens, the adapter also accepts an API key (one setting).
-- **Packaging**: the SDK's bundled CLI is a per-architecture binary; the per-arch DMGs already match. Checked in S2.2 with the frozen backend.
+- **Packaging**: the SDK's bundled CLI (~430 MB, per architecture) is **not** shipped; runs use the installed `claude` (M2-D20, 2026-12-11: "not yet").
 - **GitHub remote MCP with a `gh` token**: verified first in S2.5; fallback is the local `github-mcp-server` binary with the same token.
 
 ## Not in M2

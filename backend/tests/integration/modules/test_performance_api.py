@@ -183,3 +183,31 @@ async def test_edit_with_if_match_and_archive(client: httpx.AsyncClient) -> None
     assert (await client.delete(url)).status_code == 204
     assert (await client.get(GOALS)).json()["goals"] == []
     assert (await client.get(url)).json()["status"] == "archived"
+
+
+async def test_s2_9_restore_undoes_archive_and_recounts(client: httpx.AsyncClient) -> None:
+    created = await create_goal(
+        client, title="Close 2 todos", period="day", kind="todos_closed", target=2
+    )
+    url = f"{GOALS}/{created['id']}"
+    assert (await client.delete(url)).status_code == 204
+
+    # Closed while the goal is archived: not counted until it is restored.
+    todo_id = await add_todo(client, "while archived")
+    await client.post(f"/api/v1/todos/{todo_id}:complete")
+
+    async def logged() -> bool:
+        entries = (await client.get("/api/v1/activity")).json()["items"]
+        return bool(any(e["kind"] == "todos.todo_completed" for e in entries))
+
+    await eventually(logged, "the completion reaches the activity log")
+    assert (await client.get(url)).json()["progress"] == 0
+
+    restored = await client.post(f"{url}:restore")
+    assert restored.status_code == 200
+    assert restored.json()["status"] == "active"
+    assert restored.json()["progress"] == 1
+    assert [g["id"] for g in (await client.get(GOALS)).json()["goals"]] == [created["id"]]
+
+    again = await client.post(f"{url}:restore")  # already active: unchanged
+    assert again.json()["version"] == restored.json()["version"]

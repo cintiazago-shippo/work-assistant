@@ -10,7 +10,7 @@ import { Kbd } from '@/shared/ui/Kbd'
 import { type TodoView, useMoveOverdueToToday, useTodoList, useTodoSummary } from './api'
 import { QuickAdd } from './QuickAdd'
 import { TodoItems } from './TodoItems'
-import { UndoToast } from './UndoToast'
+import { UndoToast } from '@/shared/ui/UndoToast'
 
 const VIEWS: { id: TodoView; label: string }[] = [
   { id: 'today', label: 'Today' },

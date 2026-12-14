@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { isMac } from '@/shared/lib/platform'
 import { Button } from '@/shared/ui/Button'
 
-import { useUndo } from './undo'
+import { useUndo } from '@/shared/lib/undo'
 
 /** "Deleted 'x' · Undo" for 5 s; ⌘Z / Ctrl+Z undoes too. */
 export function UndoToast() {

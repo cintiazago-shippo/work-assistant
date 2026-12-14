@@ -160,6 +160,23 @@ class ArchiveGoalHandler(_Handler):
             await uow.commit()
 
 
+class RestoreGoalHandler(_Handler):
+    """Undo archiving (S2.9). A "close N todos" goal is recounted from the activity log,
+    since todos closed while it was archived weren't counted."""
+
+    async def __call__(self, goal_id: str) -> GoalView:
+        now = self._clock.now()
+        async with self._uow() as uow:
+            goal = await uow.goals.get(GoalId.parse(goal_id))
+            if goal.is_archived:
+                goal.restore(now)
+                if goal.kind.is_automatic:
+                    goal.count(await self._closed_todos(goal.period), now)
+                await uow.goals.save(goal)
+                await uow.commit()
+        return GoalView.of(goal)
+
+
 # ------------------------------------------------------------------ queries
 
 

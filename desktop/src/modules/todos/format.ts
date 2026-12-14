@@ -33,3 +33,20 @@ export function formatDue(day: string, today: string = localToday()): string {
   if (days < 7) return date.toLocaleDateString('en-US', { weekday: 'short' })
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
+
+export const MAX_TAGS = 10
+export const MAX_NOTES = 10_000
+
+/** The edit row's tags field: separated by spaces or commas, `#` optional, lowercase,
+ * no repeats (same tags as quick add: `reviews #q4` → `reviews`, `q4`). */
+export function parseTags(text: string): string[] {
+  const tags = text
+    .split(/[\s,]+/)
+    .map((tag) => tag.replace(/^#+/, '').toLowerCase())
+    .filter(Boolean)
+  return [...new Set(tags)]
+}
+
+export function sameTags(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((tag, i) => tag === b[i])
+}

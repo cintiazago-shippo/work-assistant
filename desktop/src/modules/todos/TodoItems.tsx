@@ -1,4 +1,4 @@
-import { type DragEvent, type KeyboardEvent, useRef, useState } from 'react'
+import { type DragEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 
 import { cn } from '@/shared/ui/cn'
 
@@ -11,7 +11,7 @@ import {
   useTodoAction,
 } from './api'
 import { type RowActions, TodoRow } from './TodoRow'
-import { useUndo } from './undo'
+import { useUndo } from '@/shared/lib/undo'
 
 interface Drop {
   targetId: string
@@ -58,6 +58,17 @@ export function TodoItems({ view, items }: { view: TodoView; items: Todo[] }) {
     rows?.[Math.max(0, Math.min(index, rows.length - 1))]?.focus()
   }
 
+  // A reordered row is focused by id once the list has re-rendered: moving a DOM node
+  // drops its focus, and focusing "the row at index n" raced the optimistic update.
+  const refocusId = useRef<string | null>(null)
+  const focusTodo = (id: string) =>
+    listRef.current?.querySelector<HTMLElement>(`[data-todo-id="${CSS.escape(id)}"]`)?.focus()
+  useLayoutEffect(() => {
+    if (!refocusId.current) return
+    focusTodo(refocusId.current)
+    refocusId.current = null // once: a later live refresh must not steal the focus
+  }, [items])
+
   /** Move `todo` to `index` in `items` (its position after the move). */
   const moveTo = (todo: Todo, index: number) => {
     const rest = items.filter((t) => t.id !== todo.id)
@@ -75,13 +86,14 @@ export function TodoItems({ view, items }: { view: TodoView; items: Todo[] }) {
     const todo = items[index]
     if (!todo) return
     const key = event.key
+    refocusId.current = null // only the latest reorder keeps the focus
     let handled = true
     if (event.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) {
       const target = key === 'ArrowUp' ? index - 1 : index + 1
       const neighbour = items[target]
       if (canReorder && neighbour && neighbour.due_date === todo.due_date) {
+        refocusId.current = todo.id
         moveTo(todo, target)
-        requestAnimationFrame(() => focusRow(target))
       }
     } else if (key === 'ArrowDown' || key === 'j') focusRow(index + 1)
     else if (key === 'ArrowUp' || key === 'k') focusRow(index - 1)
@@ -133,6 +145,7 @@ export function TodoItems({ view, items }: { view: TodoView; items: Todo[] }) {
           <li
             key={todo.id}
             data-todo-row
+            data-todo-id={todo.id}
             data-index={index}
             tabIndex={0}
             aria-label={todo.title}
