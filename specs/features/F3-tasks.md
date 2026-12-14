@@ -70,6 +70,29 @@ reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned und
   - **List** (`GET /tasks?status=…`, repeatable): most recently updated first.
   - **Activity**: `tasks.task_created` (with the Jira key), `tasks.status_changed`
     (previous → new), `tasks.outcome_added` (kind, link).
+- **S3.2 repositories** (TSK-FR-02, M3-D9)
+  - **Root**: `WA_REPOS_ROOT` (default `~/dev/projects`, D3). A missing root lists no repos
+    (`root_exists: false`), not an error.
+  - **Scan**: git repos at the top of the root and **one level down** (`<org>/<repo>`);
+    hidden folders, symlinks and `node_modules`-style folders are skipped; at most 500
+    repos. Per repo: name (its folder), **base branch** (`origin/HEAD`, else `main`, else
+    `master`, else the current branch) and the GitHub `owner/name` from `origin` (other
+    hosts: none). The scan is kept until `refresh=true`; choosing a path the scan doesn't
+    know rescans once (a repo cloned since), then refuses it (422).
+  - **List** (`GET /tasks/repos?suggest_for=<task>&refresh=`): every repo, best first, each
+    with a score, the reasons in words and `chosen` (already on that task). Without a task:
+    by name. Ranking: used before for the ticket's Jira project first (100 + 5 per use, up
+    to 10 uses; more uses, then more recent first), then a component naming the repo (40),
+    a label (25) and each repo word the ticket's title or description mentions (10). Words
+    split camelCase, `-` and `_`, keep 3+ letters, drop a plural "s" and generic words
+    (`api`, `service`, `lib`, `app`…); a word a component or label already matched isn't
+    counted again. Ties: by name, then path.
+  - **Choose** (`PUT /tasks/{id}/repos`, If-Match): replaces the list; up to **5**
+    distinct repos; base branch defaults to the repo's. Refused while one of the task's
+    runs is active (409 `TASK_RUN_ACTIVE`) — the worktrees depend on it. Event
+    `Tasks.TaskReposChanged` (not in the activity log).
+  - **Memory**: for a task with a Jira project, each **newly added** repo counts one more
+    use for that project (table `tasks.project_repos`); removing one doesn't uncount it.
 
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →

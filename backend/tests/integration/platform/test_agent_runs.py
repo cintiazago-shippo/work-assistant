@@ -79,6 +79,7 @@ def make_settings(migrated: str, data_dir: Path, **extra: Any) -> Settings:
     agents.mkdir(parents=True, exist_ok=True)
     for name, body in PROFILES.items():
         (agents / f"{name}.yaml").write_text(body)
+    extra.setdefault("repos_root", data_dir / "projects")  # never the real ~/dev/projects
     return Settings(
         session_token=SecretStr(TEST_TOKEN),
         database_url=migrated,

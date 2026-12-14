@@ -766,6 +766,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/tasks/{task_id}/repos': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Set Repos Route */
+    put: operations['setTaskRepos']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/repos': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Repos Route
+     * @description Git repositories under the repos root (``~/dev/projects``).
+     */
+    get: operations['listRepos']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/todos': {
     parameters: {
       query?: never
@@ -1594,6 +1631,44 @@ export interface components {
        */
       text: string
     }
+    /** RepoChoiceRequest */
+    RepoChoiceRequest: {
+      /** Base Branch */
+      base_branch?: string | null
+      /** Path */
+      path: string
+    }
+    /** RepoListResponse */
+    RepoListResponse: {
+      /** Repos */
+      repos: components['schemas']['RepoResponse'][]
+      /** Root */
+      root: string
+      /** Root Exists */
+      root_exists: boolean
+      /**
+       * Scanned At
+       * Format: date-time
+       */
+      scanned_at: string
+    }
+    /** RepoResponse */
+    RepoResponse: {
+      /** Base Branch */
+      base_branch: string
+      /** Chosen */
+      chosen: boolean
+      /** Name */
+      name: string
+      /** Path */
+      path: string
+      /** Reasons */
+      reasons: string[]
+      /** Remote */
+      remote: string | null
+      /** Score */
+      score: number
+    }
     /** RunEventResponse */
     RunEventResponse: {
       /**
@@ -1683,6 +1758,14 @@ export interface components {
        */
       value?: string | null
     }
+    /**
+     * SetReposRequest
+     * @description The task's repositories, in order (replaces the current ones).
+     */
+    SetReposRequest: {
+      /** Repos */
+      repos: components['schemas']['RepoChoiceRequest'][]
+    }
     /** SignInResponse */
     SignInResponse: {
       /**
@@ -1733,6 +1816,15 @@ export interface components {
       /** Waiting Approvals */
       waiting_approvals: number
     }
+    /** TaskRepoResponse */
+    TaskRepoResponse: {
+      /** Base Branch */
+      base_branch: string
+      /** Name */
+      name: string
+      /** Path */
+      path: string
+    }
     /** TaskResponse */
     TaskResponse: {
       /** Active Run Ids */
@@ -1751,6 +1843,8 @@ export interface components {
       notes_md: string
       /** Outcomes */
       outcomes: components['schemas']['OutcomeResponse'][]
+      /** Repos */
+      repos: components['schemas']['TaskRepoResponse'][]
       status: components['schemas']['TaskStatus']
       /** Title */
       title: string
@@ -1955,16 +2049,21 @@ export type SchemaProblem = components['schemas']['Problem']
 export type SchemaProfileResponse = components['schemas']['ProfileResponse']
 export type SchemaProgressRequest = components['schemas']['ProgressRequest']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
+export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
+export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
+export type SchemaRepoResponse = components['schemas']['RepoResponse']
 export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
 export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
 export type SchemaRunPage = components['schemas']['RunPage']
 export type SchemaRunResponse = components['schemas']['RunResponse']
 export type SchemaRunStatus = components['schemas']['RunStatus']
 export type SchemaSecretField = components['schemas']['SecretField']
+export type SchemaSetReposRequest = components['schemas']['SetReposRequest']
 export type SchemaSignInResponse = components['schemas']['SignInResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
+export type SchemaTaskRepoResponse = components['schemas']['TaskRepoResponse']
 export type SchemaTaskResponse = components['schemas']['TaskResponse']
 export type SchemaTaskStatus = components['schemas']['TaskStatus']
 export type SchemaTodoList = components['schemas']['TodoList']
@@ -3580,6 +3679,80 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  setTaskRepos: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetReposRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listRepos: {
+    parameters: {
+      query?: {
+        /** @description Scan the folder again */
+        refresh?: boolean
+        /** @description A task id: rank the repos for it */
+        suggest_for?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RepoListResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

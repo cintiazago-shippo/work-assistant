@@ -1804,6 +1804,103 @@
         "title": "QuickAddRequest",
         "type": "object"
       },
+      "RepoChoiceRequest": {
+        "properties": {
+          "base_branch": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Branch"
+          },
+          "path": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": ["path"],
+        "title": "RepoChoiceRequest",
+        "type": "object"
+      },
+      "RepoListResponse": {
+        "properties": {
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/RepoResponse"
+            },
+            "title": "Repos",
+            "type": "array"
+          },
+          "root": {
+            "title": "Root",
+            "type": "string"
+          },
+          "root_exists": {
+            "title": "Root Exists",
+            "type": "boolean"
+          },
+          "scanned_at": {
+            "format": "date-time",
+            "title": "Scanned At",
+            "type": "string"
+          }
+        },
+        "required": ["root", "root_exists", "scanned_at", "repos"],
+        "title": "RepoListResponse",
+        "type": "object"
+      },
+      "RepoResponse": {
+        "properties": {
+          "base_branch": {
+            "title": "Base Branch",
+            "type": "string"
+          },
+          "chosen": {
+            "title": "Chosen",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "remote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": ["path", "name", "base_branch", "remote", "score", "reasons", "chosen"],
+        "title": "RepoResponse",
+        "type": "object"
+      },
       "RunEventResponse": {
         "properties": {
           "at": {
@@ -2036,6 +2133,22 @@
         "title": "SecretField",
         "type": "object"
       },
+      "SetReposRequest": {
+        "description": "The task's repositories, in order (replaces the current ones).",
+        "properties": {
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/RepoChoiceRequest"
+            },
+            "maxItems": 5,
+            "title": "Repos",
+            "type": "array"
+          }
+        },
+        "required": ["repos"],
+        "title": "SetReposRequest",
+        "type": "object"
+      },
       "SignInResponse": {
         "properties": {
           "authorization_url": {
@@ -2162,6 +2275,25 @@
         "title": "SummaryResponse",
         "type": "object"
       },
+      "TaskRepoResponse": {
+        "properties": {
+          "base_branch": {
+            "title": "Base Branch",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": ["path", "name", "base_branch"],
+        "title": "TaskRepoResponse",
+        "type": "object"
+      },
       "TaskResponse": {
         "properties": {
           "active_run_ids": {
@@ -2205,6 +2337,13 @@
             "title": "Outcomes",
             "type": "array"
           },
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/TaskRepoResponse"
+            },
+            "title": "Repos",
+            "type": "array"
+          },
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
           },
@@ -2230,6 +2369,7 @@
           "notes_md",
           "jira",
           "outcomes",
+          "repos",
           "active_run_ids",
           "created_at",
           "updated_at",
@@ -4793,6 +4933,73 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/repos": {
+      "get": {
+        "description": "Git repositories under the repos root (``~/dev/projects``).",
+        "operationId": "listRepos",
+        "parameters": [
+          {
+            "description": "A task id: rank the repos for it",
+            "in": "query",
+            "name": "suggest_for",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A task id: rank the repos for it",
+              "title": "Suggest For"
+            }
+          },
+          {
+            "description": "Scan the folder again",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Scan the folder again",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Repos Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}": {
       "get": {
         "operationId": "getTask",
@@ -5015,6 +5222,79 @@
           }
         },
         "summary": "Remove Outcome Item",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/repos": {
+      "put": {
+        "operationId": "setTaskRepos",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReposRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Set Repos Route",
         "tags": ["tasks"]
       }
     },

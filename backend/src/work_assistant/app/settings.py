@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     agents_daily_budget_usd: float = Field(default=80.0, gt=0, le=1000)
     #: Default per-run budget for profiles that don't set one.
     agents_run_budget_usd: float = Field(default=5.0, gt=0, le=100)
+    #: Where Tasks looks for git repositories (decision D3, TSK-FR-02).
+    repos_root: Path = Path("~/dev/projects")
     #: The backend executable; ``<it> mcp`` runs the app MCP server's stdio bridge (M2-D18).
     executable: str = Field(default_factory=_own_executable)
     allowed_origins: list[str] = Field(

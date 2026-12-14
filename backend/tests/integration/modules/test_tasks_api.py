@@ -1,9 +1,10 @@
-"""Tasks end to end (S3.1, TSK-FR-01, 07): HTTP -> use case -> Postgres -> outbox -> activity,
-with Jira read through a fake Atlassian MCP server and the app's sign-in. Nothing is ever
+"""Tasks end to end (S3.1-S3.2, TSK-FR-01, 02, 07): HTTP -> use case -> Postgres -> outbox ->
+activity, with Jira read through a fake Atlassian MCP server and the app's sign-in. Nothing is ever
 written to Jira (M3-D11)."""
 
 import asyncio
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -16,6 +17,7 @@ from tests.integration.platform.test_atlassian import (  # noqa: F401 - fixtures
     served,
 )
 from tests.support.fake_atlassian import CALLS
+from tests.support.git_repos import make_projects, make_repo
 
 TASKS = "/api/v1/tasks"
 # Ordered so gitleaks' atlassian-api-token rule doesn't read a tool name as a token.
@@ -105,3 +107,59 @@ async def test_manual_task_status_outcomes_and_versions(
     assert removed.json()["outcomes"] == []
     assert (await client.get(url)).json()["version"] == removed.json()["version"]
     assert (await client.get(f"{TASKS}/{uuid.uuid4()}")).status_code == 404
+
+
+async def test_tsk_fr_02_pick_repos_and_get_them_suggested_next_time(
+    client: httpx.AsyncClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    root = make_projects(tmp_path / "projects")  # the served app's repos root
+    await connected(client)
+    first = (await client.post(TASKS, json={"jira_key": "CET-88"})).json()
+
+    listed = (await client.get(f"{TASKS}/repos", params={"suggest_for": first["id"]})).json()
+    assert listed["root"] == str(root)
+    assert listed["root_exists"] is True
+    names = [r["name"] for r in listed["repos"]]
+    assert sorted(names) == ["label-service", "manifestService", "rating"]
+    assert names[0] == "manifestService"  # the ticket's "manifests" component
+    assert listed["repos"][0]["reasons"] == ["Matches component manifests"]
+
+    rating = str(root / "rating")
+    chosen = await client.put(
+        f"{TASKS}/{first['id']}/repos",
+        json={"repos": [{"path": rating}]},
+        headers={"If-Match": "1"},
+    )
+    assert chosen.status_code == 200
+    assert chosen.json()["repos"] == [{"path": rating, "name": "rating", "base_branch": "develop"}]
+    assert chosen.json()["version"] == 2
+    stale = await client.put(
+        f"{TASKS}/{first['id']}/repos", json={"repos": []}, headers={"If-Match": "1"}
+    )
+    assert stale.status_code == 412
+    missing = await client.put(
+        f"{TASKS}/{first['id']}/repos", json={"repos": [{"path": str(tmp_path)}]}
+    )
+    assert missing.status_code == 422
+
+    # A repo cloned after the first scan is found without a manual refresh.
+    make_repo(root / "address")
+    added = await client.put(
+        f"{TASKS}/{first['id']}/repos",
+        json={"repos": [{"path": rating}, {"path": str(root / "address"), "base_branch": "v2"}]},
+    )
+    assert [r["base_branch"] for r in added.json()["repos"]] == ["develop", "v2"]
+
+    # The next CET task gets them first (M3-D9).
+    await client.post(f"{TASKS}/{first['id']}:status", json={"status": "cancelled"})
+    second = (await client.post(TASKS, json={"jira_key": "CET-88"})).json()
+    ranked = (await client.get(f"{TASKS}/repos", params={"suggest_for": second["id"]})).json()
+    top = ranked["repos"][:3]
+    assert [r["name"] for r in top] == ["address", "rating", "manifestService"]
+    assert top[1]["reasons"][0] == "Used once for CET"
+    assert not any(r["chosen"] for r in ranked["repos"])
+    assert (await client.get(f"{TASKS}/repos", params={"refresh": True})).status_code == 200
+
+    # M3-D11: still only reads.
+    assert {name for name, _ in CALLS} <= READ_TOOLS

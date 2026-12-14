@@ -8,10 +8,13 @@ from work_assistant.modules.tasks.application.use_cases import (
     CreateTaskHandler,
     EditTaskHandler,
     GetTaskHandler,
+    ListReposHandler,
     ListTasksHandler,
     RemoveOutcomeHandler,
+    SetTaskReposHandler,
 )
 from work_assistant.modules.tasks.infrastructure.jira import IntegrationsJiraTickets
+from work_assistant.modules.tasks.infrastructure.repo_scanner import GitRepoScanner
 from work_assistant.modules.tasks.infrastructure.repository import SqlTasksUnitOfWork
 
 
@@ -25,6 +28,15 @@ class TasksContainer(containers.DeclarativeContainer):
         on_committed=core.commit_notifier,
     )
     jira = providers.Singleton(IntegrationsJiraTickets, facades=core.facades)
+    scanner = providers.Singleton(
+        GitRepoScanner, root=core.config.provided["repos_root"], clock=core.clock
+    )
+    list_repos = providers.Factory(
+        ListReposHandler, uow=unit_of_work.provider, clock=core.clock, scanner=scanner
+    )
+    set_repos = providers.Factory(
+        SetTaskReposHandler, uow=unit_of_work.provider, clock=core.clock, scanner=scanner
+    )
 
     create_task = providers.Factory(
         CreateTaskHandler, uow=unit_of_work.provider, clock=core.clock, jira=jira
