@@ -36,11 +36,15 @@ visible and measurable. Private to me.
 - UI: Performance → Goals: Day / Week / Month columns for the day shown (← Today →);
   add or edit a goal in place (title, kind, target, "part of" a longer goal); checkbox goals
   are ticked, counters use −/+, "close N todos" shows "counted from your todos"; a goal
-  shows the longer goal it is part of, and a longer goal lists its parts; archive asks
-  for a second click (there is no unarchive yet, so no Undo). The intro hint shows only
+  shows the longer goal it is part of, and a longer goal lists its parts; **archive acts
+  at once with a 5 s Undo toast** (S2.9, same toast as todos; ⌘Z too). Undo restores the
+  goal once the archive has landed. The intro hint shows only
   when there are no goals at all.
 - API: `GET /performance/goals?date=` (day, week, month containing the date + their goals),
   `POST /performance/goals`, `GET|PATCH|DELETE /performance/goals/{id}` (delete archives),
+  `POST /performance/goals/{id}:restore` (S2.9: archived → active, emits
+  `Performance.GoalRestored`; a "close N todos" goal is recounted from the activity log,
+  since todos closed while archived weren't counted; an active goal is returned unchanged),
   `POST /performance/goals/{id}:progress` (`{done}` checkbox, `{progress}` counter).
 
 ## End-of-day review

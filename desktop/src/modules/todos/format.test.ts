@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addDays, daysFrom, formatDue } from './format'
+import { addDays, daysFrom, formatDue, parseTags } from './format'
 
 const TUESDAY = '2026-12-08'
 
@@ -19,5 +19,12 @@ describe('formatDue', () => {
   it('counts days across month ends and DST changes', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
     expect(daysFrom('2026-10-31', '2026-11-03')).toBe(3)
+  })
+})
+
+describe('parseTags (TOD-FR-03 edit row)', () => {
+  it('splits on spaces and commas, drops #, lowercases and dedupes', () => {
+    expect(parseTags('#Reviews, q4  q4,,#')).toEqual(['reviews', 'q4'])
+    expect(parseTags('   ')).toEqual([])
   })
 })

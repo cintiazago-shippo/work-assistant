@@ -1,13 +1,16 @@
 import { ChevronLeft, ChevronRight, Plus, Target } from 'lucide-react'
 import { useState } from 'react'
 
+import { useUndo } from '@/shared/lib/undo'
 import { Button } from '@/shared/ui/Button'
+import { UndoToast } from '@/shared/ui/UndoToast'
 
 import {
   type Goal,
   type GoalsOverview,
   type PeriodKind,
   useArchiveGoal,
+  useRestoreGoal,
   useCreateGoal,
   useEditGoal,
   useGoalProgress,
@@ -114,14 +117,22 @@ export function PerformancePage() {
   const goals = useGoals(day === today ? null : day)
   const progress = useGoalProgress()
   const archive = useArchiveGoal()
+  const restore = useRestoreGoal()
+  const offerUndo = useUndo((s) => s.offer)
 
   const actions: GoalActions = {
     check: (goal, done) => progress.mutate({ goal, done }),
     setProgress: (goal, value) => progress.mutate({ goal, progress: value }),
     edit: (goal) => setEditing({ period: goal.period.kind, goal }),
-    archive: (goal) => archive.mutate(goal),
+    archive: (goal) => {
+      const archived = archive.mutateAsync(goal)
+      offerUndo(`Archived “${goal.title}”`, () => {
+        // Restore only once the archive has landed, or it would win the race.
+        void archived.then(() => restore.mutate(goal)).catch(() => {})
+      })
+    },
   }
-  const error = progress.error ?? archive.error
+  const error = progress.error ?? archive.error ?? restore.error
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 py-6">
@@ -185,6 +196,7 @@ export function PerformancePage() {
           </div>
         </>
       )}
+      <UndoToast />
     </div>
   )
 }

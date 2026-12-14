@@ -10,6 +10,8 @@ from work_assistant.modules.performance.domain.goal import (
     GoalCreated,
     GoalKind,
     GoalProgressed,
+    GoalRestored,
+    GoalStatus,
 )
 from work_assistant.modules.performance.domain.progress import (
     TODO_COMPLETED,
@@ -170,3 +172,18 @@ def test_prf_fr_02_closed_todos_are_counted_once(
     entries: list[tuple[str, str]], count: int
 ) -> None:
     assert count_closed_todos(entries) == count
+
+
+def test_s2_9_restore_brings_an_archived_goal_back() -> None:
+    archived = goal()
+    archived.archive(NOW)
+    archived.pull_events()
+
+    archived.restore(NOW)
+    assert archived.status is GoalStatus.ACTIVE
+    [event] = archived.pull_events()
+    assert isinstance(event, GoalRestored)
+
+    archived.restore(NOW)  # already active: nothing happens
+    assert archived.pull_events() == []
+    archived.set_progress(1, NOW)  # changes are allowed again

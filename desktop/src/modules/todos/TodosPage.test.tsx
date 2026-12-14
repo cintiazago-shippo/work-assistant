@@ -8,7 +8,7 @@ import { renderShell } from '@/test/render'
 import { featureModule } from '.'
 import type { Todo } from './api'
 import { localToday } from './format'
-import { useUndo } from './undo'
+import { useUndo } from '@/shared/lib/undo'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -188,9 +188,14 @@ describe('Todos page', () => {
     await screen.findByRole('listitem', { name: 'a' })
 
     rows()[0]?.focus()
+    const lists = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/v1/todos').length
+    const listsBefore = lists()
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
 
     await waitFor(() => expect(titles()).toEqual(['b', 'a', 'c']))
+    // Let the refetch after the move land first: on a busy machine it re-renders the list
+    // after 'j' and the focus assertion below raced it.
+    await waitFor(() => expect(lists()).toBeGreaterThan(listsBefore))
     expect(calls).toContainEqual(
       expect.objectContaining({
         path: '/api/v1/todos/1:move',
@@ -222,6 +227,58 @@ describe('Todos page', () => {
       body: { title: 'New title' },
       ifMatch: '1',
     })
+  })
+
+  it('TOD-FR-03: tags and notes are edited in place; ⌘Enter saves, empty notes clear', async () => {
+    todos = [todo('1', 'Review', { tags: ['reviews'] })]
+    renderShell([featureModule], '/todos')
+
+    ;(await screen.findByRole('listitem', { name: 'Review' })).focus()
+    await userEvent.keyboard('{Enter}')
+    const tags = screen.getByRole('textbox', { name: 'Tags' })
+    expect(tags).toHaveValue('reviews')
+    await userEvent.clear(tags)
+    await userEvent.type(tags, '#Reviews, q4 q4')
+    const notes = screen.getByRole('textbox', { name: 'Notes' })
+    await userEvent.type(notes, 'Line one{Enter}line two') // Enter adds a line
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toBeInTheDocument()
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: 'PATCH',
+        path: '/api/v1/todos/1',
+        body: { tags: ['reviews', 'q4'], notes: 'Line one\nline two' },
+        ifMatch: '1',
+      }),
+    )
+    const row = await screen.findByRole('listitem', { name: 'Review' })
+    expect(
+      within(row).getByRole('button', { name: 'Notes: Line one\nline two' }),
+    ).toBeInTheDocument()
+
+    await userEvent.click(within(row).getByRole('button', { name: /^Notes:/ }))
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Notes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: 'PATCH',
+        path: '/api/v1/todos/1',
+        body: { notes: null },
+        ifMatch: '2',
+      }),
+    )
+  })
+
+  it("TOD-FR-03: more than 10 tags can't be saved", async () => {
+    todos = [todo('1', 'Busy')]
+    renderShell([featureModule], '/todos')
+
+    ;(await screen.findByRole('listitem', { name: 'Busy' })).focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Tags' }), 'a b c d e f g h i j k')
+    expect(screen.getByRole('alert')).toHaveTextContent('At most 10 tags.')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('TOD-FR-06: overdue todos come first with a banner to move them all to today', async () => {

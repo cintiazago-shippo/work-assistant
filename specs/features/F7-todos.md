@@ -36,6 +36,14 @@ Deliberately **not** a project manager (that's Tasks).
 - **Events**: every change emits an event (the quick-add window and the dashboard refresh
   live); only added / completed / reopened / dropped / rescheduled go to the activity log.
 - **TOD-FR-05 in M1**: external links only; links to app items arrive with those modules.
+- **TOD-FR-03 edit row (S2.9)**: title, priority, due date, **tags** (one field, separated
+  by spaces or commas, `#` optional, lowercased, no repeats, at most 10 — Save is disabled
+  above that) and **notes** (multi-line, up to 10 000 characters; emptying them clears
+  them). Enter saves from a one-line field; in Notes, Enter adds a line and ⌘Enter saves;
+  Esc cancels. Only changed fields are sent. A todo with notes shows a notes icon (hover
+  shows the text, click opens the edit row). Done todos aren't editable.
+- **Keyboard reorder focus (S2.9)**: after `⌥↑/↓` the moved todo keeps the focus (found by
+  id once the list re-renders, once only, so a later live refresh doesn't take the focus).
 - **TOD-FR-09 (S2.8, M2-D18)**: `todos_add` uses the same quick-add syntax and links;
   `todos_list` the same views; `todos_complete` takes an id or a part of the title that
   matches exactly one open todo. Todos added this way have `source = mcp` and the row shows

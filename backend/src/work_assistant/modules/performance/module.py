@@ -36,6 +36,7 @@ class PerformanceModule(Module[PerformanceContainer]):
                 edit=container.edit_goal(),
                 update_progress=container.update_progress(),
                 archive=container.archive_goal(),
+                restore=container.restore_goal(),
                 list_goals=container.list_goals(),
                 get=container.get_goal(),
             )

@@ -51,10 +51,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
     const path = decodeURIComponent(url.pathname)
-    const body =
-      request.method === 'POST' || request.method === 'PATCH'
-        ? ((await request.json()) as Record<string, unknown>)
-        : undefined
+    const text = await request.text()
+    const body = text ? (JSON.parse(text) as Record<string, unknown>) : undefined
     calls.push({
       method: request.method,
       path,
@@ -83,6 +81,7 @@ beforeEach(() => {
       item.status = 'archived'
       return new Response(null, { status: 204 })
     }
+    if (action === 'restore') item.status = 'active'
     if (request.method === 'PATCH') Object.assign(item, body, { version: item.version + 1 })
     if (action === 'progress' && body) {
       item.progress = body['done'] !== undefined ? (body['done'] ? 1 : 0) : Number(body['progress'])
@@ -169,7 +168,7 @@ describe('Goals', () => {
     )
   })
 
-  it('edits a goal with If-Match and archives with a confirmation', async () => {
+  it('edits a goal with If-Match, archives it at once and Undo brings it back (S2.9)', async () => {
     goals = [goal('1', 'Read papers')]
     renderShell([featureModule], '/performance')
 
@@ -183,11 +182,21 @@ describe('Goals', () => {
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Archive Read 2 papers' }))
-    expect(screen.getByRole('article', { name: 'Read 2 papers' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm archive Read 2 papers' }))
     await waitFor(() =>
       expect(screen.queryByRole('article', { name: 'Read 2 papers' })).not.toBeInTheDocument(),
     )
+    const toast = screen.getByRole('status')
+    expect(toast).toHaveTextContent('Archived “Read 2 papers”')
+
+    await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('article', { name: 'Read 2 papers' })).toBeInTheDocument()
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(
+      expect.arrayContaining([
+        'DELETE /api/v1/performance/goals/1',
+        'POST /api/v1/performance/goals/1:restore',
+      ]),
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('moves between days', async () => {

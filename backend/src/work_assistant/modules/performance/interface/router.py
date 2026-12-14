@@ -16,6 +16,7 @@ from work_assistant.modules.performance.application.use_cases import (
     GoalsOverview,
     GoalView,
     ListGoalsHandler,
+    RestoreGoalHandler,
     UpdateProgress,
     UpdateProgressHandler,
 )
@@ -114,6 +115,7 @@ def build_router(
     edit: EditGoalHandler,
     update_progress: UpdateProgressHandler,
     archive: ArchiveGoalHandler,
+    restore: RestoreGoalHandler,
     list_goals: ListGoalsHandler,
     get: GetGoalHandler,
 ) -> APIRouter:
@@ -185,5 +187,12 @@ def build_router(
     async def archive_item(goal_id: str) -> Response:
         await archive(goal_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @router.post(
+        "/goals/{goal_id}:restore", response_model=GoalResponse, operation_id="restoreGoal"
+    )
+    async def restore_item(goal_id: str) -> GoalResponse:
+        """Undo archiving (S2.9); an active goal is returned unchanged."""
+        return GoalResponse.of(await restore(goal_id))
 
     return router

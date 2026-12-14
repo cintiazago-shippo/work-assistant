@@ -173,6 +173,21 @@ try {
   await window.getByRole('listitem', { name: `${title} CET-1` }).waitFor()
   check(true, 'delete then Undo restores the todo')
 
+  // Tags and notes in the edit row (TOD-FR-03, S2.9).
+  await window.getByRole('tab', { name: /Today/ }).click()
+  await window.getByRole('textbox', { name: 'New todo' }).fill(`${title} notes`)
+  await window.getByRole('textbox', { name: 'New todo' }).press('Enter')
+  const restored = window.getByRole('listitem', { name: `${title} notes` })
+  await restored.hover()
+  await restored.getByRole('button', { name: /^Edit / }).click()
+  await window.getByRole('textbox', { name: 'Tags' }).fill('smoke #e2e')
+  await window.getByRole('textbox', { name: 'Notes' }).fill('Checked by the smoke test')
+  await screenshot(window, 'todos-edit-row.png')
+  await window.keyboard.press(`${modifier}+Enter`)
+  await restored.getByText('#e2e').waitFor()
+  await restored.getByRole('button', { name: 'Notes: Checked by the smoke test' }).waitFor()
+  check(true, 'tags and notes are edited in place')
+
   // Quick add from anywhere (TOD-FR-04): the window the global shortcut opens.
   check(
     await app.evaluate(({ globalShortcut }) =>
@@ -233,6 +248,19 @@ try {
     .waitFor({ timeout: 10_000 })
   check(true, `checking a todo moves a "close N todos" goal (${before} → ${before + 1})`)
   await screenshot(window, 'goals.png')
+
+  // Archive acts at once; Undo brings the goal back (S2.9).
+  await dayGoals.getByRole('button', { name: 'Add day goal' }).click()
+  await window.getByRole('textbox', { name: 'Goal' }).fill('Archive me')
+  await window.getByRole('button', { name: 'Add goal' }).click()
+  const archiveMe = dayGoals.getByRole('article', { name: 'Archive me' })
+  await archiveMe.waitFor()
+  await archiveMe.hover()
+  await archiveMe.getByRole('button', { name: 'Archive Archive me' }).click()
+  await archiveMe.waitFor({ state: 'detached' })
+  await window.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await dayGoals.getByRole('article', { name: 'Archive me' }).waitFor()
+  check(true, 'archiving a goal can be undone')
 
   // Dashboard (F1): checking a todo there updates the todos and goals widgets live.
   await window.keyboard.press(`${modifier}+2`)

@@ -85,12 +85,20 @@ class GoalArchived(DomainEvent):
     event_type: ClassVar[str] = "Performance.GoalArchived"
 
 
+@dataclass(frozen=True, kw_only=True)
+class GoalRestored(DomainEvent):
+    """Archived → active again (Undo, S2.9)."""
+
+    event_type: ClassVar[str] = "Performance.GoalRestored"
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     GoalCreated,
     GoalEdited,
     GoalProgressed,
     GoalAchieved,
     GoalArchived,
+    GoalRestored,
 )
 
 
@@ -242,6 +250,14 @@ class Goal(AggregateRoot[GoalId]):
             return
         self.status = GoalStatus.ARCHIVED
         self._record(GoalArchived(aggregate_id=str(self.id), occurred_at=at))
+
+    def restore(self, at: datetime) -> None:
+        """Undo ``archive``. An automatic goal isn't counted while archived: recount it
+        after restoring."""
+        if not self.is_archived:
+            return
+        self.status = GoalStatus.ACTIVE
+        self._record(GoalRestored(aggregate_id=str(self.id), occurred_at=at))
 
     # ------------------------------------------------------------------ internals
 

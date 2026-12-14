@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-/** One undoable action at a time, shown as a toast for 5 s (TOD-FR-03). */
+/** One undoable action at a time, shown as a toast for 5 s (TOD-FR-03, goals S2.9). */
 export interface UndoEntry {
   id: number
   message: string

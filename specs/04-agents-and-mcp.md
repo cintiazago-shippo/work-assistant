@@ -96,10 +96,14 @@ the runtime tracks the tree (`parent_run_id`).
 - **Resilience**: on app shutdown runs are checkpointed (session id saved); on restart
   they are resumed if the SDK supports it, else marked `interrupted` with a "Resume"
   action that starts a new run with the transcript summary as context.
+- **Claude Code CLI** (M2-D20): runs use the `claude` installed on the Mac (`WA_CLAUDE_CLI`,
+  else PATH or the usual install places; Settings → Claude shows which). The Agent SDK's
+  bundled copy (~430 MB) is not shipped in the app for now.
 - **Cost control** (M2-D4): per-run budget (`limits.max_cost_usd`, default
   `WA_AGENTS_RUN_BUDGET_USD`=5) stops the run (failed); the daily budget
   (`WA_AGENTS_DAILY_BUDGET_USD`=80, runs started today) pauses running and new runs
-  (`paused`, *Resume* tries again). With a subscription login the cost is the SDK's
+  (`paused`, *Resume* tries again). Paused runs are **not** resumed automatically when the
+  day changes (M2-D19): they wait for *Resume*. With a subscription login the cost is the SDK's
   estimate.
 - **API** (`/api/v1/agents`): `GET /profiles`, `GET /summary` (waiting approvals, active,
   queued, cost today), `GET|POST /runs`, `GET /runs/{id}`, `GET /runs/{id}/log?after=`,
