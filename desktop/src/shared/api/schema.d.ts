@@ -673,6 +673,99 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/tasks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Items
+     * @description Most recently updated first.
+     */
+    get: operations['listTasks']
+    put?: never
+    /**
+     * Create Item
+     * @description From a Jira key (read through Atlassian's MCP, never written) or by hand.
+     */
+    post: operations['createTask']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Item */
+    get: operations['getTask']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Edit Item */
+    patch: operations['editTask']
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}:status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Status Item */
+    post: operations['changeTaskStatus']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/outcomes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Add Outcome Item */
+    post: operations['addTaskOutcome']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/outcomes/{outcome_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Outcome Item */
+    delete: operations['removeTaskOutcome']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/todos': {
     parameters: {
       query?: never
@@ -896,6 +989,19 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null
     }
+    /** AddOutcomeRequest */
+    AddOutcomeRequest: {
+      /** Content Md */
+      content_md?: string | null
+      kind: components['schemas']['OutcomeKind']
+      /**
+       * Title
+       * @default
+       */
+      title: string
+      /** Url */
+      url?: string | null
+    }
     /** AddServerRequest */
     AddServerRequest: {
       /** Args */
@@ -990,6 +1096,10 @@ export interface components {
        */
       site_url: string | null
     }
+    /** ChangeStatusRequest */
+    ChangeStatusRequest: {
+      status: components['schemas']['TaskStatus']
+    }
     /** ClaudeCodeCommandsResponse */
     ClaudeCodeCommandsResponse: {
       /** Http */
@@ -1053,6 +1163,21 @@ export interface components {
       title: string
     }
     /**
+     * CreateTaskRequest
+     * @description A Jira key (title and description come from the ticket), or a title.
+     */
+    CreateTaskRequest: {
+      /** Description Md */
+      description_md?: string | null
+      /**
+       * Jira Key
+       * @example CET-88
+       */
+      jira_key?: string | null
+      /** Title */
+      title?: string | null
+    }
+    /**
      * EditGoalRequest
      * @description Only the fields present change. ``parent_id: null`` removes the roll-up.
      */
@@ -1061,6 +1186,18 @@ export interface components {
       parent_id?: string | null
       /** Target */
       target?: number | null
+      /** Title */
+      title?: string | null
+    }
+    /**
+     * EditTaskRequest
+     * @description Only the fields present are changed.
+     */
+    EditTaskRequest: {
+      /** Description Md */
+      description_md?: string | null
+      /** Notes Md */
+      notes_md?: string | null
       /** Title */
       title?: string | null
     }
@@ -1218,6 +1355,27 @@ export interface components {
       /** Repo */
       repo?: string | null
     }
+    /** JiraResponse */
+    JiraResponse: {
+      /** Components */
+      components: string[]
+      /** Issue Type */
+      issue_type: string | null
+      /** Key */
+      key: string
+      /** Labels */
+      labels: string[]
+      /** Parent Key */
+      parent_key: string | null
+      /** Priority */
+      priority: string | null
+      /** Project */
+      project: string | null
+      /** Status */
+      status: string | null
+      /** Url */
+      url: string
+    }
     /** LinkResponse */
     LinkResponse: {
       /** Key */
@@ -1317,6 +1475,36 @@ export interface components {
       /** Before Id */
       before_id?: string | null
     }
+    /**
+     * OutcomeKind
+     * @enum {string}
+     */
+    OutcomeKind: 'pull_request' | 'document' | 'summary' | 'commit' | 'comment' | 'report' | 'other'
+    /** OutcomeResponse */
+    OutcomeResponse: {
+      /** Content Md */
+      content_md: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Id */
+      id: string
+      kind: components['schemas']['OutcomeKind']
+      /** Run Id */
+      run_id: string | null
+      source: components['schemas']['OutcomeSource']
+      /** Title */
+      title: string
+      /** Url */
+      url: string | null
+    }
+    /**
+     * OutcomeSource
+     * @enum {string}
+     */
+    OutcomeSource: 'me' | 'agent'
     /** ParsedTodoResponse */
     ParsedTodoResponse: {
       /**
@@ -1545,6 +1733,40 @@ export interface components {
       /** Waiting Approvals */
       waiting_approvals: number
     }
+    /** TaskResponse */
+    TaskResponse: {
+      /** Active Run Ids */
+      active_run_ids: string[]
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Description Md */
+      description_md: string
+      /** Id */
+      id: string
+      jira: components['schemas']['JiraResponse'] | null
+      /** Notes Md */
+      notes_md: string
+      /** Outcomes */
+      outcomes: components['schemas']['OutcomeResponse'][]
+      status: components['schemas']['TaskStatus']
+      /** Title */
+      title: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** Version */
+      version: number
+    }
+    /**
+     * TaskStatus
+     * @enum {string}
+     */
+    TaskStatus: 'backlog' | 'planning' | 'in_progress' | 'in_review' | 'done' | 'cancelled'
     /** TodoList */
     TodoList: {
       /** Items */
@@ -1687,6 +1909,7 @@ export interface components {
 }
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaAddOutcomeRequest = components['schemas']['AddOutcomeRequest']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
 export type SchemaAppMcpServerResponse = components['schemas']['AppMcpServerResponse']
@@ -1694,12 +1917,15 @@ export type SchemaAppMcpToolResponse = components['schemas']['AppMcpToolResponse
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
 export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
 export type SchemaAtlassianStatusResponse = components['schemas']['AtlassianStatusResponse']
+export type SchemaChangeStatusRequest = components['schemas']['ChangeStatusRequest']
 export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCodeCommandsResponse']
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
 export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
+export type SchemaCreateTaskRequest = components['schemas']['CreateTaskRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
+export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
 export type SchemaGitHubStatusResponse = components['schemas']['GitHubStatusResponse']
@@ -1712,11 +1938,15 @@ export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
+export type SchemaJiraResponse = components['schemas']['JiraResponse']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
 export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
+export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
+export type SchemaOutcomeResponse = components['schemas']['OutcomeResponse']
+export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
 export type SchemaPeriodKind = components['schemas']['PeriodKind']
 export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
@@ -1735,6 +1965,8 @@ export type SchemaSignInResponse = components['schemas']['SignInResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
+export type SchemaTaskResponse = components['schemas']['TaskResponse']
+export type SchemaTaskStatus = components['schemas']['TaskStatus']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
 export type SchemaTodoResponse = components['schemas']['TodoResponse']
@@ -3102,6 +3334,252 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['GoalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listTasks: {
+    parameters: {
+      query?: {
+        /** @description Default: all */
+        status?: components['schemas']['TaskStatus'][] | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  createTask: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateTaskRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getTask: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editTask: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditTaskRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  changeTaskStatus: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeStatusRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addTaskOutcome: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddOutcomeRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeTaskOutcome: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        outcome_id: string
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

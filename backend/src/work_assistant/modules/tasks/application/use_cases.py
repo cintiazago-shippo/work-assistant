@@ -1,0 +1,264 @@
+"""Use cases (commands and queries). Depend only on ports and the domain."""
+
+from collections.abc import Callable, Collection
+from dataclasses import dataclass
+from datetime import datetime
+
+from work_assistant.modules.tasks.application.ports import JiraTickets, TasksUnitOfWork
+from work_assistant.modules.tasks.domain.task import (
+    JiraSnapshot,
+    OutcomeSource,
+    Task,
+    TaskId,
+    TaskOutcome,
+    TaskStatus,
+)
+from work_assistant.shared_kernel.application.ports import Clock
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
+from work_assistant.shared_kernel.domain.values import OutcomeKind
+
+type UowFactory = Callable[[], TasksUnitOfWork]
+
+
+@dataclass(frozen=True)
+class JiraView:
+    key: str
+    url: str
+    status: str | None
+    issue_type: str | None
+    priority: str | None
+    project: str | None
+    parent_key: str | None
+    labels: tuple[str, ...]
+    components: tuple[str, ...]
+
+    @staticmethod
+    def of(jira: JiraSnapshot) -> "JiraView":
+        return JiraView(
+            key=jira.key,
+            url=jira.url,
+            status=jira.status,
+            issue_type=jira.issue_type,
+            priority=jira.priority,
+            project=jira.project,
+            parent_key=jira.parent_key,
+            labels=jira.labels,
+            components=jira.components,
+        )
+
+
+@dataclass(frozen=True)
+class OutcomeView:
+    id: str
+    kind: OutcomeKind
+    title: str
+    url: str | None
+    content_md: str | None
+    source: OutcomeSource
+    run_id: str | None
+    created_at: datetime
+
+    @staticmethod
+    def of(item: TaskOutcome) -> "OutcomeView":
+        outcome = item.outcome
+        return OutcomeView(
+            id=item.id,
+            kind=outcome.kind,
+            title=outcome.title,
+            url=outcome.ref.url if outcome.ref else None,
+            content_md=outcome.content_md,
+            source=item.source,
+            run_id=item.run_id,
+            created_at=outcome.created_at,
+        )
+
+
+@dataclass(frozen=True)
+class TaskView:
+    """Read DTO returned to the interface layer."""
+
+    id: str
+    title: str
+    status: TaskStatus
+    description_md: str
+    notes_md: str
+    jira: JiraView | None
+    outcomes: tuple[OutcomeView, ...]
+    active_run_ids: tuple[str, ...]
+    created_at: datetime
+    updated_at: datetime
+    version: int
+
+    @staticmethod
+    def of(task: Task) -> "TaskView":
+        return TaskView(
+            id=str(task.id),
+            title=task.title,
+            status=task.status,
+            description_md=task.description_md,
+            notes_md=task.notes_md,
+            jira=JiraView.of(task.jira) if task.jira else None,
+            outcomes=tuple(OutcomeView.of(o) for o in task.outcomes),
+            active_run_ids=task.active_run_ids,
+            created_at=task.created_at,
+            updated_at=task.updated_at,
+            version=task.version,
+        )
+
+
+class _Handler:
+    def __init__(self, uow: UowFactory, clock: Clock) -> None:
+        self._uow = uow
+        self._clock = clock
+
+
+# ------------------------------------------------------------------ commands
+
+
+@dataclass(frozen=True)
+class CreateTask:
+    """From a Jira key, or by hand with a title (TSK-FR-01). With a key, ``title`` and
+    ``description_md`` default to the ticket's."""
+
+    jira_key: str | None = None
+    title: str | None = None
+    description_md: str | None = None
+
+
+class CreateTaskHandler(_Handler):
+    def __init__(self, uow: UowFactory, clock: Clock, jira: JiraTickets) -> None:
+        super().__init__(uow, clock)
+        self._jira = jira
+
+    async def __call__(self, cmd: CreateTask) -> TaskView:
+        if cmd.jira_key and cmd.jira_key.strip():
+            task = await self._from_jira(cmd)
+        elif cmd.title:
+            task = Task.create(
+                title=cmd.title, description_md=cmd.description_md, at=self._clock.now()
+            )
+        else:
+            raise InvalidValue("give a Jira key or a title")
+        async with self._uow() as uow:
+            if task.jira and (existing := await uow.tasks.open_for_jira(task.jira.key)):
+                raise InvariantViolation(
+                    f"{task.jira.key} already has a task: “{existing.title}”",
+                    code="TASK_EXISTS",
+                )
+            await uow.tasks.add(task)
+            await uow.commit()
+        return TaskView.of(task)
+
+    async def _from_jira(self, cmd: CreateTask) -> Task:
+        ticket = await self._jira.ticket(cmd.jira_key or "")
+        snapshot = JiraSnapshot(
+            key=ticket.key,
+            url=ticket.url,
+            status=ticket.status,
+            issue_type=ticket.issue_type,
+            priority=ticket.priority,
+            project=ticket.project,
+            parent_key=ticket.parent_key,
+            labels=ticket.labels,
+            components=ticket.components,
+        )
+        description = (
+            cmd.description_md if cmd.description_md is not None else ticket.description_md
+        )
+        return Task.create(
+            title=cmd.title or ticket.summary or ticket.key,
+            description_md=description,
+            jira=snapshot,
+            at=self._clock.now(),
+        )
+
+
+@dataclass(frozen=True)
+class EditTask:
+    task_id: str
+    title: str | None = None
+    description_md: str | None = None
+    notes_md: str | None = None
+    expected_version: int | None = None
+
+
+class EditTaskHandler(_Handler):
+    async def __call__(self, cmd: EditTask) -> TaskView:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
+            task.edit(
+                title=cmd.title,
+                description_md=cmd.description_md,
+                notes_md=cmd.notes_md,
+                at=self._clock.now(),
+            )
+            await uow.tasks.save(task, expected_version=cmd.expected_version)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+@dataclass(frozen=True)
+class ChangeStatus:
+    task_id: str
+    status: TaskStatus
+    expected_version: int | None = None
+
+
+class ChangeStatusHandler(_Handler):
+    async def __call__(self, cmd: ChangeStatus) -> TaskView:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
+            task.move_to(cmd.status, self._clock.now())
+            await uow.tasks.save(task, expected_version=cmd.expected_version)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+@dataclass(frozen=True)
+class AddOutcome:
+    task_id: str
+    kind: OutcomeKind
+    title: str = ""
+    url: str | None = None
+    content_md: str | None = None
+
+
+class AddOutcomeHandler(_Handler):
+    async def __call__(self, cmd: AddOutcome) -> TaskView:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
+            task.add_outcome(
+                kind=cmd.kind,
+                title=cmd.title,
+                url=cmd.url,
+                content_md=cmd.content_md,
+                at=self._clock.now(),
+            )
+            await uow.tasks.save(task)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+class RemoveOutcomeHandler(_Handler):
+    async def __call__(self, task_id: str, outcome_id: str) -> TaskView:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(task_id))
+            task.remove_outcome(outcome_id, self._clock.now())
+            await uow.tasks.save(task)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+# ------------------------------------------------------------------ queries
+
+
+class GetTaskHandler(_Handler):
+    async def __call__(self, task_id: str) -> TaskView:
+        async with self._uow() as uow:
+            return TaskView.of(await uow.tasks.get(TaskId.parse(task_id)))
+
+
+class ListTasksHandler(_Handler):
+    async def __call__(self, statuses: Collection[TaskStatus] | None = None) -> list[TaskView]:
+        async with self._uow() as uow:
+            return [TaskView.of(t) for t in await uow.tasks.list(statuses)]

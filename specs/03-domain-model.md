@@ -58,6 +58,12 @@ Status: Draft
   (backlog|planning|in_progress|in_review|done|cancelled), repos: [RepoRef], plan: Plan?,
   checklist: [ChecklistItem], outcomes: [Outcome], agent_runs: [AgentRunId], time_spent`.
 - **Plan** (VO): ordered `steps[]{title, description, status, agent_run_id?}` + `spec_md`.
+- As built in S3.1: `Task{title, status, description_md, notes_md, jira: JiraSnapshot?
+  (key, url, status, issue_type, priority, project, parent_key, labels, components — read
+  once, never written, M3-D11), outcomes: [TaskOutcome{id, outcome: Outcome, source me|agent,
+  run_id?}], active_run_ids, created_at, updated_at}`; events `Tasks.TaskCreated`,
+  `TaskEdited`, `TaskStatusChanged`, `OutcomeAdded`, `OutcomeRemoved`. Repos, plan and step
+  runs arrive in S3.2–S3.5.
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)

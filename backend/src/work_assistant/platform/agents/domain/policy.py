@@ -11,6 +11,11 @@ what it may never do. Pure: given a tool call, returns a verdict with a reason.
 | ticket changes, MCP writes                           |         |
 | Force push, deleting branches, rm -rf outside the    | deny    |
 | workspace, merging PRs, MCP deletes, edits outside   |         |
+
+**Jira guardrail (M3-D11, SEC-NFR-14)**: any change to a Jira ticket or comment on it —
+Atlassian MCP write tools, ``acli`` / ``jira`` CLI writes, HTTP writes to
+``*.atlassian.net`` — always asks, one action per approval, even when a profile's allowlist
+or a server's read-only hint would allow it (and is denied while Atlassian is read-only).
 """
 
 import posixpath
@@ -84,6 +89,9 @@ def _mcp_tool(
     if tool in blocked_tools:  # a read-only server's tool that writes (M2-D17)
         server = tool.split("__")[1] if tool.count("__") >= 2 else "this server"
         return PolicyDecision(Verdict.DENY, "write", f"{server} is read-only for agent runs")
+    jira = _jira_mcp(tool)
+    if jira is not None:  # before the server's hints: they can't waive the guardrail
+        return jira
     if tool in read_only_tools:
         return PolicyDecision(Verdict.ALLOW, "read", "the server marks this tool read-only")
     return _mcp(tool)
@@ -123,7 +131,7 @@ def _words(command: str) -> list[str]:
 def _one_command(command: str, workspace: str | None, allowlist: Sequence[str]) -> PolicyDecision:
     words = _words(command)
     joined = " ".join(words)
-    for rule in (_git, _github, _remove):
+    for rule in (_jira_shell, _git, _github, _remove):
         decision = rule(words, joined, workspace)
         if decision is not None:
             return decision
@@ -180,6 +188,84 @@ def _remove(words: list[str], joined: str, workspace: str | None) -> PolicyDecis
             Verdict.DENY, "delete files", "recursive deletes outside the workspace are not allowed"
         )
     return PolicyDecision(Verdict.ALLOW, "delete files", "inside the run's workspace")
+
+
+# ------------------------------------------------------------------ Jira guardrail (M3-D11)
+
+JIRA_CHANGE = "Jira change"
+_JIRA_ASK = "Jira tickets change only with your approval of this one action (M3-D11)"
+_CAMEL = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+")
+_WRITE_WORDS = frozenset(
+    {
+        "add", "create", "edit", "update", "transition", "move", "assign", "delete",
+        "remove", "link", "comment", "worklog", "set", "put", "post", "patch", "write",
+        "destructive", "publish", "clone", "archive", "rank", "attach", "vote", "watch",
+    }
+)  # fmt: skip
+_READ_WORDS = frozenset({"view", "search", "list", "get", "show", "info", "read", "fetch"})
+_JIRA_WORDS = frozenset({"jira", "workitem"})  # generic words (issue, comment) only on Jira servers
+_HTTP_CLIENTS = frozenset({"curl", "wget", "http", "https", "xh", "xhs", "httpie"})
+_HTTP_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _name_words(name: str) -> set[str]:
+    return {w.lower() for part in re.split(r"[_\-\s.]+", name) for w in _CAMEL.findall(part)}
+
+
+def _jira_mcp(tool: str) -> PolicyDecision | None:
+    _, server, name = [*tool.split("__", 2), "", ""][:3]
+    words = _name_words(name)
+    jira_server = any(s in server.lower() for s in ("atlassian", "jira"))
+    if not (jira_server or words & _JIRA_WORDS) or not words & _WRITE_WORDS:
+        return None
+    return PolicyDecision(Verdict.ASK, JIRA_CHANGE, f"{server}: {name}. {_JIRA_ASK}")
+
+
+def _jira_shell(words: list[str], joined: str, workspace: str | None) -> PolicyDecision | None:
+    if not words:
+        return None
+    command = posixpath.basename(words[0])
+    if command in ("acli", "jira"):
+        lowered = {w.lower() for w in words[1:] if not w.startswith("-")}
+        if lowered & _WRITE_WORDS or not lowered & _READ_WORDS:
+            return PolicyDecision(Verdict.ASK, JIRA_CHANGE, f"{joined}. {_JIRA_ASK}")
+        return None
+    if (
+        command in _HTTP_CLIENTS
+        and any("atlassian.net" in w for w in words)
+        and _http_writes(command, words)
+    ):
+        return PolicyDecision(Verdict.ASK, JIRA_CHANGE, f"{joined}. {_JIRA_ASK}")
+    return None
+
+
+def _http_writes(command: str, words: list[str]) -> bool:
+    checks = {"curl": _curl_writes, "wget": _wget_writes}
+    return any(checks.get(command, _httpie_writes)(words, i) for i in range(1, len(words)))
+
+
+def _curl_writes(words: list[str], i: int) -> bool:
+    word = words[i]
+    flag, _, value = word.partition("=")
+    if flag in ("-X", "--request"):
+        method = value or (words[i + 1] if i + 1 < len(words) else "")
+        return method.upper() not in ("GET", "HEAD")
+    if word.startswith("-X") and len(word) > 2:
+        return word[2:].upper() not in ("GET", "HEAD")
+    data_flags = ("--data", "--json", "--form", "--upload-file")
+    return flag.startswith(data_flags) or flag in ("-d", "-F", "-T")
+
+
+def _wget_writes(words: list[str], i: int) -> bool:
+    return words[i].startswith(("--post-", "--body-", "--method"))
+
+
+def _httpie_writes(words: list[str], i: int) -> bool:
+    """An explicit write method, or request items (``key=value``, ``key:=json``)."""
+    word = words[i]
+    if word.upper() in _HTTP_WRITE_METHODS:
+        return True
+    return not word.startswith("-") and "atlassian.net" not in word and "=" in word
 
 
 def _mcp(tool: str) -> PolicyDecision:

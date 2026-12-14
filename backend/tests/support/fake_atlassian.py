@@ -17,6 +17,13 @@ CET_88 = {
     "key": "CET-88",
     "fields": {
         "summary": "partner instrumentation for `/manifests` requests",
+        "description": (
+            "Ensure instrumentation of `/manifests` requests is adequate.\n\n"
+            "AC:\n\n* Add new manifests tab to dashboard\n"
+        ),
+        "issuetype": {"id": "3", "name": "Task"},
+        "parent": {"key": "CET-1", "fields": {"summary": "Partner Monitoring"}},
+        "components": [{"name": "manifests"}],
         "status": {"name": "Won't Do", "statusCategory": {"name": "Done"}},
         "assignee": None,
         "priority": {"name": "Medium"},
@@ -46,7 +53,12 @@ def atlassian_tools(state: FakeOAuthState) -> MCPServer:
     mcp = MCPServer("fake-atlassian")
 
     @mcp.tool(name="getJiraIssue")
-    def get_jira_issue(cloudId: str, issueIdOrKey: str, view: str = "compact") -> str:  # noqa: N803
+    def get_jira_issue(
+        cloudId: str,  # noqa: N803
+        issueIdOrKey: str,  # noqa: N803
+        view: str = "compact",
+        responseContentFormat: str = "markdown",  # noqa: N803
+    ) -> str:
         """Get a Jira issue."""
         CALLS.append(("getJiraIssue", {"cloudId": cloudId, "issueIdOrKey": issueIdOrKey}))
         if issueIdOrKey != "CET-88":
