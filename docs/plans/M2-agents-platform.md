@@ -1,6 +1,6 @@
 # Plan — M2 Agents platform
 
-Status: **Approved** (2026-12-09) · Milestone: M2 (specs/12-roadmap.md)
+Status: **Done** (2026-12-14, PRs #30–#40; approved 2026-12-09) · Milestone: M2 (specs/12-roadmap.md)
 
 Goal: agents that work for me, under my control. Exit criterion from the roadmap:
 *can run a profile against a worktree and approve a side effect*.

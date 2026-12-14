@@ -1,12 +1,51 @@
 # Work Assistant — backend
 
-Python 3.13 FastAPI sidecar started by the desktop app. Architecture: `specs/01-architecture.md`.
+Python 3.13 FastAPI sidecar started by the desktop app. Architecture:
+`specs/01-architecture.md`; conventions: `CLAUDE.md`.
 
 ```bash
 uv sync                      # install
 make dev-backend             # from repo root: run with reload on 127.0.0.1:58765 (WA_BACKEND_DEV_PORT), token "dev-token"
-make check                   # lint, types, architecture rules, tests
+make check                   # lint, types, architecture rules (import-linter), tests
+make test-unit               # unit tests only (no database)
+make migration schema=<x> m="…"   # new migration for one module's schema
 ```
 
 The Electron main process starts it with `WA_SESSION_TOKEN` and `WA_PORT` in the
-environment. Every request needs `Authorization: Bearer <token>`.
+environment. Every request needs `Authorization: Bearer <token>`, except the app MCP
+server (its own token) and the per-run MCP proxy (a per-run key).
+
+`work-assistant-server mcp` runs the app MCP server over stdio for Claude Code: a bridge to
+the running app (it reads `WA_PORT` and the token from the Keychain).
+
+## Layout
+```
+src/work_assistant/
+  app/            settings, bootstrap (the only wiring), FastAPI app, CLI
+  shared_kernel/  domain base classes, events, outbox, job queue, MCP tool contract
+  platform/       always-on contexts, used by modules through their api.py
+    activity/       the activity log (fed by ActivityEvents)
+    agents/         agent runs, approvals + policy, profiles, Claude Agent SDK runner
+    integrations/   MCP connections, OAuth sign-in, Keychain secrets, GitHub / Jira gateways
+    mcp_server/     the app's own MCP server (HTTP + stdio bridge)
+  modules/        one bounded context each (own schema, routes at /api/v1/<name>)
+    todos/  performance/  tasks/
+tests/            unit/, integration/ (Postgres), architecture/, support/ (fakes: MCP, OAuth, GitHub, Atlassian)
+```
+Each module and context has `domain/` (pure Python), `application/` (use cases + ports),
+`infrastructure/` (SQLAlchemy, adapters), `interface/` (router, MCP tools) and `api.py`.
+
+## Settings (`WA_` environment variables)
+| Variable | Default | What it does |
+|----------|---------|--------------|
+| `WA_DATABASE_URL` | set by the app | Postgres (`postgresql+psycopg://…`) |
+| `WA_PORT` | 58765 | Port on 127.0.0.1 |
+| `WA_TIMEZONE` | the Mac's | Days, weeks and goals |
+| `WA_ENABLED_MODULES` | all | JSON list of the modules to load, e.g. `["todos","performance"]` |
+| `WA_JIRA_BASE_URL` | `https://shippo.atlassian.net` | Jira links and the Atlassian site |
+| `WA_ATLASSIAN_MCP_URL` | `https://mcp.atlassian.com/v2/mcp` | Atlassian's MCP server |
+| `WA_GITHUB_MCP_URL` | GitHub's `/readonly` MCP | GitHub MCP for runs |
+| `WA_AGENTS_MAX_PARALLEL` | 3 | Agent runs at once |
+| `WA_AGENTS_DAILY_BUDGET_USD` / `WA_AGENTS_RUN_BUDGET_USD` | 80 / 5 | Budgets (runs pause / fail) |
+| `WA_CLAUDE_CLI` | `claude` on PATH | Claude Code CLI used by agents |
+| `WA_TEST_DATABASE_URL` | — | Postgres for integration tests |

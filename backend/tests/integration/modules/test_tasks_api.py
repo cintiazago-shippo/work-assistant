@@ -3,6 +3,7 @@ with Jira read through a fake Atlassian MCP server and the app's sign-in. Nothin
 written to Jira (M3-D11)."""
 
 import asyncio
+import uuid
 from typing import Any
 
 import httpx
@@ -103,4 +104,4 @@ async def test_manual_task_status_outcomes_and_versions(
     removed = await client.delete(f"{url}/outcomes/{outcome['id']}")
     assert removed.json()["outcomes"] == []
     assert (await client.get(url)).json()["version"] == removed.json()["version"]
-    assert (await client.get(f"{TASKS}/{task['id'][:-1]}0")).status_code in (404, 422)
+    assert (await client.get(f"{TASKS}/{uuid.uuid4()}")).status_code == 404

@@ -1,6 +1,6 @@
 # Plan — M0 Foundation
 
-Status: **Done** (S0.11 in review) · Milestone: M0 (specs/12-roadmap.md)
+Status: **Done** (2026-12-08, last PR #14) · Milestone: M0 (specs/12-roadmap.md)
 
 Goal: an app that opens on macOS, starts its Docker Postgres and Python backend, and
 shows an empty shell with navigation. CI is green, and the architecture rules are enforced

@@ -37,7 +37,9 @@ implementer profiles, approvals), F1 (Active tasks widget, DSH-FR-03 "New task")
 | S3.6 | Draft PR + outcomes | PR approval card (M3-D8); the PR a run opens becomes an outcome (`Tasks.OutcomeAdded`), stacked PRs target the previous step's branch; task → in_review on the first PR; **Outcomes** tab (PRs, commits, docs, manual links) | TSK-FR-06, 07 | **Exit criterion**: ticket → plan → step run → approved draft PR, listed under Outcomes |
 | S3.7 | PR sync, done and cleanup | Job every 5 min for tasks in review (M3-D4) via `GitHubGateway`: CI, review state, merged; outcomes and the widget show them live; "All PRs merged — mark done?" (M3-D5); when a step's PR is merged the next step's PR is retargeted to the base branch (if GitHub didn't); worktree cleanup on done / cancel with confirmation | TSK-FR-07, 14, F3 acceptance | Merging the PRs on GitHub updates the task within 5 min and suggests done; done removes the worktrees after I confirm |
 
-Exit criterion is met at S3.6; S3.7 completes the milestone.
+Exit criterion is met at S3.6; S3.7 completes the milestone. After S3.7 is merged, a
+`docs/close-m3` PR updates the root and sub READMEs, the roadmap and this plan
+(`finish-milestone` skill, 10 §5).
 
 ## Spec updates in these slices
 - F3: decisions M3-D1..D10 (workspace per step, stacking, pipeline, sync, suggest done, PR
