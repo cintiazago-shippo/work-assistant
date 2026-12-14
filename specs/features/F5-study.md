@@ -46,3 +46,10 @@ synthesize a study guide I can read, annotate and search later.
   summary with citations and a reading order.
 - **Given** I write a note mentioning "snapshots" **when** I search "aggregate snapshotting"
   in the command palette **then** the note is found (semantic search).
+
+## Design preview (M7)
+Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+
+**Study subject** — Subjects with notes search, research progress with Stop, summary with citations, and sources with relevance and read state (STD-FR-02, 03, 04, 05).
+
+![Study subject](images/F5-study-subject.png)

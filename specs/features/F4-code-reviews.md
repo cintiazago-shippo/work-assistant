@@ -31,3 +31,14 @@ write comments that are posted only when I decide.
 ## UI
 Queue (list) → Review workspace (split: files tree | diff with inline findings | right
 panel AI summary & draft comments). Shortcuts: `n`/`p` next/prev finding, `c` comment, `a` accept finding.
+
+## Design preview (M5)
+Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+
+**Review queue** — Requests from me and my teams sorted by priority score, with size, age, CI, AI review state and Snooze (REV-FR-01, 02).
+
+![Review queue](images/F4-review-queue.png)
+
+**Review workspace** — Files, diff with an inline finding (accept as comment, edit, dismiss), AI summary and risk, draft comments, and a submit box that posts nothing until clicked (REV-FR-03, 04, 05).
+
+![Review workspace](images/F4-review-workspace.png)

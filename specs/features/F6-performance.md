@@ -72,3 +72,10 @@ visible and measurable. Private to me.
   created and shown in the next start-of-day flow.
 - **Given** a weekly goal "merge 3 PRs" **when** the 3rd PR merges **then** progress shows
   100 % and `Performance.GoalProgressed` is emitted.
+
+## Design preview (M4)
+Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+
+**Daily review (end of day)** — Day summary, what I did by section, carried-over items, reflections with energy, day-coach suggestions that become todos or goals in one click, tomorrow's top 3 and Close the day (PRF-FR-10 to 14).
+
+![Daily review (end of day)](images/F6-daily-review.png)
