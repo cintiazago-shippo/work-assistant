@@ -68,6 +68,7 @@ function run(id: string, extra: Partial<Run> = {}): Run {
       base_branch: 'main',
       branch: 'wa/run-1',
       path: `/home/.work-assistant/worktrees/${id}`,
+      extra_repos: [],
     },
     status: 'running',
     status_reason: null,

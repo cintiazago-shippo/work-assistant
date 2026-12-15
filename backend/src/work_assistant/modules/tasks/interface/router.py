@@ -9,10 +9,13 @@ from pydantic import BaseModel, Field
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
+    ApprovePlanHandler,
     ChangeStatus,
     ChangeStatusHandler,
     CreateTask,
     CreateTaskHandler,
+    EditPlan,
+    EditPlanHandler,
     EditTask,
     EditTaskHandler,
     GetTaskHandler,
@@ -20,12 +23,23 @@ from work_assistant.modules.tasks.application.use_cases import (
     ListReposHandler,
     ListTasksHandler,
     OutcomeView,
+    PlanTask,
+    PlanTaskHandler,
     RemoveOutcomeHandler,
     RepoChoice,
     RepoListView,
     SetTaskRepos,
     SetTaskReposHandler,
     TaskView,
+)
+from work_assistant.modules.tasks.domain.plan import (
+    MAX_ITEM,
+    MAX_STEP_TITLE,
+    MAX_STEPS,
+    MAX_TEXT,
+    Plan,
+    PlanDraft,
+    StepDraft,
 )
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK
 from work_assistant.modules.tasks.domain.task import (
@@ -96,6 +110,53 @@ class TaskRepoResponse(BaseModel):
     base_branch: str
 
 
+class PlanStepResponse(BaseModel):
+    n: int
+    title: str
+    description_md: str
+    acceptance_criteria: list[str]
+    #: The task repo it changes (a path from the task's ``repos``).
+    repo_path: str
+    files: list[str]
+
+
+class PlanResponse(BaseModel):
+    version: int
+    summary: str
+    spec_md: str
+    acceptance_criteria: list[str]
+    risks: list[str]
+    steps: list[PlanStepResponse]
+    #: The planner run that wrote it, or ``me``.
+    source: str
+    created_at: datetime
+    approved_at: datetime | None
+
+    @staticmethod
+    def of(plan: Plan) -> "PlanResponse":
+        return PlanResponse(
+            version=plan.version,
+            summary=plan.summary,
+            spec_md=plan.spec_md,
+            acceptance_criteria=list(plan.acceptance_criteria),
+            risks=list(plan.risks),
+            steps=[
+                PlanStepResponse(
+                    n=st.n,
+                    title=st.title,
+                    description_md=st.description_md,
+                    acceptance_criteria=list(st.acceptance_criteria),
+                    repo_path=st.repo_path,
+                    files=list(st.files),
+                )
+                for st in plan.steps
+            ],
+            source=plan.source,
+            created_at=plan.created_at,
+            approved_at=plan.approved_at,
+        )
+
+
 class TaskResponse(BaseModel):
     id: str
     title: str
@@ -109,6 +170,11 @@ class TaskResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     version: int
+    plan: PlanResponse | None = None
+    #: The planner run working on a new plan, if any (S3.4).
+    planner_run_id: str | None = None
+    #: Why the last planner run gave no plan.
+    planning_error: str | None = None
 
     @staticmethod
     def of(view: TaskView) -> "TaskResponse":
@@ -128,6 +194,9 @@ class TaskResponse(BaseModel):
             created_at=view.created_at,
             updated_at=view.updated_at,
             version=view.version,
+            plan=PlanResponse.of(view.plan) if view.plan else None,
+            planner_run_id=view.planner_run_id,
+            planning_error=view.planning_error,
         )
 
 
@@ -208,6 +277,51 @@ class SetReposRequest(BaseModel):
     repos: list[RepoChoiceRequest] = Field(max_length=MAX_REPOS_PER_TASK)
 
 
+class PlanRequest(BaseModel):
+    #: *Re-plan with my notes* (M3-D17): what to change in the current plan.
+    notes: str | None = Field(default=None, max_length=10_000)
+
+
+Item = Annotated[str, Field(max_length=MAX_ITEM)]
+
+
+class PlanStepRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=MAX_STEP_TITLE)
+    description_md: str = Field(default="", max_length=MAX_TEXT)
+    acceptance_criteria: list[Item] = Field(default=[], max_length=30)
+    #: A repo path from the task's ``repos`` (or its name).
+    repo_path: str = Field(min_length=1, max_length=1000)
+    files: list[Item] = Field(default=[], max_length=50)
+
+
+class EditPlanRequest(BaseModel):
+    """The whole plan as I want it; steps are numbered in this order."""
+
+    summary: str = Field(default="", max_length=MAX_TEXT)
+    spec_md: str = Field(default="", max_length=MAX_TEXT)
+    acceptance_criteria: list[Item] = Field(default=[], max_length=30)
+    risks: list[Item] = Field(default=[], max_length=30)
+    steps: list[PlanStepRequest] = Field(min_length=1, max_length=MAX_STEPS)
+
+    def draft(self) -> PlanDraft:
+        return PlanDraft(
+            summary=self.summary,
+            spec_md=self.spec_md,
+            acceptance_criteria=self.acceptance_criteria,
+            risks=self.risks,
+            steps=tuple(
+                StepDraft(
+                    title=st.title,
+                    description_md=st.description_md,
+                    acceptance_criteria=st.acceptance_criteria,
+                    repo=st.repo_path,
+                    files=st.files,
+                )
+                for st in self.steps
+            ),
+        )
+
+
 def build_router(
     *,
     create: CreateTaskHandler,
@@ -219,6 +333,9 @@ def build_router(
     remove_outcome: RemoveOutcomeHandler,
     list_repos: ListReposHandler,
     set_repos: SetTaskReposHandler,
+    plan: PlanTaskHandler,
+    edit_plan: EditPlanHandler,
+    approve_plan: ApprovePlanHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -315,5 +432,25 @@ def build_router(
             )
         )
         return TaskResponse.of(view)
+
+    @router.post("/{task_id}:plan", response_model=TaskResponse, operation_id="planTask")
+    async def plan_route(task_id: str, body: PlanRequest | None = None) -> TaskResponse:
+        """Start the planner (TSK-FR-03). With ``notes``: re-plan the current plan (M3-D17)."""
+        notes = body.notes if body else None
+        return TaskResponse.of(await plan(PlanTask(task_id, notes)))
+
+    @router.put("/{task_id}/plan", response_model=TaskResponse, operation_id="editTaskPlan")
+    async def edit_plan_route(
+        task_id: str, body: EditPlanRequest, if_match: IfMatch = None
+    ) -> TaskResponse:
+        """My edit: a new plan version, to approve again."""
+        view = await edit_plan(EditPlan(task_id, body.draft(), expected_version=if_match))
+        return TaskResponse.of(view)
+
+    @router.post(
+        "/{task_id}/plan:approve", response_model=TaskResponse, operation_id="approveTaskPlan"
+    )
+    async def approve_plan_route(task_id: str, if_match: IfMatch = None) -> TaskResponse:
+        return TaskResponse.of(await approve_plan(task_id, if_match))
 
     return router

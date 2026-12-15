@@ -11,6 +11,10 @@ export type RepoList = components['schemas']['RepoListResponse']
 export type Repo = components['schemas']['RepoResponse']
 export type RepoChoice = components['schemas']['RepoChoiceRequest']
 export type TaskRun = components['schemas']['RunResponse']
+export type Plan = components['schemas']['PlanResponse']
+export type PlanStep = components['schemas']['PlanStepResponse']
+export type PlanEdit = components['schemas']['EditPlanRequest']
+export type RunLine = components['schemas']['RunEventResponse']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
 export const taskKeys = {
@@ -19,6 +23,7 @@ export const taskKeys = {
   item: (id: string) => ['tasks', 'item', id] as const,
   repos: (taskId: string | null, refresh: boolean) => ['tasks', 'repos', taskId, refresh] as const,
   runs: (ids: string[]) => ['tasks', 'runs', ...ids] as const,
+  runLog: (id: string) => ['tasks', 'run-log', id] as const,
 }
 
 export function useTasks() {
@@ -33,6 +38,8 @@ export function useTask(id: string) {
     queryKey: taskKeys.item(id),
     queryFn: () =>
       unwrap(api().GET('/api/v1/tasks/{task_id}', { params: { path: { task_id: id } } })),
+    // Live events bring the plan; while the planner works, also poll (a missed event).
+    refetchInterval: (query) => (query.state.data?.planner_run_id ? 3_000 : false),
   })
 }
 
@@ -176,4 +183,66 @@ export function useRemoveOutcome() {
       }),
     ),
   )
+}
+
+// ----------------------------------------------------------------------------- plan (S3.4)
+
+/** *Plan this task*, or *Re-plan with my notes* (M3-D17). */
+export function usePlanTask() {
+  return useTaskMutation(({ task, notes }: { task: Task; notes?: string }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}:plan', {
+        params: { path: { task_id: task.id } },
+        body: notes ? { notes } : {},
+      }),
+    ),
+  )
+}
+
+export function useEditPlan() {
+  return useTaskMutation(({ task, plan }: { task: Task; plan: PlanEdit }) =>
+    unwrap(
+      api().PUT('/api/v1/tasks/{task_id}/plan', {
+        params: { path: { task_id: task.id }, header: { 'if-match': task.version } },
+        body: plan,
+      }),
+    ),
+  )
+}
+
+export function useApprovePlan() {
+  return useTaskMutation((task: Task) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/plan:approve', {
+        params: { path: { task_id: task.id }, header: { 'if-match': task.version } },
+      }),
+    ),
+  )
+}
+
+/** Stops the planner (the run's own cancel, specs/04). */
+export function useCancelRun() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: string) =>
+      unwrap(
+        api().POST('/api/v1/agents/runs/{run_id}:cancel', { params: { path: { run_id: runId } } }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: taskKeys.all }),
+  })
+}
+
+/** The last lines of a run's log, polled while it works (the Plan tab's live view). */
+export function useRunLog(runId: string | null) {
+  return useQuery({
+    queryKey: taskKeys.runLog(runId ?? ''),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/agents/runs/{run_id}/log', {
+          params: { path: { run_id: runId ?? '' }, query: { limit: 500 } },
+        }),
+      ),
+    enabled: runId !== null,
+    refetchInterval: 2_000,
+  })
 }

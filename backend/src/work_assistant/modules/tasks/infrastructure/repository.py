@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.tasks.application.ports import RepoMemory, TaskRepository
+from work_assistant.modules.tasks.domain.plan import Plan, PlanStep
 from work_assistant.modules.tasks.domain.repos import RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
@@ -100,9 +101,65 @@ def _columns(task: Task) -> dict[str, Any]:
             {"path": r.path, "name": r.name, "base_branch": r.base_branch} for r in task.repos
         ],
         "active_run_ids": list(task.active_run_ids),
+        "plan": _plan_json(task.plan),
+        "planner_run_id": task.planner_run_id,
+        "planning_error": task.planning_error,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
+
+
+def _plan_json(plan: Plan | None) -> dict[str, Any] | None:
+    if plan is None:
+        return None
+    return {
+        "version": plan.version,
+        "summary": plan.summary,
+        "spec_md": plan.spec_md,
+        "acceptance_criteria": list(plan.acceptance_criteria),
+        "risks": list(plan.risks),
+        "steps": [
+            {
+                "n": s.n,
+                "title": s.title,
+                "description_md": s.description_md,
+                "acceptance_criteria": list(s.acceptance_criteria),
+                "repo_path": s.repo_path,
+                "files": list(s.files),
+            }
+            for s in plan.steps
+        ],
+        "source": plan.source,
+        "created_at": plan.created_at.isoformat(),
+        "approved_at": plan.approved_at.isoformat() if plan.approved_at else None,
+    }
+
+
+def _plan(data: dict[str, Any] | None) -> Plan | None:
+    if data is None:
+        return None
+    approved = data.get("approved_at")
+    return Plan(
+        version=data["version"],
+        summary=data["summary"],
+        spec_md=data["spec_md"],
+        acceptance_criteria=tuple(data["acceptance_criteria"]),
+        risks=tuple(data["risks"]),
+        steps=tuple(
+            PlanStep(
+                n=s["n"],
+                title=s["title"],
+                description_md=s["description_md"],
+                acceptance_criteria=tuple(s["acceptance_criteria"]),
+                repo_path=s["repo_path"],
+                files=tuple(s["files"]),
+            )
+            for s in data["steps"]
+        ),
+        source=data["source"],
+        created_at=datetime.fromisoformat(data["created_at"]),
+        approved_at=datetime.fromisoformat(approved) if approved else None,
+    )
 
 
 def _jira_json(jira: JiraSnapshot | None) -> dict[str, Any] | None:
@@ -177,6 +234,9 @@ def _to_domain(row: Any) -> Task:
         outcomes=tuple(_outcome(o) for o in row["outcomes"]),
         repos=tuple(TaskRepo(r["path"], r["name"], r["base_branch"]) for r in row["repos"]),
         active_run_ids=tuple(row["active_run_ids"]),
+        plan=_plan(row["plan"]),
+        planner_run_id=row["planner_run_id"],
+        planning_error=row["planning_error"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         version=row["version"],

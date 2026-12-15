@@ -11,13 +11,16 @@ from work_assistant.platform.agents.domain.run import (
     ApprovalDecision,
     ApprovalRequested,
     ApprovalResolved,
+    RepoRef,
     RunFinished,
     RunQueued,
     RunStatus,
     RunStatusChanged,
     Workspace,
+    repo_folders,
 )
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
+from work_assistant.shared_kernel.domain.values import WorkItemRef
 
 NOW = datetime(2026, 12, 9, 14, 0, tzinfo=UTC)
 LATER = NOW + timedelta(minutes=1)
@@ -199,4 +202,45 @@ def test_m2_d13_a_run_keeps_its_mcp_servers_once_each() -> None:
             limits=RunLimits(),
             at=NOW,
             mcp_servers=[f"s{i}" for i in range(21)],
+        )
+
+
+def test_s3_4_a_finished_run_keeps_its_output_and_names_its_owner() -> None:
+    owner = WorkItemRef("tasks", "task", "task_1")
+    run = AgentRun.queue(
+        profile="planner",
+        title="Plan: CET-88",
+        instructions="Plan it",
+        workspace=Workspace(
+            WorkspaceKind.GIT_WORKTREE_READONLY,
+            repo_path="/r/api",
+            extra_repos=(RepoRef("/r/web", "develop"),),
+        ),
+        limits=RunLimits(),
+        at=NOW,
+        owner=owner,
+    )
+    run.start(NOW)
+    run.pull_events()
+
+    run.succeed("Planned", LATER, {"steps": []})
+
+    assert run.output == {"steps": []}
+    finished = [e for e in run.pull_events() if isinstance(e, RunFinished)]
+    assert [e.owner for e in finished] == [owner]
+    assert [r.path for r in run.workspace.repos] == ["/r/api", "/r/web"]
+    run.discard_workspace()  # the worktrees go; what it read stays on record
+    assert [r.path for r in run.workspace.repos] == ["/r/api", "/r/web"]
+
+
+def test_read_only_workspaces_name_one_folder_per_repo() -> None:
+    repos = [RepoRef("/a/api"), RepoRef("/b/api"), RepoRef("/c/web/")]
+    assert repo_folders(repos) == ["api", "api-2", "web"]
+    with pytest.raises(InvalidValue, match="read-only workspace"):
+        Workspace(WorkspaceKind.GIT_WORKTREE, repo_path="/a", extra_repos=(RepoRef("/b"),))
+    with pytest.raises(InvalidValue, match="at most 5"):
+        Workspace(
+            WorkspaceKind.GIT_WORKTREE_READONLY,
+            repo_path="/a",
+            extra_repos=tuple(RepoRef(f"/r{i}") for i in range(5)),
         )

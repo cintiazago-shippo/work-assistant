@@ -38,8 +38,16 @@ def tool_result(tool_id: str, output: str, error: bool = False) -> UserMessage:
     return UserMessage(content=[ToolResultBlock(tool_id, output, error)])
 
 
-def result(summary: str = "Done", cost: float = 0.1, subtype: str = "success") -> ResultMessage:
+def result(
+    summary: str = "Done",
+    cost: float = 0.1,
+    subtype: str = "success",
+    structured_output: object = None,
+    errors: list[str] | None = None,
+) -> ResultMessage:
     return ResultMessage(
+        structured_output=structured_output,
+        errors=errors,
         subtype=subtype,
         duration_ms=1,
         duration_api_ms=1,

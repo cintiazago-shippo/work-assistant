@@ -69,6 +69,16 @@ Status: Draft
   `Tasks.TaskReposChanged{paths, project}`. **ProjectRepo** (table `tasks.project_repos`,
   key project + path): `uses, last_used_at` — the repos picked per Jira project (M3-D9).
   **LocalRepo** (VO, from the scan, not stored): `path, name, base_branch, remote`.
+- As built in S3.4: `Task.plan: Plan?`, `planner_run_id?`, `planning_error?`. **Plan** (VO,
+  JSONB): `version` (+1 per planner run or edit), `summary, spec_md, acceptance_criteria[],
+  risks[], steps: [PlanStep{n, title, description_md, acceptance_criteria[], repo_path,
+  files[]}]` (1–10, `repo_path` one of the task's repos), `source` (run id or `me`),
+  `created_at, approved_at?`. Rules: planning needs ≥ 1 repo and no planner already working;
+  backlog → planning when it starts; the run's output becomes the plan or the old plan stays
+  (`planning_error`); editing and approving are refused while a planner works; an edit with
+  new content makes a new, unapproved version; approving doesn't move the task (M3-D19).
+  Events `Tasks.PlanningStarted`, `PlanProposed` (activity "Plan ready for CET-88 (2
+  steps)"), `PlanningFailed` (activity), `PlanEdited`, `PlanApproved` (activity).
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)
@@ -110,8 +120,9 @@ Status: Draft
 - **AgentRun** (AR): `id, profile_id, owner: WorkItemRef, status(queued|running|waiting_approval
   |succeeded|failed|cancelled|interrupted), workspace (worktree path?), instructions,
   transcript (stream of events), tool_calls, approvals_requested, outcomes, cost{tokens, usd},
-  started_at, finished_at`.
-- **AgentProfile** (entity/config): see 04.
+  started_at, finished_at`. As built (S3.4): `output` (structured output, JSONB) and
+  `workspace.extra_repos` for read-only runs; `Agents.RunFinished` carries `owner`.
+- **AgentProfile** (entity/config): see 04 (S3.4: `output_schema`, `read_only`).
 
 ### Platform: Activity
 - **ActivityEntry**: `id, source_event_id (unique), source_event_type, occurred_at,

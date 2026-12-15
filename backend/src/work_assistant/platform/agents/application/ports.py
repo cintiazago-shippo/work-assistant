@@ -174,6 +174,8 @@ class RunSession(Protocol):
 @dataclass(frozen=True, slots=True)
 class RunResult:
     summary: str | None = None
+    #: The structured output, when the profile has an ``output_schema`` (M3-D6).
+    output: dict[str, object] | None = None
 
 
 class AgentRunner(Protocol):

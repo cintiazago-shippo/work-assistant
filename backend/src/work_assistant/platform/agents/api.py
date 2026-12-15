@@ -9,15 +9,19 @@ from typing import Protocol
 from work_assistant.platform.agents.application.use_cases import RunView, StartRun
 from work_assistant.platform.agents.domain.run import (
     ApprovalRequested,
+    RepoRef,
     RunFinished,
     RunStatus,
 )
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
+    "AGENT_RUN",
     "AGENT_RUNS",
+    "AgentRun",
     "AgentRuns",
     "ApprovalRequested",
+    "RepoRef",
     "RunFinished",
     "RunStatus",
     "RunView",
@@ -32,3 +36,12 @@ class AgentRuns(Protocol):
 
 
 AGENT_RUNS = FacadeKey[AgentRuns]("agents.start_run")
+
+
+class AgentRun(Protocol):
+    async def __call__(self, run_id: str) -> RunView:
+        """A run as it is now: status, reason, cost, summary and structured ``output``."""
+        ...
+
+
+AGENT_RUN = FacadeKey[AgentRun]("agents.get_run")

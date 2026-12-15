@@ -48,6 +48,7 @@ from work_assistant.platform.agents.infrastructure.claude_access import sdk_env
 from work_assistant.shared_kernel.application.ports import JsonValue
 
 MAX_TEXT = 8000
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 MAX_CLAUDE_MD = 20_000
 
 
@@ -109,6 +110,13 @@ class ClaudeSdkRunner:
             max_budget_usd=profile.limits.max_cost_usd,
             model=profile.model,
             stderr=lambda line: None,
+            output_format=(
+                {"type": "json_schema", "schema": dict(profile.output_schema)}
+                if profile.output_schema is not None
+                else None
+            ),
+            # A read-only profile (M3-D7) isn't offered tools that write at all.
+            disallowed_tools=list(WRITE_TOOLS) if profile.read_only else [],
         )
         prompt = session.prompt + _repo_instructions(session.workspace.path)
         try:
@@ -129,6 +137,7 @@ class ClaudeSdkRunner:
 
         forwarder = asyncio.create_task(forward_follow_ups())
         answered, summary = 0, None
+        output: dict[str, object] | None = None
         tools: dict[str, str] = {}
         try:
             async for message in client.receive_messages():
@@ -142,13 +151,17 @@ class ClaudeSdkRunner:
                     if message.is_error:
                         raise RunFailure(_result_error(message))
                     summary = message.result
+                    if isinstance(message.structured_output, dict):
+                        output = message.structured_output  # the last answer's wins
                     if answered >= sent:
                         break
                 else:
                     await _log_message(session, message, tools)
         finally:
             forwarder.cancel()
-        return RunResult(summary=summary)
+        if session.profile.output_schema is not None and output is None:
+            raise RunFailure("the agent didn't return output matching the profile's schema")
+        return RunResult(summary=summary, output=output)
 
     @staticmethod
     def _permission(session: RunSession) -> Any:
@@ -225,6 +238,11 @@ def _result_error(message: ResultMessage) -> str:
         return f"stopped after {message.num_turns} turns (the profile's limit)"
     if message.subtype == "error_max_budget_usd":
         return "stopped at the run budget"
+    if message.subtype == "error_max_structured_output_retries":
+        errors = "; ".join(str(e) for e in (message.errors or []))[:500]
+        return "the agent couldn't produce output matching the schema" + (
+            f": {errors}" if errors else ""
+        )
     return message.result or f"Claude ended with {message.subtype}"
 
 

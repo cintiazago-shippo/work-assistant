@@ -54,17 +54,55 @@ _FINISHED = frozenset(
 
 
 @dataclass(frozen=True, slots=True)
+class RepoRef:
+    """One more repository a read-only run reads (M3-D16)."""
+
+    path: str
+    base_branch: str | None = None
+
+
+MAX_RUN_REPOS = 5
+MAX_OUTPUT_BYTES = 200_000
+
+
+@dataclass(frozen=True, slots=True)
 class Workspace:
     kind: WorkspaceKind
     repo_path: str | None = None
     base_branch: str | None = None
     branch: str | None = None
-    #: Where the run works (the worktree); set when the workspace is prepared.
+    #: Where the run works (the worktree); set when the workspace is prepared. For a
+    #: read-only workspace, the folder holding one worktree per repo.
     path: str | None = None
+    #: Read-only workspaces: the repositories after the first (``repo_path``).
+    extra_repos: tuple[RepoRef, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.kind is WorkspaceKind.GIT_WORKTREE and not self.repo_path:
+        git = (WorkspaceKind.GIT_WORKTREE, WorkspaceKind.GIT_WORKTREE_READONLY)
+        if self.kind in git and not self.repo_path:
             raise InvalidValue("a git worktree run needs a repository")
+        if self.extra_repos and self.kind is not WorkspaceKind.GIT_WORKTREE_READONLY:
+            raise InvalidValue("only a read-only workspace reads several repositories")
+        if 1 + len(self.extra_repos) > MAX_RUN_REPOS:
+            raise InvalidValue(f"at most {MAX_RUN_REPOS} repositories per run")
+
+    @property
+    def repos(self) -> tuple[RepoRef, ...]:
+        first = (RepoRef(self.repo_path, self.base_branch),) if self.repo_path else ()
+        return first + self.extra_repos
+
+
+def repo_folders(repos: Sequence[RepoRef]) -> list[str]:
+    """Folder name of each repo inside a read-only workspace: its own name, ``-2``… when
+    two repos share one."""
+    names: list[str] = []
+    for repo in repos:
+        base = repo.path.rstrip("/").rsplit("/", 1)[-1] or "repo"
+        name, n = base, 2
+        while name in names:
+            name, n = f"{base}-{n}", n + 1
+        names.append(name)
+    return names
 
 
 class ApprovalDecision(StrEnum):
@@ -138,6 +176,8 @@ class RunFinished(ActivityEvent):
     profile: str
     status: RunStatus
     cost_usd: float
+    #: The item the run works for (a task…), so its module can react (S3.4).
+    owner: WorkItemRef | None = None
 
     def activity(self) -> ActivityRecord:
         verb = {RunStatus.SUCCEEDED: "finished", RunStatus.FAILED: "failed"}.get(
@@ -199,6 +239,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
         started_at: datetime | None = None,
         finished_at: datetime | None = None,
         mcp_servers: tuple[str, ...] = (),
+        output: dict[str, object] | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -221,6 +262,8 @@ class AgentRun(AggregateRoot[AgentRunId]):
         self.finished_at = finished_at
         #: MCP servers chosen for this run (M2-D13); resolved when it starts.
         self.mcp_servers = mcp_servers
+        #: What the run returned when its profile has an output schema (M3-D6).
+        self.output = output
 
     @classmethod
     def queue(
@@ -334,9 +377,12 @@ class AgentRun(AggregateRoot[AgentRunId]):
             self._status(RunStatus.RUNNING, at)
         return approval
 
-    def succeed(self, summary: str | None, at: datetime) -> None:
-        self._finish(RunStatus.SUCCEEDED, at, None)
+    def succeed(
+        self, summary: str | None, at: datetime, output: dict[str, object] | None = None
+    ) -> None:
         self.summary = (summary or "").strip()[:20_000] or None
+        self.output = output
+        self._finish(RunStatus.SUCCEEDED, at, None)
 
     def fail(self, reason: str, at: datetime) -> None:
         self._finish(RunStatus.FAILED, at, reason)
@@ -352,7 +398,11 @@ class AgentRun(AggregateRoot[AgentRunId]):
             raise InvariantViolation("cancel the run before discarding its workspace")
         old = self.workspace
         self.workspace = Workspace(
-            old.kind, repo_path=old.repo_path, base_branch=old.base_branch, branch=old.branch
+            old.kind,
+            repo_path=old.repo_path,
+            base_branch=old.base_branch,
+            branch=old.branch,
+            extra_repos=old.extra_repos,
         )
         return old
 
@@ -380,6 +430,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
                 profile=self.profile,
                 status=status,
                 cost_usd=round(self.cost_usd, 4),
+                owner=self.owner,
             )
         )
 

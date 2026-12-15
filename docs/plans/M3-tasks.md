@@ -28,6 +28,10 @@ implementer profiles, approvals), F1 (Active tasks widget, DSH-FR-03 "New task")
 | M3-D13 | New task shortcut (your answer) | **⌘N / Ctrl+N** opens New task on the **Tasks page and the dashboard** only (08: ⌘N = new item in the current section). |
 | M3-D14 | Tabs before their slices (your answer) | The task page has all five tabs from S3.3: Plan shows the ticket, Progress an empty state, Agents the task's runs, Outcomes and Notes work. |
 | M3-D15 | When repos are picked (your answer) | **Step 2 of the New task dialog** (Skip allowed), and from the task header any time. |
+| M3-D16 | Planner and several repos (your answer, 2026-12-15) | The planner reads **all** the task's repos, read-only: a detached worktree per repo at its base branch, removed after the run; each step names its repo. |
+| M3-D17 | Changing a plan (your answer) | **Edit by hand** (a new version to approve again) and ***Re-plan with my notes***: a new planner run that gets the current plan and the notes. |
+| M3-D18 | Planner model and cap (your answer) | **Opus, $5 per run** (the M2-D4 cap). |
+| M3-D19 | *Approve plan* (your answer) | The task **stays in Planning**; it moves to In progress when its first step starts (S3.5). |
 
 ## Slices (one PR each, in order)
 

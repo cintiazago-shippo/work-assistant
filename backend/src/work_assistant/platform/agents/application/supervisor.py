@@ -7,6 +7,7 @@ supervisor marks runs left active by a crash as interrupted and picks up queued 
 """
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
@@ -22,18 +23,26 @@ from work_assistant.platform.agents.application.ports import (
     ProfileCatalog,
     RunFailure,
     RunMcpServers,
+    RunResult,
     WorkspaceManager,
 )
 from work_assistant.platform.agents.domain.events import RunLogged
-from work_assistant.platform.agents.domain.policy import PolicyDecision, Verdict, decide
-from work_assistant.platform.agents.domain.profile import AgentProfile, Runtime
+from work_assistant.platform.agents.domain.policy import (
+    PolicyDecision,
+    Verdict,
+    decide,
+    decide_read_only,
+)
+from work_assistant.platform.agents.domain.profile import AgentProfile, Runtime, WorkspaceKind
 from work_assistant.platform.agents.domain.run import (
+    MAX_OUTPUT_BYTES,
     AgentRun,
     AgentRunId,
     Approval,
     RunEventKind,
     RunStatus,
     Workspace,
+    repo_folders,
 )
 from work_assistant.shared_kernel.application.ports import Clock, JsonValue
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict
@@ -158,6 +167,7 @@ class RunSupervisor:
         try:
             await self._run_once(run_id)
         finally:
+            await asyncio.shield(self._drop_read_only_workspace(run_id))
             if self._mcp is not None:
                 # Its proxy URLs stop working (M2-D15), however the run ended.
                 try:
@@ -203,11 +213,38 @@ class RunSupervisor:
             log.exception("agents.run_crashed", run_id=str(run_id))
             await self._fail(run_id, f"unexpected error: {error}")
             return
+        await self._succeed(run_id, profile, result)
+
+    async def _succeed(self, run_id: AgentRunId, profile: AgentProfile, result: RunResult) -> None:
+        output = result.output
+        problem = _output_problem(profile, output)
+        if problem:
+            await self._fail(run_id, problem)
+            return
         # Log first, status last: a finished run always has its complete log.
         if result.summary:
             await self._log_now(str(run_id), RunEventKind.OUTCOME, {"summary": result.summary})
+        if output is not None:
+            await self._log_now(str(run_id), RunEventKind.OUTCOME, {"output": "returned"})
         await self._log_now(str(run_id), RunEventKind.STATUS, {"status": "succeeded"})
-        await self.update_run(run_id, lambda r: r.succeed(result.summary, self._clock.now()))
+        await self.update_run(
+            run_id, lambda r: r.succeed(result.summary, self._clock.now(), output)
+        )
+
+    async def _drop_read_only_workspace(self, run_id: AgentRunId) -> None:
+        """Read-only worktrees hold nothing to keep: removed once the run ends (M3-D16)."""
+        try:
+            async with self._uow() as uow:
+                run = await uow.runs.get(run_id)
+            ws = run.workspace
+            if ws.kind is not WorkspaceKind.GIT_WORKTREE_READONLY or not ws.path:
+                return
+            if not run.status.is_finished:
+                return
+            await self._workspaces.remove(ws)
+            await self.update_run(run_id, lambda r: r.discard_workspace())
+        except Exception:
+            log.exception("agents.readonly_workspace_cleanup_failed", run_id=str(run_id))
 
     async def _mcp_servers(self, run: AgentRun) -> RunMcpServers:
         """The run's MCP servers; the ones that can't be used are named in the log."""
@@ -313,7 +350,12 @@ class _Session:
         self._workspace = workspace
         self._prompt = supervisor._profiles.render(
             profile,
-            {"instructions": run.instructions, "title": run.title, "workspace": workspace.path},
+            {
+                "instructions": run.instructions,
+                "title": run.title,
+                "workspace": workspace.path,
+                "repos": _repo_variables(workspace),
+            },
         )
 
     @property
@@ -340,6 +382,13 @@ class _Session:
         await self._supervisor._log_now(self.run_id, kind, payload)
 
     def decide(self, tool: str, tool_input: Mapping[str, object]) -> PolicyDecision:
+        if self._profile.read_only:
+            return decide_read_only(
+                tool,
+                tool_input,
+                read_only_tools=self._mcp.read_only_tools,
+                blocked_tools=self._mcp.blocked_tools,
+            )
         return decide(
             tool,
             tool_input,
@@ -413,6 +462,29 @@ class _Session:
         queue = self._supervisor._live[self.run_id].messages
         while True:
             yield await queue.get()
+
+
+def _output_problem(profile: AgentProfile, output: dict[str, object] | None) -> str | None:
+    if profile.output_schema is not None and output is None:
+        return "the agent finished without returning its structured output"
+    if output is not None and len(json.dumps(output)) > MAX_OUTPUT_BYTES:
+        return f"the output is larger than {MAX_OUTPUT_BYTES // 1000} KB"
+    return None
+
+
+def _repo_variables(workspace: Workspace) -> list[dict[str, str | None]]:
+    """``repos`` in prompt templates: each repo of a read-only workspace and where it is."""
+    if workspace.kind is not WorkspaceKind.GIT_WORKTREE_READONLY:
+        return []
+    return [
+        {
+            "name": folder,
+            "path": f"{workspace.path}/{folder}" if workspace.path else None,
+            "repo_path": repo.path,
+            "base_branch": repo.base_branch,
+        }
+        for repo, folder in zip(workspace.repos, repo_folders(workspace.repos), strict=True)
+    ]
 
 
 def _detail(tool: str, tool_input: Mapping[str, object]) -> str:

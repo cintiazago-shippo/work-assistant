@@ -32,6 +32,12 @@ tasks = Table(
     # [{"path", "name", "base_branch"}, ...] (TSK-FR-02)
     Column("repos", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("active_run_ids", JSONB, nullable=False),
+    # {"version", "summary", "spec_md", "acceptance_criteria", "risks", "steps": [{"n",
+    #  "title", "description_md", "acceptance_criteria", "repo_path", "files"}], "source",
+    #  "created_at", "approved_at"} (TSK-FR-03)
+    Column("plan", JSONB, nullable=True),
+    Column("planner_run_id", String(64), nullable=True),
+    Column("planning_error", Text, nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

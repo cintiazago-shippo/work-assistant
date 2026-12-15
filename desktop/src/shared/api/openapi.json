@@ -662,6 +662,55 @@
         "title": "EditGoalRequest",
         "type": "object"
       },
+      "EditPlanRequest": {
+        "description": "The whole plan as I want it; steps are numbered in this order.",
+        "properties": {
+          "acceptance_criteria": {
+            "default": [],
+            "items": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "risks": {
+            "default": [],
+            "items": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Risks",
+            "type": "array"
+          },
+          "spec_md": {
+            "default": "",
+            "maxLength": 50000,
+            "title": "Spec Md",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStepRequest"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 50000,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": ["steps"],
+        "title": "EditPlanRequest",
+        "type": "object"
+      },
       "EditTaskRequest": {
         "description": "Only the fields present are changed.",
         "properties": {
@@ -1674,6 +1723,177 @@
         "title": "PeriodResponse",
         "type": "object"
       },
+      "PlanRequest": {
+        "properties": {
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "title": "PlanRequest",
+        "type": "object"
+      },
+      "PlanResponse": {
+        "properties": {
+          "acceptance_criteria": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "spec_md": {
+            "title": "Spec Md",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStepResponse"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "summary",
+          "spec_md",
+          "acceptance_criteria",
+          "risks",
+          "steps",
+          "source",
+          "created_at",
+          "approved_at"
+        ],
+        "title": "PlanResponse",
+        "type": "object"
+      },
+      "PlanStepRequest": {
+        "properties": {
+          "acceptance_criteria": {
+            "default": [],
+            "items": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "description_md": {
+            "default": "",
+            "maxLength": 50000,
+            "title": "Description Md",
+            "type": "string"
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Files",
+            "type": "array"
+          },
+          "repo_path": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Repo Path",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title", "repo_path"],
+        "title": "PlanStepRequest",
+        "type": "object"
+      },
+      "PlanStepResponse": {
+        "properties": {
+          "acceptance_criteria": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "description_md": {
+            "title": "Description Md",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "repo_path": {
+            "title": "Repo Path",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["n", "title", "description_md", "acceptance_criteria", "repo_path", "files"],
+        "title": "PlanStepResponse",
+        "type": "object"
+      },
       "Priority": {
         "enum": ["low", "medium", "high", "urgent"],
         "title": "Priority",
@@ -1856,6 +2076,28 @@
         "title": "RepoListResponse",
         "type": "object"
       },
+      "RepoRefResponse": {
+        "properties": {
+          "base_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Branch"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": ["path", "base_branch"],
+        "title": "RepoRefResponse",
+        "type": "object"
+      },
       "RepoResponse": {
         "properties": {
           "base_branch": {
@@ -2013,6 +2255,18 @@
             },
             "title": "Mcp Servers",
             "type": "array"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
           },
           "profile": {
             "title": "Profile",
@@ -2336,6 +2590,38 @@
             },
             "title": "Outcomes",
             "type": "array"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planner_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Run Id"
+          },
+          "planning_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planning Error"
           },
           "repos": {
             "items": {
@@ -2736,7 +3022,7 @@
         "type": "object"
       },
       "WorkspaceKind": {
-        "enum": ["git_worktree", "temp_dir", "none"],
+        "enum": ["git_worktree", "git_worktree_readonly", "temp_dir", "none"],
         "title": "WorkspaceKind",
         "type": "string"
       },
@@ -2763,6 +3049,14 @@
               }
             ],
             "title": "Branch"
+          },
+          "extra_repos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RepoRefResponse"
+            },
+            "title": "Extra Repos",
+            "type": "array"
           },
           "kind": {
             "$ref": "#/components/schemas/WorkspaceKind"
@@ -5225,6 +5519,143 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/{task_id}/plan": {
+      "put": {
+        "description": "My edit: a new plan version, to approve again.",
+        "operationId": "editTaskPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Edit Plan Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/plan:approve": {
+      "post": {
+        "operationId": "approveTaskPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Approve Plan Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}/repos": {
       "put": {
         "operationId": "setTaskRepos",
@@ -5295,6 +5726,69 @@
           }
         },
         "summary": "Set Repos Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}:plan": {
+      "post": {
+        "description": "Start the planner (TSK-FR-03). With ``notes``: re-plan the current plan (M3-D17).",
+        "operationId": "planTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Plan Route",
         "tags": ["tasks"]
       }
     },

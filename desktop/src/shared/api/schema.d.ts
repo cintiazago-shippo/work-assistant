@@ -715,6 +715,26 @@ export interface paths {
     patch: operations['editTask']
     trace?: never
   }
+  '/api/v1/tasks/{task_id}:plan': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Plan Route
+     * @description Start the planner (TSK-FR-03). With ``notes``: re-plan the current plan (M3-D17).
+     */
+    post: operations['planTask']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks/{task_id}:status': {
     parameters: {
       query?: never
@@ -761,6 +781,43 @@ export interface paths {
     post?: never
     /** Remove Outcome Item */
     delete: operations['removeTaskOutcome']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/plan': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Edit Plan Route
+     * @description My edit: a new plan version, to approve again.
+     */
+    put: operations['editTaskPlan']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/plan:approve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Approve Plan Route */
+    post: operations['approveTaskPlan']
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -1227,6 +1284,34 @@ export interface components {
       title?: string | null
     }
     /**
+     * EditPlanRequest
+     * @description The whole plan as I want it; steps are numbered in this order.
+     */
+    EditPlanRequest: {
+      /**
+       * Acceptance Criteria
+       * @default []
+       */
+      acceptance_criteria: string[]
+      /**
+       * Risks
+       * @default []
+       */
+      risks: string[]
+      /**
+       * Spec Md
+       * @default
+       */
+      spec_md: string
+      /** Steps */
+      steps: components['schemas']['PlanStepRequest'][]
+      /**
+       * Summary
+       * @default
+       */
+      summary: string
+    }
+    /**
      * EditTaskRequest
      * @description Only the fields present are changed.
      */
@@ -1576,6 +1661,72 @@ export interface components {
        */
       start: string
     }
+    /** PlanRequest */
+    PlanRequest: {
+      /** Notes */
+      notes?: string | null
+    }
+    /** PlanResponse */
+    PlanResponse: {
+      /** Acceptance Criteria */
+      acceptance_criteria: string[]
+      /** Approved At */
+      approved_at: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Risks */
+      risks: string[]
+      /** Source */
+      source: string
+      /** Spec Md */
+      spec_md: string
+      /** Steps */
+      steps: components['schemas']['PlanStepResponse'][]
+      /** Summary */
+      summary: string
+      /** Version */
+      version: number
+    }
+    /** PlanStepRequest */
+    PlanStepRequest: {
+      /**
+       * Acceptance Criteria
+       * @default []
+       */
+      acceptance_criteria: string[]
+      /**
+       * Description Md
+       * @default
+       */
+      description_md: string
+      /**
+       * Files
+       * @default []
+       */
+      files: string[]
+      /** Repo Path */
+      repo_path: string
+      /** Title */
+      title: string
+    }
+    /** PlanStepResponse */
+    PlanStepResponse: {
+      /** Acceptance Criteria */
+      acceptance_criteria: string[]
+      /** Description Md */
+      description_md: string
+      /** Files */
+      files: string[]
+      /** N */
+      n: number
+      /** Repo Path */
+      repo_path: string
+      /** Title */
+      title: string
+    }
     /**
      * Priority
      * @enum {string}
@@ -1652,6 +1803,13 @@ export interface components {
        */
       scanned_at: string
     }
+    /** RepoRefResponse */
+    RepoRefResponse: {
+      /** Base Branch */
+      base_branch: string | null
+      /** Path */
+      path: string
+    }
     /** RepoResponse */
     RepoResponse: {
       /** Base Branch */
@@ -1718,6 +1876,10 @@ export interface components {
       max_cost_usd: number
       /** Mcp Servers */
       mcp_servers: string[]
+      /** Output */
+      output?: {
+        [key: string]: unknown
+      } | null
       /** Profile */
       profile: string
       /** Started At */
@@ -1843,6 +2005,11 @@ export interface components {
       notes_md: string
       /** Outcomes */
       outcomes: components['schemas']['OutcomeResponse'][]
+      plan?: components['schemas']['PlanResponse'] | null
+      /** Planner Run Id */
+      planner_run_id?: string | null
+      /** Planning Error */
+      planning_error?: string | null
       /** Repos */
       repos: components['schemas']['TaskRepoResponse'][]
       status: components['schemas']['TaskStatus']
@@ -1981,13 +2148,18 @@ export interface components {
      * WorkspaceKind
      * @enum {string}
      */
-    WorkspaceKind: 'git_worktree' | 'temp_dir' | 'none'
+    WorkspaceKind: 'git_worktree' | 'git_worktree_readonly' | 'temp_dir' | 'none'
     /** WorkspaceResponse */
     WorkspaceResponse: {
       /** Base Branch */
       base_branch: string | null
       /** Branch */
       branch: string | null
+      /**
+       * Extra Repos
+       * @default []
+       */
+      extra_repos: components['schemas']['RepoRefResponse'][]
       kind: components['schemas']['WorkspaceKind']
       /** Path */
       path: string | null
@@ -2019,6 +2191,7 @@ export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest
 export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
 export type SchemaCreateTaskRequest = components['schemas']['CreateTaskRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
+export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
@@ -2044,6 +2217,10 @@ export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
 export type SchemaPeriodKind = components['schemas']['PeriodKind']
 export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
+export type SchemaPlanRequest = components['schemas']['PlanRequest']
+export type SchemaPlanResponse = components['schemas']['PlanResponse']
+export type SchemaPlanStepRequest = components['schemas']['PlanStepRequest']
+export type SchemaPlanStepResponse = components['schemas']['PlanStepResponse']
 export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
 export type SchemaProfileResponse = components['schemas']['ProfileResponse']
@@ -2051,6 +2228,7 @@ export type SchemaProgressRequest = components['schemas']['ProgressRequest']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
 export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
+export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
 export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
 export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
@@ -3585,6 +3763,42 @@ export interface operations {
       }
     }
   }
+  planTask: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['PlanRequest'] | null
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   changeTaskStatus: {
     parameters: {
       query?: never
@@ -3666,6 +3880,80 @@ export interface operations {
       header?: never
       path: {
         outcome_id: string
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editTaskPlan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditPlanRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  approveTaskPlan: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
         task_id: string
       }
       cookie?: never

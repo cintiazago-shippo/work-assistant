@@ -4,9 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { useConnection } from '@/shared/api/connection'
-import { fakeTasks, jira, makeTask, ROOT } from '@/test/fakeTasks'
+import { fakeTasks, jira, makePlan, makeTask, ROOT } from '@/test/fakeTasks'
 import { renderShell } from '@/test/render'
 
+import { featureModule as agents } from '@/modules/agents'
 import { featureModule as dashboard } from '@/modules/dashboard'
 import { featureModule as tasks } from '@/modules/tasks'
 import { useNewTask } from '@/modules/tasks/newTask'
@@ -24,16 +25,31 @@ beforeEach(() => {
     makeTask('2', 'Webhook signature v2', { jira: jira('CET-90'), status: 'in_review' }),
     makeTask('3', 'Still in backlog', { jira: jira('CET-131') }),
     makeTask('4', 'Shipped', { jira: jira('CET-79'), status: 'done' }),
+    makeTask('5', 'Partner instrumentation', {
+      jira: jira('CET-77'),
+      status: 'planning',
+      plan: makePlan(),
+    }),
   ])
   const base = backend.fetch
-  // The dashboard's own activity widget asks for the log.
-  vi.stubGlobal('fetch', async (request: Request) =>
-    new URL(request.url).pathname === '/api/v1/activity'
-      ? new Response(JSON.stringify({ items: [] }), {
-          headers: { 'content-type': 'application/json' },
-        })
-      : base(request),
-  )
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const path = new URL(request.url).pathname
+    // The dashboard's and the agents module's own widgets.
+    if (path === '/api/v1/activity') return json({ items: [] })
+    if (path === '/api/v1/agents/runs') return json({ items: [], next_cursor: null })
+    if (path === '/api/v1/agents/summary') {
+      return json({
+        waiting_approvals: 0,
+        active_runs: 0,
+        queued_runs: 0,
+        cost_today_usd: 0,
+        daily_budget_usd: 80,
+      })
+    }
+    return base(request)
+  })
 })
 
 afterEach(() => {
@@ -45,7 +61,8 @@ it('lists only planning, in-progress and in-review tasks', async () => {
   renderShell([dashboard, tasks], '/dashboard')
   const widget = await screen.findByRole('list', { name: 'Active tasks' })
   const rows = within(widget).getAllByRole('link')
-  expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/tasks/1', '/tasks/2'])
+  expect(rows.map((r) => r.getAttribute('href'))).toEqual(['/tasks/1', '/tasks/2', '/tasks/5'])
+  expect(within(widget).getByText('Planning · Plan ready: approve')).toBeInTheDocument()
   expect(within(widget).getByText('In progress · Agent running')).toBeInTheDocument()
   expect(within(widget).queryByText('Still in backlog')).not.toBeInTheDocument()
 })
@@ -68,4 +85,11 @@ it('Done when: from the dashboard, a task from a Jira key with a repo, then the 
   const backlog = await screen.findByRole('region', { name: 'Backlog' })
   const card = within(backlog).getByRole('listitem', { name: /CET-88/ })
   expect(within(card).getByText('manifestService')).toBeInTheDocument()
+})
+
+it('DSH-FR-02: a plan to approve waits for me next to agent approvals', async () => {
+  renderShell([dashboard, tasks, agents], '/dashboard')
+  const waiting = await screen.findByRole('list', { name: 'Waiting for you' })
+  const item = await within(waiting).findByRole('link', { name: /Plan ready to approve · CET-77/ })
+  expect(item).toHaveAttribute('href', '/tasks/5')
 })

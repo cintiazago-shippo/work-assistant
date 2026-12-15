@@ -70,6 +70,11 @@ export function plural(n: number, word: string): string {
 
 /** The card's footer: what's going on with the task now (more lines arrive in S3.5–S3.7). */
 export function statusLine(task: Task, now: Date = new Date()): { text: string; tone: Tone } {
+  if (task.planner_run_id) return { text: 'Planner running', tone: 'active' }
+  const open = task.status !== 'done' && task.status !== 'cancelled'
+  if (open && task.plan && !task.plan.approved_at) {
+    return { text: 'Plan ready: approve', tone: 'attention' }
+  }
   if (task.active_run_ids.length > 0) {
     const n = task.active_run_ids.length
     return { text: n === 1 ? 'Agent running' : `${n} agents running`, tone: 'active' }
@@ -83,11 +88,20 @@ export function statusLine(task: Task, now: Date = new Date()): { text: string; 
   if (task.outcomes.length > 0) {
     return { text: plural(task.outcomes.length, 'outcome'), tone: 'muted' }
   }
+  if (task.plan?.approved_at && task.status === 'planning') {
+    return { text: 'Plan approved', tone: 'muted' }
+  }
   const origin = task.jira ? 'Imported from Jira' : 'Created'
   return { text: `${origin} · ${ago(task.created_at, now)}`, tone: 'muted' }
 }
 
-export type Tone = 'active' | 'muted'
+export type Tone = 'active' | 'attention' | 'muted'
+
+export const TONE: Record<Tone, string> = {
+  active: 'text-indigo-600 dark:text-indigo-400',
+  attention: 'font-medium text-amber-700 dark:text-amber-400',
+  muted: 'text-zinc-500',
+}
 
 export function matches(task: Task, search: string, repo: string | null): boolean {
   if (repo && !task.repos.some((r) => r.path === repo)) return false

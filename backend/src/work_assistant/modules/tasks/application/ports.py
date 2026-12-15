@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse
+from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 
@@ -94,3 +94,29 @@ class JiraTickets(Protocol):
         """Raises ``NotFound``, ``InvalidValue`` (not a key) or ``InvariantViolation`` (Jira
         isn't connected or failed)."""
         ...
+
+
+# ----------------------------------------------------------------------------- agent runs
+
+
+@dataclass(frozen=True)
+class FinishedRun:
+    """How a run of the task ended, read when ``Agents.RunFinished`` arrives."""
+
+    succeeded: bool
+    #: The structured output (planner: the plan draft, M3-D6).
+    output: dict[str, object] | None = None
+    #: Why it didn't succeed (failed, cancelled, interrupted).
+    reason: str | None = None
+
+
+class AgentRuns(Protocol):
+    """The agents platform as Tasks needs it (through ``agents/api.py``)."""
+
+    async def start_planner(
+        self, *, task_id: str, title: str, instructions: str, repos: Sequence[TaskRepo]
+    ) -> str:
+        """Queue a planner run that reads ``repos`` (M3-D16). Returns the run's id."""
+        ...
+
+    async def finished(self, run_id: str) -> FinishedRun: ...

@@ -41,6 +41,11 @@ export interface FeatureModule {
    * quick action or a shortcut opens from anywhere (e.g. the New task dialog, S3.3).
    */
   overlays?: ComponentType[]
+  /**
+   * Items for the dashboard's "Waiting for you" list (DSH-FR-02), next to the agent
+   * approvals: each component renders its own `<li>`s, or nothing (e.g. plans to approve).
+   */
+  waitingItems?: ComponentType[]
   // Added by later slices: commands (command palette), settingsPanel.
 }
 

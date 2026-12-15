@@ -1,6 +1,7 @@
 """Agent runs end to end with the scripted runtime: approvals, budgets, cancel, restart."""
 
 import asyncio
+import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from tests.conftest import TEST_TOKEN
+from tests.support.git_repos import make_projects
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
 from work_assistant.shared_kernel.infrastructure.db import Database
@@ -19,6 +21,46 @@ from work_assistant.shared_kernel.infrastructure.db import Database
 RUNS = "/api/v1/agents/runs"
 
 PROFILES = {
+    # Replaces the built-in planner in integration tests (same id wins): it reads the
+    # repos (make_projects names), tries to write, and returns a plan (S3.4).
+    "planner": """
+id: planner
+name: Planner (scripted)
+runtime: scripted
+workspace: git_worktree_readonly
+read_only: true
+prompt: |
+  {% for repo in repos %}{{ repo.name }}={{ repo.path }}@{{ repo.base_branch }}
+  {% endfor %}{{ instructions }}
+output_schema: {type: object}
+script:
+  - delay: 0
+  - tool: Bash
+    input: {command: "git log --oneline -1"}
+    result: "abc init"
+  - tool: Edit
+    input: {file_path: "README.md"}
+  - tool: Bash
+    input: {command: "git commit -am x"}
+  - cost: 0.4
+  - summary: "Planned two steps"
+  - output:
+      summary: "Add the manifests tab, then rate it."
+      spec_md: "## Approach"
+      acceptance_criteria: ["The tab shows manifests"]
+      risks: ["Slow queries"]
+      steps:
+        - title: "Add the manifests endpoint"
+          description_md: "In manifestService."
+          acceptance_criteria: ["GET /manifests works"]
+          repo: manifestService
+          files: ["src/manifests.py"]
+        - title: "Show it on the dashboard"
+          description_md: "In rating."
+          acceptance_criteria: []
+          repo: rating
+          files: []
+""",
     "pusher": """
 id: pusher
 name: Pusher
@@ -310,3 +352,48 @@ async def test_runs_list_newest_first(client: httpx.AsyncClient) -> None:
     assert [r["id"] for r in listed["items"]] == [ids[2], ids[1]]
     rest = (await client.get(RUNS, params={"limit": 2, "cursor": listed["next_cursor"]})).json()
     assert [r["id"] for r in rest["items"]] == [ids[0]]
+
+
+async def test_m3_d6_d7_d16_a_read_only_run_reads_worktrees_and_returns_its_output(
+    client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    root = make_projects(tmp_path / "projects")
+    response = await client.post(
+        RUNS,
+        json={
+            "profile": "planner",
+            "instructions": "Plan CET-88",
+            "repo_path": str(root / "manifestService"),
+        },
+    )
+    assert response.status_code == 201, response.text
+    run_id = response.json()["id"]
+
+    done = await wait_status(client, run_id, "succeeded")
+    assert done["output"]["steps"][0]["repo"] == "manifestService"
+    assert done["workspace"]["kind"] == "git_worktree_readonly"
+
+    async def removed() -> bool:  # right after the run ends
+        return (await run(client, run_id))["workspace"]["path"] is None
+
+    await eventually(removed, "the read-only worktrees are removed")
+    assert not (tmp_path / "worktrees" / run_id).exists()
+    assert done["approvals"] == []  # it never asked: writes were simply denied
+    lines = await log_kinds(client, run_id)
+    instructions = next(p["text"] for k, p in lines if k == "message")
+    assert "manifestService=" in instructions
+    assert "@main" in instructions
+    denied = [p for k, p in lines if k == "approval_resolved" and p.get("by") == "policy"]
+    assert [d["tool"] for d in denied] == ["Edit", "Bash"]
+    results = [p for k, p in lines if k == "tool_result"]
+    assert results[0] == {"tool": "Bash", "output": "abc init"}
+    # Nothing was left behind in the repo: the detached worktree is pruned.
+    listed = await asyncio.to_thread(
+        subprocess.run,
+        ["git", "worktree", "list"],
+        cwd=root / "manifestService",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert len(listed.stdout.strip().splitlines()) == 1

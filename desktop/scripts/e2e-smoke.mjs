@@ -53,6 +53,49 @@ for (const name of ['manifestService', 'rating']) {
   git('commit', '-q', '-m', 'init')
 }
 
+// A data folder with a scripted planner (no AI) in place of the built-in one (S3.4): it
+// reads the repo, tries to edit (denied without asking) and returns a two-step plan.
+const dataDir = mkdtempSync(join(tmpdir(), 'wa-e2e-data-'))
+mkdirSync(join(dataDir, 'agents'))
+writeFileSync(
+  join(dataDir, 'agents', 'planner.yaml'),
+  `id: planner
+name: Planner (scripted for e2e)
+runtime: scripted
+workspace: git_worktree_readonly
+read_only: true
+prompt: "{{ instructions }}"
+output_schema: {type: object}
+script:
+  - delay: 0.4
+  - say: "Reading the manifests code."
+  - tool: Bash
+    input: {command: "git log --oneline -5"}
+    result: "abc123 init"
+  - tool: Edit
+    input: {file_path: "README.md"}
+  - cost: 0.31
+  - say: "Two steps: the endpoint, then the tab."
+  - summary: "Planned two steps"
+  - output:
+      summary: "Add a manifests endpoint, then a dashboard tab that uses it."
+      spec_md: "## Approach\nA read-only endpoint, then the tab."
+      acceptance_criteria: ["The dashboard has a Manifests tab"]
+      risks: ["Large accounts may page slowly"]
+      steps:
+        - title: "Add the manifests endpoint"
+          description_md: "GET /manifests with paging."
+          acceptance_criteria: ["Returns the latest 50"]
+          repo: manifestService
+          files: ["src/manifests/api.py"]
+        - title: "Add the dashboard tab"
+          description_md: "Uses the endpoint."
+          acceptance_criteria: ["Tab is visible"]
+          repo: manifestService
+          files: []
+`,
+)
+
 // WA_E2E_EXECUTABLE: test the packaged app (bundled backend) instead of the dev build.
 const executablePath = process.env.WA_E2E_EXECUTABLE
 // A fake GitHub (REST + MCP) and a fake `gh` that prints the token it accepts (S2.6),
@@ -102,6 +145,7 @@ const app = await electron.launch({
     WA_DATABASE_URL: databaseUrl,
     WA_E2E: '1',
     WA_REPOS_ROOT: reposRoot,
+    WA_DATA_DIR: dataDir,
     CLAUDE_CONFIG_DIR: claudeConfigDir,
     ...(fakeGitHubUrl
       ? {
@@ -495,6 +539,35 @@ try {
     await window.getByText('manifestService', { exact: true }).waitFor()
     check(true, 'the repo is saved and the task opens')
 
+    // The planner (S3.4): plan, follow it live, find it waiting on the dashboard, edit and
+    // approve. The task moves to Planning and stays there once approved (M3-D19).
+    await window.getByRole('button', { name: 'Plan this task' }).click()
+    const planner = window.getByRole('region', { name: 'Planner' })
+    await planner.getByText('Reading the manifests code.').waitFor({ timeout: 15_000 })
+    check(true, 'the planner runs and its log shows live in the Plan tab')
+    await screenshot(window, 'tasks-planning.png')
+    const steps = window.getByRole('list', { name: 'Plan steps' })
+    await steps.getByText('Add the manifests endpoint').waitFor({ timeout: 30_000 })
+    check(true, 'the plan arrives with its steps')
+    await screenshot(window, 'tasks-plan.png')
+    await window.keyboard.press(`${modifier}+1`)
+    const planWaiting = window
+      .getByRole('list', { name: 'Waiting for you' })
+      .getByRole('link', { name: /Plan ready to approve · CET-88/ })
+    await planWaiting.waitFor()
+    check(true, 'the dashboard lists the plan under Waiting for you')
+    await planWaiting.click()
+    await window.getByRole('button', { name: 'Edit' }).click()
+    const step2 = window.getByRole('textbox', { name: 'Step 2 title' })
+    await step2.fill('Add the Manifests tab to the dashboard')
+    await window.getByRole('button', { name: 'Save plan' }).click()
+    await steps.getByText('Add the Manifests tab to the dashboard').waitFor()
+    await window.getByText(/Version 2 · edited by you/).waitFor()
+    await window.getByRole('button', { name: 'Approve plan' }).click()
+    await window.getByText(/Approved ·/).waitFor()
+    check(true, 'an edited plan is saved as version 2 and approved')
+    await screenshot(window, 'tasks-plan-approved.png')
+
     // A manual task too, so the board has more than one column in use.
     await window.keyboard.press(`${modifier}+3`)
     await window.getByRole('heading', { level: 1, name: 'Tasks' }).waitFor()
@@ -504,11 +577,12 @@ try {
     await picker.getByRole('button', { name: 'Skip' }).click()
     const card = window.getByRole('listitem', { name: /^CET-88 / })
     await window
-      .getByRole('region', { name: 'Backlog' })
+      .getByRole('region', { name: 'Planning' })
       .getByRole('listitem', { name: /^CET-88 / })
       .waitFor()
     await card.getByText('manifestService').waitFor()
-    check(true, 'the task is on the board in Backlog with its repo')
+    await card.getByText('Plan approved').waitFor()
+    check(true, 'the task is on the board in Planning with its repo and "Plan approved"')
     await card.getByRole('button', { name: 'Move CET-88' }).click()
     await window.getByRole('menuitem', { name: 'Move to In progress' }).click()
     await window
@@ -520,6 +594,7 @@ try {
 
     await card.getByRole('link').click()
     await window.getByRole('tab', { name: 'Plan' }).waitFor()
+    await window.getByRole('list', { name: 'Plan steps' }).waitFor()
     await screenshot(window, 'tasks-detail.png')
     await window.keyboard.press(`${modifier}+1`)
     await window
