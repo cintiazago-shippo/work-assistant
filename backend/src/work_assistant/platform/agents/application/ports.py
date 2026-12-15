@@ -164,6 +164,12 @@ class RunSession(Protocol):
         """The run's context documents folder (S3.4b), readable besides the workspace."""
         ...
 
+    @property
+    def resume_session(self) -> str | None:
+        """The runtime session this run continues (M3-D25); its prompt is then only the
+        follow-up message."""
+        ...
+
     async def log(self, kind: str, payload: Mapping[str, JsonValue]) -> None:
         """Add a line to the run's log (shown live)."""
         ...

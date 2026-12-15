@@ -921,6 +921,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/tasks/{task_id}/plan/criteria/{index}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Tick Route
+     * @description Tick an acceptance criterion on the Progress tab (TSK-FR-05).
+     */
+    put: operations['tickTaskCriterion']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks/{task_id}/repos': {
     parameters: {
       query?: never
@@ -932,6 +952,86 @@ export interface paths {
     /** Set Repos Route */
     put: operations['setTaskRepos']
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps:start-all': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Start All Route
+     * @description The steps not done yet, one after another; a failure stops the rest (M3-D24).
+     */
+    post: operations['startAllSteps']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps:stop-queue': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Stop Queue Route
+     * @description The running step finishes; the rest of *Start all* won't start.
+     */
+    post: operations['stopTaskSteps']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps/{n}:follow-up': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Follow Up Route
+     * @description To the running agent, or continuing a finished step's conversation (TSK-FR-08).
+     */
+    post: operations['followUpTaskStep']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps/{n}:start': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Start Step Route
+     * @description Start (or run again) step ``n``'s implementer on its branch (TSK-FR-04).
+     */
+    post: operations['startTaskStep']
     delete?: never
     options?: never
     head?: never
@@ -1503,6 +1603,13 @@ export interface components {
      * @enum {string}
      */
     FileType: 'text' | 'pdf' | 'image'
+    /** FollowUpRequest */
+    FollowUpRequest: {
+      /** Context Ids */
+      context_ids?: string[] | null
+      /** Text */
+      text: string
+    }
     /** GitHubStatusResponse */
     GitHubStatusResponse: {
       /**
@@ -1845,6 +1952,11 @@ export interface components {
       /** Approved At */
       approved_at: string | null
       /**
+       * Checked
+       * @default []
+       */
+      checked: number[]
+      /**
        * Created At
        * Format: date-time
        */
@@ -2051,6 +2163,8 @@ export interface components {
        * @default []
        */
       context_docs: components['schemas']['RunDocumentResponse'][]
+      /** Continues Id */
+      continues_id?: string | null
       /** Cost Usd */
       cost_usd: number
       /**
@@ -2074,6 +2188,11 @@ export interface components {
       } | null
       /** Profile */
       profile: string
+      /**
+       * Resumed
+       * @default false
+       */
+      resumed: boolean
       /** Started At */
       started_at: string | null
       status: components['schemas']['RunStatus']
@@ -2137,6 +2256,11 @@ export interface components {
     StartRunRequest: {
       /** Base Branch */
       base_branch?: string | null
+      /**
+       * Branch
+       * @description Worktree profiles: the branch to work on
+       */
+      branch?: string | null
       /** Instructions */
       instructions: string
       /**
@@ -2154,9 +2278,62 @@ export interface components {
        * @description For profiles that use a worktree
        */
       repo_path?: string | null
+      /**
+       * Resume
+       * @description Also continue that run's conversation
+       * @default false
+       */
+      resume: boolean
+      /**
+       * Reuse Workspace Of
+       * @description A finished run whose worktree this run takes over
+       */
+      reuse_workspace_of?: string | null
+      /**
+       * Start Point
+       * @description What a new branch starts from
+       */
+      start_point?: string | null
       /** Title */
       title?: string | null
     }
+    /** StartStepRequest */
+    StartStepRequest: {
+      /** Context Ids */
+      context_ids?: string[] | null
+    }
+    /**
+     * StepRunResponse
+     * @description A plan step at work (S3.5).
+     */
+    StepRunResponse: {
+      /** Branch */
+      branch: string
+      /** Cost Usd */
+      cost_usd: number
+      /** Finished At */
+      finished_at: string | null
+      /** N */
+      n: number
+      /** Reason */
+      reason: string | null
+      /** Run Id */
+      run_id: string | null
+      /** Run Ids */
+      run_ids: string[]
+      /** Start Point */
+      start_point: string | null
+      /** Started At */
+      started_at: string | null
+      status: components['schemas']['StepStatus']
+      /** Summary */
+      summary: string | null
+    }
+    /**
+     * StepStatus
+     * @enum {string}
+     */
+    StepStatus: 'not_started' | 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled'
     /** SummaryResponse */
     SummaryResponse: {
       /** Active Runs */
@@ -2189,6 +2366,11 @@ export interface components {
        */
       context: components['schemas']['ContextDocResponse'][]
       /**
+       * Cost Usd
+       * @default 0
+       */
+      cost_usd: number
+      /**
        * Created At
        * Format: date-time
        */
@@ -2210,6 +2392,16 @@ export interface components {
       /** Repos */
       repos: components['schemas']['TaskRepoResponse'][]
       status: components['schemas']['TaskStatus']
+      /**
+       * Step Queue
+       * @default []
+       */
+      step_queue: number[]
+      /**
+       * Steps
+       * @default []
+       */
+      steps: components['schemas']['StepRunResponse'][]
       /** Title */
       title: string
       /**
@@ -2225,6 +2417,11 @@ export interface components {
      * @enum {string}
      */
     TaskStatus: 'backlog' | 'planning' | 'in_progress' | 'in_review' | 'done' | 'cancelled'
+    /** TickRequest */
+    TickRequest: {
+      /** Checked */
+      checked: boolean
+    }
     /** TodoList */
     TodoList: {
       /** Items */
@@ -2362,6 +2559,8 @@ export interface components {
       path: string | null
       /** Repo Path */
       repo_path: string | null
+      /** Start Point */
+      start_point?: string | null
     }
   }
   responses: never
@@ -2399,6 +2598,7 @@ export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
 export type SchemaFileType = components['schemas']['FileType']
+export type SchemaFollowUpRequest = components['schemas']['FollowUpRequest']
 export type SchemaGitHubStatusResponse = components['schemas']['GitHubStatusResponse']
 export type SchemaGoalKind = components['schemas']['GoalKind']
 export type SchemaGoalResponse = components['schemas']['GoalResponse']
@@ -2446,10 +2646,14 @@ export type SchemaSetReposRequest = components['schemas']['SetReposRequest']
 export type SchemaSignInResponse = components['schemas']['SignInResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
+export type SchemaStartStepRequest = components['schemas']['StartStepRequest']
+export type SchemaStepRunResponse = components['schemas']['StepRunResponse']
+export type SchemaStepStatus = components['schemas']['StepStatus']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
 export type SchemaTaskRepoResponse = components['schemas']['TaskRepoResponse']
 export type SchemaTaskResponse = components['schemas']['TaskResponse']
 export type SchemaTaskStatus = components['schemas']['TaskStatus']
+export type SchemaTickRequest = components['schemas']['TickRequest']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
 export type SchemaTodoResponse = components['schemas']['TodoResponse']
@@ -4358,6 +4562,43 @@ export interface operations {
       }
     }
   }
+  tickTaskCriterion: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        index: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TickRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   setTaskRepos: {
     parameters: {
       query?: never
@@ -4373,6 +4614,148 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['SetReposRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  startAllSteps: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['StartStepRequest'] | null
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  stopTaskSteps: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  followUpTaskStep: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowUpRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  startTaskStep: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['StartStepRequest'] | null
       }
     }
     responses: {

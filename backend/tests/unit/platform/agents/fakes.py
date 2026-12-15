@@ -154,8 +154,11 @@ class RecordingSession:
         follow_ups: list[str] | None = None,
         profile: AgentProfile = GENERAL,
         mcp_servers: tuple[McpServerSpec, ...] = (),
+        *,
+        resume_session: str | None = None,
     ) -> None:
         self.mcp_servers = mcp_servers
+        self.resume_session = resume_session
         self.lines: list[tuple[str, Mapping[str, object]]] = []
         self.asked: list[str] = []
         self.progress_calls: list[tuple[float, int, str | None]] = []

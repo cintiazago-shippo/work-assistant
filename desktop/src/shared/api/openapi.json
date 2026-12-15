@@ -988,6 +988,34 @@
         "title": "FileType",
         "type": "string"
       },
+      "FollowUpRequest": {
+        "properties": {
+          "context_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Ids"
+          },
+          "text": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": ["text"],
+        "title": "FollowUpRequest",
+        "type": "object"
+      },
       "GitHubStatusResponse": {
         "properties": {
           "cli_path": {
@@ -1953,6 +1981,14 @@
             ],
             "title": "Approved At"
           },
+          "checked": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Checked",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -2453,6 +2489,17 @@
             "title": "Context Docs",
             "type": "array"
           },
+          "continues_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continues Id"
+          },
           "cost_usd": {
             "title": "Cost Usd",
             "type": "number"
@@ -2508,6 +2555,11 @@
           "profile": {
             "title": "Profile",
             "type": "string"
+          },
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
           },
           "started_at": {
             "anyOf": [
@@ -2677,6 +2729,19 @@
             ],
             "title": "Base Branch"
           },
+          "branch": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Worktree profiles: the branch to work on",
+            "title": "Branch"
+          },
           "instructions": {
             "maxLength": 50000,
             "minLength": 1,
@@ -2716,6 +2781,37 @@
             "description": "For profiles that use a worktree",
             "title": "Repo Path"
           },
+          "resume": {
+            "default": false,
+            "description": "Also continue that run's conversation",
+            "title": "Resume",
+            "type": "boolean"
+          },
+          "reuse_workspace_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A finished run whose worktree this run takes over",
+            "title": "Reuse Workspace Of"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a new branch starts from",
+            "title": "Start Point"
+          },
           "title": {
             "anyOf": [
               {
@@ -2732,6 +2828,142 @@
         "required": ["profile", "instructions"],
         "title": "StartRunRequest",
         "type": "object"
+      },
+      "StartStepRequest": {
+        "properties": {
+          "context_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Ids"
+          }
+        },
+        "title": "StartStepRequest",
+        "type": "object"
+      },
+      "StepRunResponse": {
+        "description": "A plan step at work (S3.5).",
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Point"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "n",
+          "branch",
+          "start_point",
+          "status",
+          "run_ids",
+          "run_id",
+          "started_at",
+          "finished_at",
+          "cost_usd",
+          "summary",
+          "reason"
+        ],
+        "title": "StepRunResponse",
+        "type": "object"
+      },
+      "StepStatus": {
+        "enum": ["not_started", "queued", "running", "waiting", "done", "failed", "cancelled"],
+        "title": "StepStatus",
+        "type": "string"
       },
       "SummaryResponse": {
         "properties": {
@@ -2801,6 +3033,11 @@
             },
             "title": "Context",
             "type": "array"
+          },
+          "cost_usd": {
+            "default": 0.0,
+            "title": "Cost Usd",
+            "type": "number"
           },
           "created_at": {
             "format": "date-time",
@@ -2878,6 +3115,22 @@
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
           },
+          "step_queue": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Step Queue",
+            "type": "array"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepRunResponse"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -2913,6 +3166,17 @@
         "enum": ["backlog", "planning", "in_progress", "in_review", "done", "cancelled"],
         "title": "TaskStatus",
         "type": "string"
+      },
+      "TickRequest": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": ["checked"],
+        "title": "TickRequest",
+        "type": "object"
       },
       "TodoList": {
         "properties": {
@@ -3327,6 +3591,17 @@
               }
             ],
             "title": "Repo Path"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Point"
           }
         },
         "required": ["kind", "repo_path", "base_branch", "branch", "path"],
@@ -6114,6 +6389,71 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/{task_id}/plan/criteria/{index}": {
+      "put": {
+        "description": "Tick an acceptance criterion on the Progress tab (TSK-FR-05).",
+        "operationId": "tickTaskCriterion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Tick Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}/plan:approve": {
       "post": {
         "operationId": "approveTaskPlan",
@@ -6247,6 +6587,252 @@
           }
         },
         "summary": "Set Repos Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}:follow-up": {
+      "post": {
+        "description": "To the running agent, or continuing a finished step's conversation (TSK-FR-08).",
+        "operationId": "followUpTaskStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Follow Up Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}:start": {
+      "post": {
+        "description": "Start (or run again) step ``n``'s implementer on its branch (TSK-FR-04).",
+        "operationId": "startTaskStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartStepRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Start Step Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps:start-all": {
+      "post": {
+        "description": "The steps not done yet, one after another; a failure stops the rest (M3-D24).",
+        "operationId": "startAllSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartStepRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Start All Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps:stop-queue": {
+      "post": {
+        "description": "The running step finishes; the rest of *Start all* won't start.",
+        "operationId": "stopTaskSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Stop Queue Route",
         "tags": ["tasks"]
       }
     },

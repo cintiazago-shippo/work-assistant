@@ -45,6 +45,9 @@ class Plan:
     source: str
     created_at: datetime
     approved_at: datetime | None = None
+    #: Acceptance criteria I ticked on the Progress tab (indexes, S3.5); a new version
+    #: starts unticked.
+    checked: tuple[int, ...] = ()
 
     @property
     def approved(self) -> bool:

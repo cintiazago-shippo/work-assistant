@@ -102,13 +102,20 @@ class JiraTickets(Protocol):
 
 @dataclass(frozen=True)
 class FinishedRun:
-    """How a run of the task ended, read when ``Agents.RunFinished`` arrives."""
+    """How a run of the task is doing; read when ``Agents.RunFinished`` arrives, and right
+    after a step's run was queued (it may already have ended)."""
 
     succeeded: bool
     #: The structured output (planner: the plan draft, M3-D6).
     output: dict[str, object] | None = None
     #: Why it didn't succeed (failed, cancelled, interrupted).
     reason: str | None = None
+    #: ``False`` while the run is queued, running or waiting (S3.5).
+    finished: bool = True
+    cancelled: bool = False
+    cost_usd: float = 0.0
+    #: The run's final message.
+    summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -147,6 +154,31 @@ class AgentRuns(Protocol):
         """Queue a planner run that reads ``repos`` (M3-D16) and the ``context`` documents
         (M3-D20). Returns the run's id."""
         ...
+
+    async def start_implementer(
+        self,
+        *,
+        task_id: str,
+        title: str,
+        instructions: str,
+        repo: TaskRepo,
+        branch: str,
+        start_point: str | None,
+        context: RunContext | None = None,
+        reuse_of: str | None = None,
+        resume: bool = False,
+    ) -> str:
+        """Queue an implementer run for a step (S3.5): on ``branch`` (made from
+        ``start_point`` or the base branch, M3-D1/D2), or in the finished run ``reuse_of``'s
+        worktree; with ``resume`` it continues that run's conversation (M3-D25). Raises
+        ``InvariantViolation`` with code ``WORKSPACE_GONE`` when that worktree was removed."""
+        ...
+
+    async def send_message(self, run_id: str, text: str) -> None:
+        """A follow-up for a working run (TSK-FR-08)."""
+        ...
+
+    async def cancel(self, run_id: str) -> None: ...
 
     async def finished(self, run_id: str) -> FinishedRun: ...
 

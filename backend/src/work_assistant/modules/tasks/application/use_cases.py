@@ -21,6 +21,7 @@ from work_assistant.modules.tasks.domain.plan import (
     repo_folders,
 )
 from work_assistant.modules.tasks.domain.repos import Suggestion, TaskRepo, suggest
+from work_assistant.modules.tasks.domain.steps import StepRun
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
     OutcomeSource,
@@ -116,6 +117,10 @@ class TaskView:
     planner_run_id: str | None = None
     planning_error: str | None = None
     context: tuple[ContextView, ...] = ()
+    #: The plan's steps that have started (S3.5), and the *Start all* queue.
+    steps: tuple[StepRun, ...] = ()
+    step_queue: tuple[int, ...] = ()
+    cost_usd: float = 0.0
 
     @staticmethod
     def of(task: Task) -> "TaskView":
@@ -136,6 +141,9 @@ class TaskView:
             planner_run_id=task.planner_run_id,
             planning_error=task.planning_error,
             context=tuple(ContextView.of(d) for d in task.context),
+            steps=task.steps,
+            step_queue=task.step_queue,
+            cost_usd=task.total_cost_usd,
         )
 
 

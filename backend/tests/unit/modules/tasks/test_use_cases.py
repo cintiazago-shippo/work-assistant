@@ -15,6 +15,7 @@ from work_assistant.modules.tasks.application.ports import (
     RunContext,
     TaskRepository,
 )
+from work_assistant.modules.tasks.application.steps import StepsService
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
@@ -155,6 +156,10 @@ class FakeAgentRuns:
     def __init__(self) -> None:
         self.started: list[dict[str, object]] = []
         self.results: dict[str, FinishedRun] = {}
+        self.messages: list[tuple[str, str]] = []
+        self.cancelled: list[str] = []
+        #: An error code ``start_implementer`` raises when asked to reuse a worktree.
+        self.refuse_reuse: str | None = None
 
     async def start_planner(
         self,
@@ -177,8 +182,45 @@ class FakeAgentRuns:
         )
         return run_id
 
+    async def start_implementer(
+        self,
+        *,
+        task_id: str,
+        title: str,
+        instructions: str,
+        repo: TaskRepo,
+        branch: str,
+        start_point: str | None,
+        context: RunContext | None = None,
+        reuse_of: str | None = None,
+        resume: bool = False,
+    ) -> str:
+        if self.refuse_reuse and reuse_of is not None:
+            raise InvariantViolation("gone", code=self.refuse_reuse)
+        run_id = f"run_{len(self.started) + 1}"
+        self.started.append(
+            {
+                "task_id": task_id,
+                "title": title,
+                "instructions": instructions,
+                "repo": repo,
+                "branch": branch,
+                "start_point": start_point,
+                "context": context,
+                "reuse_of": reuse_of,
+                "resume": resume,
+            }
+        )
+        return run_id
+
+    async def send_message(self, run_id: str, text: str) -> None:
+        self.messages.append((run_id, text))
+
+    async def cancel(self, run_id: str) -> None:
+        self.cancelled.append(run_id)
+
     async def finished(self, run_id: str) -> FinishedRun:
-        return self.results[run_id]
+        return self.results.get(run_id, FinishedRun(succeeded=False, finished=False))
 
 
 class FakeUow:
@@ -248,6 +290,7 @@ class World:
         self.run_finished = RunFinishedHandler(*deps, runs=self.runs)
         self.edit_plan = EditPlanHandler(*deps)
         self.approve_plan = ApprovePlanHandler(*deps)
+        self.steps = StepsService(*deps, runs=self.runs, context=no_context)
 
 
 @pytest.fixture

@@ -15,6 +15,13 @@ from work_assistant.modules.tasks.application.context import (
     RemoveContextHandler,
     UploadedFile,
 )
+from work_assistant.modules.tasks.application.steps import (
+    FollowUpStep,
+    StartAllSteps,
+    StartStep,
+    StepsService,
+    TickCriterion,
+)
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
@@ -57,6 +64,7 @@ from work_assistant.modules.tasks.domain.plan import (
     StepDraft,
 )
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK
+from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus
 from work_assistant.modules.tasks.domain.task import (
     MAX_DESCRIPTION,
     MAX_NOTES,
@@ -135,6 +143,40 @@ class PlanStepResponse(BaseModel):
     files: list[str]
 
 
+class StepRunResponse(BaseModel):
+    """A plan step at work (S3.5)."""
+
+    n: int
+    branch: str
+    #: The earlier step's branch it started from; null: the base branch.
+    start_point: str | None
+    status: StepStatus
+    #: Its agent runs, oldest first; the last one is the current run.
+    run_ids: list[str]
+    run_id: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    cost_usd: float
+    summary: str | None
+    reason: str | None
+
+    @staticmethod
+    def of(run: StepRun) -> "StepRunResponse":
+        return StepRunResponse(
+            n=run.n,
+            branch=run.branch,
+            start_point=run.start_point,
+            status=run.status,
+            run_ids=list(run.run_ids),
+            run_id=run.run_id,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            cost_usd=run.cost_usd,
+            summary=run.summary,
+            reason=run.reason,
+        )
+
+
 class PlanResponse(BaseModel):
     version: int
     summary: str
@@ -146,6 +188,8 @@ class PlanResponse(BaseModel):
     source: str
     created_at: datetime
     approved_at: datetime | None
+    #: Acceptance criteria I ticked (indexes, S3.5).
+    checked: list[int] = []
 
     @staticmethod
     def of(plan: Plan) -> "PlanResponse":
@@ -169,6 +213,7 @@ class PlanResponse(BaseModel):
             source=plan.source,
             created_at=plan.created_at,
             approved_at=plan.approved_at,
+            checked=list(plan.checked),
         )
 
 
@@ -239,6 +284,12 @@ class TaskResponse(BaseModel):
     planning_error: str | None = None
     #: Links and files its agent runs can read (S3.4b).
     context: list[ContextDocResponse] = []
+    #: The plan's steps that have started (S3.5).
+    steps: list[StepRunResponse] = []
+    #: *Start all*: step numbers still to start, in order (M3-D24).
+    step_queue: list[int] = []
+    #: The steps' runs, in total.
+    cost_usd: float = 0.0
 
     @staticmethod
     def of(view: TaskView) -> "TaskResponse":
@@ -262,6 +313,9 @@ class TaskResponse(BaseModel):
             planner_run_id=view.planner_run_id,
             planning_error=view.planning_error,
             context=[ContextDocResponse.of(d) for d in view.context],
+            steps=[StepRunResponse.of(r) for r in view.steps],
+            step_queue=list(view.step_queue),
+            cost_usd=view.cost_usd,
         )
 
 
@@ -349,6 +403,21 @@ class PlanRequest(BaseModel):
     context_ids: list[str] | None = Field(default=None, max_length=20)
 
 
+class StartStepRequest(BaseModel):
+    #: The task's context documents for this run; null = all of them (M3-D20).
+    context_ids: list[str] | None = Field(default=None, max_length=20)
+
+
+class FollowUpRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=10_000)
+    #: A finished step: the documents its continuing run gets; null = all (M3-D25).
+    context_ids: list[str] | None = Field(default=None, max_length=20)
+
+
+class TickRequest(BaseModel):
+    checked: bool
+
+
 class AddLinkRequest(BaseModel):
     url: str = Field(min_length=1, max_length=MAX_URL)
     #: Default: the page's or ticket's own title.
@@ -414,6 +483,7 @@ def build_router(
     remove_context: RemoveContextHandler,
     read_context_again: ReadContextAgainHandler,
     preview_context: PreviewContextHandler,
+    steps: StepsService,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -532,6 +602,8 @@ def build_router(
     async def approve_plan_route(task_id: str, if_match: IfMatch = None) -> TaskResponse:
         return TaskResponse.of(await approve_plan(task_id, if_match))
 
+    _step_routes(router, steps)
+
     # ------------------------------------------------------------------ context (S3.4b)
 
     @router.post(
@@ -590,3 +662,53 @@ def build_router(
         )
 
     return router
+
+
+def _ids(body: "StartStepRequest | FollowUpRequest | None") -> tuple[str, ...] | None:
+    return tuple(body.context_ids) if body and body.context_ids is not None else None
+
+
+def _step_routes(router: APIRouter, steps: StepsService) -> None:
+    """Plan steps at work (S3.5)."""
+
+    @router.post(
+        "/{task_id}/steps/{n}:start", response_model=TaskResponse, operation_id="startTaskStep"
+    )
+    async def start_step_route(
+        task_id: str, n: int, body: StartStepRequest | None = None
+    ) -> TaskResponse:
+        """Start (or run again) step ``n``'s implementer on its branch (TSK-FR-04)."""
+        return TaskResponse.of(await steps.start(StartStep(task_id, n, _ids(body))))
+
+    @router.post(
+        "/{task_id}/steps:start-all", response_model=TaskResponse, operation_id="startAllSteps"
+    )
+    async def start_all_route(task_id: str, body: StartStepRequest | None = None) -> TaskResponse:
+        """The steps not done yet, one after another; a failure stops the rest (M3-D24)."""
+        return TaskResponse.of(await steps.start_all(StartAllSteps(task_id, _ids(body))))
+
+    @router.post(
+        "/{task_id}/steps:stop-queue", response_model=TaskResponse, operation_id="stopTaskSteps"
+    )
+    async def stop_queue_route(task_id: str) -> TaskResponse:
+        """The running step finishes; the rest of *Start all* won't start."""
+        return TaskResponse.of(await steps.stop(task_id))
+
+    @router.post(
+        "/{task_id}/steps/{n}:follow-up",
+        response_model=TaskResponse,
+        operation_id="followUpTaskStep",
+    )
+    async def follow_up_route(task_id: str, n: int, body: FollowUpRequest) -> TaskResponse:
+        """To the running agent, or continuing a finished step's conversation (TSK-FR-08)."""
+        cmd = FollowUpStep(task_id, n, body.text, _ids(body))
+        return TaskResponse.of(await steps.follow_up(cmd))
+
+    @router.put(
+        "/{task_id}/plan/criteria/{index}",
+        response_model=TaskResponse,
+        operation_id="tickTaskCriterion",
+    )
+    async def tick_route(task_id: str, index: int, body: TickRequest) -> TaskResponse:
+        """Tick an acceptance criterion on the Progress tab (TSK-FR-05)."""
+        return TaskResponse.of(await steps.tick(TickCriterion(task_id, index, body.checked)))

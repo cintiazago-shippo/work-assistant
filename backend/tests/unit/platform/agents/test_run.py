@@ -244,3 +244,48 @@ def test_read_only_workspaces_name_one_folder_per_repo() -> None:
             repo_path="/a",
             extra_repos=tuple(RepoRef(f"/r{i}") for i in range(5)),
         )
+
+
+def test_s3_5_only_a_git_worktree_takes_a_branch() -> None:
+    Workspace(WorkspaceKind.GIT_WORKTREE, repo_path="/r", branch="wa/x", start_point="wa/y")
+    with pytest.raises(InvalidValue, match="branch"):
+        Workspace(WorkspaceKind.TEMP_DIR, branch="wa/x")
+
+
+def test_m3_d25_a_finished_run_hands_over_its_worktree_once() -> None:
+    owner = WorkItemRef("tasks", "task", "t1")
+    run = AgentRun.queue(
+        profile="implementer",
+        title="Step 1",
+        instructions="Do",
+        workspace=Workspace(WorkspaceKind.GIT_WORKTREE, repo_path="/r", branch="wa/x"),
+        limits=RunLimits(),
+        at=NOW,
+        owner=owner,
+    )
+    run.start(NOW)
+    with pytest.raises(InvariantViolation, match="finished"):
+        run.hand_over_workspace()
+    run.prepared(Workspace(WorkspaceKind.GIT_WORKTREE, repo_path="/r", branch="wa/x", path="/w/1"))
+    run.succeed("done", LATER)
+    given = run.hand_over_workspace()
+    assert (given.path, given.branch) == ("/w/1", "wa/x")
+    assert run.workspace.path is None
+    with pytest.raises(InvariantViolation, match="gone"):
+        run.hand_over_workspace()
+
+
+def test_s3_5_status_changes_name_the_owner() -> None:
+    owner = WorkItemRef("tasks", "task", "t1")
+    run = AgentRun.queue(
+        profile="demo",
+        title="x",
+        instructions="y",
+        workspace=Workspace(WorkspaceKind.NONE),
+        limits=RunLimits(),
+        at=NOW,
+        owner=owner,
+    )
+    run.start(NOW)
+    changed = [e for e in run.pull_events() if isinstance(e, RunStatusChanged)]
+    assert changed[-1].owner == owner
