@@ -554,6 +554,21 @@
         "title": "ClaudeTokenRequest",
         "type": "object"
       },
+      "CommitResponse": {
+        "properties": {
+          "sha": {
+            "title": "Sha",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": ["sha", "subject"],
+        "title": "CommitResponse",
+        "type": "object"
+      },
       "ContextDocResponse": {
         "properties": {
           "added_at": {
@@ -1800,6 +1815,25 @@
         "title": "MovedCount",
         "type": "object"
       },
+      "OpenPullRequestRequest": {
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 60000,
+            "title": "Body",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "title": "OpenPullRequestRequest",
+        "type": "object"
+      },
       "OutcomeKind": {
         "enum": ["pull_request", "document", "summary", "commit", "comment", "report", "other"],
         "title": "OutcomeKind",
@@ -1843,6 +1877,17 @@
           },
           "source": {
             "$ref": "#/components/schemas/OutcomeSource"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
           },
           "title": {
             "title": "Title",
@@ -2121,6 +2166,11 @@
         "title": "PlanStepResponse",
         "type": "object"
       },
+      "PrStatus": {
+        "enum": ["proposed", "dismissed", "opening", "open", "failed"],
+        "title": "PrStatus",
+        "type": "string"
+      },
       "Priority": {
         "enum": ["low", "medium", "high", "urgent"],
         "title": "Priority",
@@ -2235,6 +2285,101 @@
           }
         },
         "title": "ProgressRequest",
+        "type": "object"
+      },
+      "PullRequestResponse": {
+        "description": "A done step's draft PR (S3.6, M3-D28): the card, then the PR.",
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/CommitResponse"
+            },
+            "title": "Commits",
+            "type": "array"
+          },
+          "diff_stat": {
+            "title": "Diff Stat",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "head": {
+            "title": "Head",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PrStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "status",
+          "title",
+          "body",
+          "base",
+          "head",
+          "diff_stat",
+          "commits",
+          "number",
+          "url",
+          "error",
+          "opened_at"
+        ],
+        "title": "PullRequestResponse",
         "type": "object"
       },
       "QuickAddRequest": {
@@ -2876,6 +3021,16 @@
           "n": {
             "title": "N",
             "type": "integer"
+          },
+          "pr": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PullRequestResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "anyOf": [
@@ -6587,6 +6742,181 @@
           }
         },
         "summary": "Set Repos Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}/pr:dismiss": {
+      "post": {
+        "description": "*Not now*: the step keeps an *Open PR* button (M3-D29).",
+        "operationId": "dismissStepPullRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Dismiss Pr Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}/pr:open": {
+      "post": {
+        "description": "My approval of this one draft PR: push the step's branch and open it (M3-D28).",
+        "operationId": "openStepPullRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenPullRequestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Open Pr Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}/pr:propose": {
+      "post": {
+        "description": "*Open PR*: the card again, with the branch's changes read again.",
+        "operationId": "proposeStepPullRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Propose Pr Route",
         "tags": ["tasks"]
       }
     },

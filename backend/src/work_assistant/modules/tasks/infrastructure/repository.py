@@ -18,7 +18,13 @@ from work_assistant.modules.tasks.domain.context import (
 )
 from work_assistant.modules.tasks.domain.plan import Plan, PlanStep
 from work_assistant.modules.tasks.domain.repos import RepoUse, TaskRepo
-from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus
+from work_assistant.modules.tasks.domain.steps import (
+    Commit,
+    PrStatus,
+    PullRequestProposal,
+    StepRun,
+    StepStatus,
+)
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
     OutcomeSource,
@@ -201,7 +207,41 @@ def _step_json(run: StepRun) -> dict[str, Any]:
         "cost_usd": run.cost_usd,
         "summary": run.summary,
         "reason": run.reason,
+        "pr": _pr_json(run.pr) if run.pr else None,
     }
+
+
+def _pr_json(pr: PullRequestProposal) -> dict[str, Any]:
+    return {
+        "status": pr.status.value,
+        "title": pr.title,
+        "body": pr.body,
+        "base": pr.base,
+        "head": pr.head,
+        "diff_stat": pr.diff_stat,
+        "commits": [{"sha": c.sha, "subject": c.subject} for c in pr.commits],
+        "number": pr.number,
+        "url": pr.url,
+        "error": pr.error,
+        "opened_at": _when(pr.opened_at),
+    }
+
+
+def _pr(data: dict[str, Any]) -> PullRequestProposal:
+    opened = data.get("opened_at")
+    return PullRequestProposal(
+        status=PrStatus(data["status"]),
+        title=data["title"],
+        body=data.get("body") or "",
+        base=data["base"],
+        head=data["head"],
+        diff_stat=data.get("diff_stat") or "",
+        commits=tuple(Commit(c["sha"], c["subject"]) for c in data.get("commits") or ()),
+        number=data.get("number"),
+        url=data.get("url"),
+        error=data.get("error"),
+        opened_at=datetime.fromisoformat(opened) if opened else None,
+    )
 
 
 def _step(data: dict[str, Any]) -> StepRun:
@@ -217,6 +257,7 @@ def _step(data: dict[str, Any]) -> StepRun:
         cost_usd=float(data.get("cost_usd") or 0.0),
         summary=data.get("summary"),
         reason=data.get("reason"),
+        pr=_pr(data["pr"]) if data.get("pr") else None,
     )
 
 
@@ -275,6 +316,7 @@ def _outcome_json(item: TaskOutcome) -> dict[str, Any]:
         "content_md": outcome.content_md,
         "source": item.source.value,
         "run_id": item.run_id,
+        "step": item.step,
         "created_at": outcome.created_at.isoformat(),
     }
 
@@ -293,6 +335,7 @@ def _outcome(data: dict[str, Any]) -> TaskOutcome:
         ),
         source=OutcomeSource(data.get("source") or "me"),
         run_id=data.get("run_id"),
+        step=data.get("step"),
     )
 
 

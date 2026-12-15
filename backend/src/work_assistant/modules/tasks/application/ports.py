@@ -7,6 +7,7 @@ from typing import Protocol
 
 from work_assistant.modules.tasks.domain.context import ContextKind
 from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
+from work_assistant.modules.tasks.domain.steps import Commit
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 
@@ -217,4 +218,39 @@ class ContextStore(Protocol):
     async def stage(self, files: Sequence[tuple[str, bytes | str]]) -> str:
         """A new folder with these ``(file name, content)``: copies of stored files (by
         stored name, ``str``) or new text (``bytes``). Returns its absolute path."""
+        ...
+
+
+# ----------------------------------------------------------------------------- draft PRs (S3.6)
+
+
+@dataclass(frozen=True)
+class BranchChanges:
+    """What a step's branch adds on top of its base: the card's diff stat and commits."""
+
+    diff_stat: str
+    commits: tuple[Commit, ...]
+
+
+@dataclass(frozen=True)
+class OpenedPullRequest:
+    number: int
+    url: str
+
+
+class PullRequests(Protocol):
+    """Local git and my ``gh`` login (M3-D28): only called after I approved the one PR."""
+
+    async def default_branch(self, repo_path: str) -> str: ...
+
+    async def changes(self, repo_path: str, head: str, base: str) -> BranchChanges:
+        """``base..head``: a step's base is a local ``wa/…`` branch (stacked) or the repo's
+        base branch (``origin/<base>`` when fetched)."""
+        ...
+
+    async def open(
+        self, repo_path: str, *, head: str, base: str, title: str, body: str
+    ) -> OpenedPullRequest:
+        """``git push -u origin <head>`` (never forced), then ``gh pr create --draft``; an
+        open PR for ``head`` is reused. Raises ``InvalidValue`` with git's or gh's reason."""
         ...

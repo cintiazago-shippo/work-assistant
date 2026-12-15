@@ -101,6 +101,15 @@ Status: Draft
   "failed: <why>"), `StepsStopped` (activity), `StepsQueued`, `StepWaiting`,
   `CriterionTicked`. `AgentRun.continues_id?`, `resume_session?`,
   `Workspace.start_point?`.
+- As built in S3.6: `StepRun.pr: PullRequestProposal?` (status proposed|dismissed|opening|
+  open|failed, title, body, base, head, diff_stat, commits [{sha, subject}], number?, url?,
+  error?, opened_at?); `TaskOutcome.step?`. Rules: a done step with commits gets a proposal
+  (M3-D29); opening needs that one approval, the step idle and — for a stacked PR — the
+  previous step's PR open (`BASE_NOT_PUSHED`); the first PR adds a `pull_request` outcome
+  and moves backlog/planning/in_progress → in_review; a done step's summary is one
+  `summary` outcome per step (M3-D31). Events `Tasks.PullRequestProposed`,
+  `PullRequestChanged`, `PullRequestOpened` (activity "Draft PR #123 opened: CET-88 step
+  1"), `OutcomeChanged`.
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)

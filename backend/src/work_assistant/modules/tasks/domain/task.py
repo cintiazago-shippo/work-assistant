@@ -21,7 +21,13 @@ from work_assistant.modules.tasks.domain.context import (
 )
 from work_assistant.modules.tasks.domain.plan import ME, Plan, PlanDraft, build_plan
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK, TaskRepo
-from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus, step_branch
+from work_assistant.modules.tasks.domain.steps import (
+    PrStatus,
+    PullRequestProposal,
+    StepRun,
+    StepStatus,
+    step_branch,
+)
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation, NotFound
@@ -91,6 +97,8 @@ class TaskOutcome:
     source: OutcomeSource = OutcomeSource.ME
     #: The agent run that produced it, when ``source`` is ``agent``.
     run_id: str | None = None
+    #: The plan step it came from (S3.6: its draft PR, its summary).
+    step: int | None = None
 
 
 # ----------------------------------------------------------------------------- events
@@ -343,6 +351,52 @@ class CriterionTicked(DomainEvent):
     checked: bool
 
 
+@dataclass(frozen=True, kw_only=True)
+class PullRequestProposed(DomainEvent):
+    """A done step's draft PR waits for my approval (M3-D28/D29)."""
+
+    event_type: ClassVar[str] = "Tasks.PullRequestProposed"
+    n: int
+    head: str
+    base: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class PullRequestChanged(DomainEvent):
+    """Not now, opening, or failed: the card's state (no activity)."""
+
+    event_type: ClassVar[str] = "Tasks.PullRequestChanged"
+    n: int
+    status: PrStatus
+
+
+@dataclass(frozen=True, kw_only=True)
+class PullRequestOpened(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.PullRequestOpened"
+    title: str
+    jira_key: str | None = None
+    n: int
+    number: int
+    url: str
+    base: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.pull_request_opened",
+            _item(self.aggregate_id),
+            f"Draft PR #{self.number} opened: {_label(self.title, self.jira_key)} step {self.n}",
+            {"n": self.n, "number": self.number, "url": self.url, "base": self.base},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class OutcomeChanged(DomainEvent):
+    """An agent's outcome got newer content (a step's summary, M3-D31)."""
+
+    event_type: ClassVar[str] = "Tasks.OutcomeChanged"
+    outcome_id: str
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TaskCreated,
     TaskEdited,
@@ -363,6 +417,10 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     StepsQueued,
     StepWaiting,
     CriterionTicked,
+    PullRequestProposed,
+    PullRequestChanged,
+    PullRequestOpened,
+    OutcomeChanged,
 )
 
 
@@ -818,6 +876,8 @@ class Task(AggregateRoot[TaskId]):
         self._replace_step(
             step.finished(status, at, cost_usd=cost_usd, summary=summary, reason=reason)
         )
+        if status is StepStatus.DONE and summary and summary.strip():
+            self._step_summary(step.n, run_id, summary, at)
         self._record(
             StepFinished(
                 aggregate_id=str(self.id),
@@ -890,6 +950,171 @@ class Task(AggregateRoot[TaskId]):
                 title=self.title,
                 jira_key=self.jira_key,
                 reason=reason,
+            )
+        )
+
+    # ------------------------------------------------------------------ draft PRs (S3.6)
+
+    def _step_summary(self, n: int, run_id: str, summary: str, at: datetime) -> None:
+        """One summary outcome per step (M3-D31): a newer done run replaces its text."""
+        text = summary.strip()
+        current = next(
+            (
+                o
+                for o in self.outcomes
+                if o.step == n
+                and o.source is OutcomeSource.AGENT
+                and o.outcome.kind is OutcomeKind.SUMMARY
+            ),
+            None,
+        )
+        if current is None:
+            title = self.plan.steps[n - 1].title if self.plan else ""
+            added = self.add_outcome(
+                kind=OutcomeKind.SUMMARY,
+                title=f"Step {n} · {title}",
+                at=at,
+                content_md=text,
+                source=OutcomeSource.AGENT,
+                run_id=run_id,
+            )
+            self.outcomes = tuple(
+                replace(o, step=n) if o.id == added.id else o for o in self.outcomes
+            )
+            return
+        updated = replace(
+            current,
+            outcome=replace(current.outcome, content_md=text, created_at=at),
+            run_id=run_id,
+        )
+        self.outcomes = tuple(updated if o.id == current.id else o for o in self.outcomes)
+        self._record(
+            OutcomeChanged(aggregate_id=str(self.id), occurred_at=at, outcome_id=current.id)
+        )
+
+    def _done_step(self, n: int) -> StepRun:
+        step = self.step_run(n)
+        if step is None or step.status is not StepStatus.DONE:
+            raise InvariantViolation(
+                f"step {n} isn't done: its PR comes once it is", code="STEP_NOT_DONE"
+            )
+        return step
+
+    def propose_pr(self, n: int, proposal: PullRequestProposal, at: datetime) -> None:
+        """A done step's card (M3-D29), or *Open PR* again after *Not now* or a failure.
+        When the PR is already open, the card offers to push the new commits to it."""
+        step = self._done_step(n)
+        if step.pr is not None and step.pr.status is PrStatus.OPENING:
+            raise InvariantViolation("its PR is being opened", code="PR_OPENING")
+        kept = step.pr if step.pr and step.pr.number else None
+        new = replace(
+            proposal,
+            status=PrStatus.PROPOSED,
+            number=kept.number if kept else None,
+            url=kept.url if kept else None,
+            opened_at=kept.opened_at if kept else None,
+            error=None,
+        )
+        self._replace_step(replace(step, pr=new))
+        self.updated_at = at
+        self._record(
+            PullRequestProposed(
+                aggregate_id=str(self.id), occurred_at=at, n=n, head=new.head, base=new.base
+            )
+        )
+
+    def dismiss_pr(self, n: int, at: datetime) -> None:
+        step = self._done_step(n)
+        if step.pr is None or step.pr.status is not PrStatus.PROPOSED:
+            return
+        self._pr_status(step, replace(step.pr, status=PrStatus.DISMISSED), at)
+
+    def pr_opening(self, n: int, title: str, body: str, at: datetime) -> PullRequestProposal:
+        """I approved this one PR (M3-D28): the app pushes and opens it now."""
+        step = self._done_step(n)
+        pr = step.pr
+        if pr is None or pr.status not in (PrStatus.PROPOSED, PrStatus.FAILED):
+            raise InvariantViolation(
+                f"step {n} has no PR waiting to be opened", code="PR_NOT_PROPOSED"
+            )
+        if any(r in self.active_run_ids for r in step.run_ids):
+            raise InvariantViolation(f"step {n} is running", code="STEP_RUNNING")
+        if pr.number is None and step.start_point:
+            before = next((s for s in self.steps if s.branch == step.start_point), None)
+            if before is not None and (before.pr is None or before.pr.number is None):
+                raise InvariantViolation(
+                    f"open step {before.n}'s PR first: this one targets its branch",
+                    code="BASE_NOT_PUSHED",
+                )
+        opening = replace(
+            pr, status=PrStatus.OPENING, title=title.strip(), body=body.strip(), error=None
+        )
+        self._pr_status(step, opening, at)
+        return opening
+
+    def pr_failed(self, n: int, error: str, at: datetime) -> None:
+        step = self.step_run(n)
+        if step is None or step.pr is None:
+            return
+        failed = replace(step.pr, status=PrStatus.FAILED, error=error.strip()[:500] or "failed")
+        self._pr_status(step, failed, at)
+
+    def pr_opened(self, n: int, number: int, url: str, at: datetime) -> None:
+        """The draft PR is open: an outcome (M3-D31) and, on the first PR, In review."""
+        step = self.step_run(n)
+        if step is None or step.pr is None:
+            raise NotFound(f"step {n} has no PR")
+        first = step.pr.opened_at is None
+        opened = replace(
+            step.pr,
+            status=PrStatus.OPEN,
+            number=number,
+            url=url,
+            error=None,
+            opened_at=step.pr.opened_at or at,
+        )
+        self._replace_step(replace(step, pr=opened))
+        self.updated_at = at
+        if not any(o.outcome.ref and o.outcome.ref.url == url for o in self.outcomes):
+            added = self.add_outcome(
+                kind=OutcomeKind.PULL_REQUEST,
+                title=f"#{number} {opened.title}",
+                url=url,
+                at=at,
+                source=OutcomeSource.AGENT,
+                run_id=step.run_id,
+            )
+            self.outcomes = tuple(
+                replace(o, step=n) if o.id == added.id else o for o in self.outcomes
+            )
+        if first:
+            self._record(
+                PullRequestOpened(
+                    aggregate_id=str(self.id),
+                    occurred_at=at,
+                    title=self.title,
+                    jira_key=self.jira_key,
+                    n=n,
+                    number=number,
+                    url=url,
+                    base=opened.base,
+                )
+            )
+        else:
+            self._record(
+                PullRequestChanged(
+                    aggregate_id=str(self.id), occurred_at=at, n=n, status=PrStatus.OPEN
+                )
+            )
+        if self.status in (TaskStatus.BACKLOG, TaskStatus.PLANNING, TaskStatus.IN_PROGRESS):
+            self.move_to(TaskStatus.IN_REVIEW, at)
+
+    def _pr_status(self, step: StepRun, pr: PullRequestProposal, at: datetime) -> None:
+        self._replace_step(replace(step, pr=pr))
+        self.updated_at = at
+        self._record(
+            PullRequestChanged(
+                aggregate_id=str(self.id), occurred_at=at, n=step.n, status=pr.status
             )
         )
 
@@ -1006,6 +1231,7 @@ __all__ = [
     "CriterionTicked",
     "JiraSnapshot",
     "OutcomeAdded",
+    "OutcomeChanged",
     "OutcomeRemoved",
     "OutcomeSource",
     "PlanApproved",
@@ -1013,6 +1239,9 @@ __all__ = [
     "PlanProposed",
     "PlanningFailed",
     "PlanningStarted",
+    "PullRequestChanged",
+    "PullRequestOpened",
+    "PullRequestProposed",
     "StepFinished",
     "StepStarted",
     "StepWaiting",

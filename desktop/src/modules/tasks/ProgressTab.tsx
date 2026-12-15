@@ -31,6 +31,7 @@ import {
   useTickCriterion,
 } from './api'
 import { chosenIds, ContextPicker } from './ContextPicker'
+import { StepPr } from './PrCard'
 import { duration, STEP_STATUS } from './format'
 
 const SECTION = 'text-[11px] font-semibold tracking-wide text-zinc-500 uppercase'
@@ -332,6 +333,7 @@ function StepCard({
               {start.error.message}
             </p>
           )}
+          {run && <StepPr task={task} run={run} />}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {active && run?.run_id ? (

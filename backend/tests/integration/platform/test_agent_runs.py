@@ -122,6 +122,10 @@ script:
         git -c user.email=t@e.com -c user.name=T -c commit.gpgsign=false commit -qm step
     exec: true
   - cost: 0.2
+  - output:
+      summary: "Committed the step"
+      pr_title: "feat: the step (CET-88)"
+      pr_body: "## What\\nThe step.\\n\\nStep of CET-88."
   - summary: "Committed the step"
 """,
     # A step implementer (S3.5) that really commits in its worktree.

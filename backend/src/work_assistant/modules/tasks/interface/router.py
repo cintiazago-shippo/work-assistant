@@ -17,6 +17,7 @@ from work_assistant.modules.tasks.application.context import (
 )
 from work_assistant.modules.tasks.application.steps import (
     FollowUpStep,
+    OpenPullRequest,
     StartAllSteps,
     StartStep,
     StepsService,
@@ -64,7 +65,12 @@ from work_assistant.modules.tasks.domain.plan import (
     StepDraft,
 )
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK
-from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus
+from work_assistant.modules.tasks.domain.steps import (
+    PrStatus,
+    PullRequestProposal,
+    StepRun,
+    StepStatus,
+)
 from work_assistant.modules.tasks.domain.task import (
     MAX_DESCRIPTION,
     MAX_NOTES,
@@ -111,6 +117,8 @@ class OutcomeResponse(BaseModel):
     content_md: str | None
     source: OutcomeSource
     run_id: str | None
+    #: The plan step it came from (S3.6).
+    step: int | None = None
     created_at: datetime
 
     @staticmethod
@@ -123,6 +131,7 @@ class OutcomeResponse(BaseModel):
             content_md=view.content_md,
             source=view.source,
             run_id=view.run_id,
+            step=view.step,
             created_at=view.created_at,
         )
 
@@ -143,6 +152,43 @@ class PlanStepResponse(BaseModel):
     files: list[str]
 
 
+class CommitResponse(BaseModel):
+    sha: str
+    subject: str
+
+
+class PullRequestResponse(BaseModel):
+    """A done step's draft PR (S3.6, M3-D28): the card, then the PR."""
+
+    status: PrStatus
+    title: str
+    body: str
+    base: str
+    head: str
+    diff_stat: str
+    commits: list[CommitResponse]
+    number: int | None
+    url: str | None
+    error: str | None
+    opened_at: datetime | None
+
+    @staticmethod
+    def of(pr: PullRequestProposal) -> "PullRequestResponse":
+        return PullRequestResponse(
+            status=pr.status,
+            title=pr.title,
+            body=pr.body,
+            base=pr.base,
+            head=pr.head,
+            diff_stat=pr.diff_stat,
+            commits=[CommitResponse(sha=c.sha, subject=c.subject) for c in pr.commits],
+            number=pr.number,
+            url=pr.url,
+            error=pr.error,
+            opened_at=pr.opened_at,
+        )
+
+
 class StepRunResponse(BaseModel):
     """A plan step at work (S3.5)."""
 
@@ -159,6 +205,7 @@ class StepRunResponse(BaseModel):
     cost_usd: float
     summary: str | None
     reason: str | None
+    pr: PullRequestResponse | None = None
 
     @staticmethod
     def of(run: StepRun) -> "StepRunResponse":
@@ -174,6 +221,7 @@ class StepRunResponse(BaseModel):
             cost_usd=run.cost_usd,
             summary=run.summary,
             reason=run.reason,
+            pr=PullRequestResponse.of(run.pr) if run.pr else None,
         )
 
 
@@ -412,6 +460,11 @@ class FollowUpRequest(BaseModel):
     text: str = Field(min_length=1, max_length=10_000)
     #: A finished step: the documents its continuing run gets; null = all (M3-D25).
     context_ids: list[str] | None = Field(default=None, max_length=20)
+
+
+class OpenPullRequestRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    body: str = Field(default="", max_length=60_000)
 
 
 class TickRequest(BaseModel):
@@ -703,6 +756,34 @@ def _step_routes(router: APIRouter, steps: StepsService) -> None:
         """To the running agent, or continuing a finished step's conversation (TSK-FR-08)."""
         cmd = FollowUpStep(task_id, n, body.text, _ids(body))
         return TaskResponse.of(await steps.follow_up(cmd))
+
+    @router.post(
+        "/{task_id}/steps/{n}/pr:open",
+        response_model=TaskResponse,
+        operation_id="openStepPullRequest",
+    )
+    async def open_pr_route(task_id: str, n: int, body: OpenPullRequestRequest) -> TaskResponse:
+        """My approval of this one draft PR: push the step's branch and open it (M3-D28)."""
+        cmd = OpenPullRequest(task_id, n, body.title, body.body)
+        return TaskResponse.of(await steps.open_pr(cmd))
+
+    @router.post(
+        "/{task_id}/steps/{n}/pr:dismiss",
+        response_model=TaskResponse,
+        operation_id="dismissStepPullRequest",
+    )
+    async def dismiss_pr_route(task_id: str, n: int) -> TaskResponse:
+        """*Not now*: the step keeps an *Open PR* button (M3-D29)."""
+        return TaskResponse.of(await steps.dismiss_pr(task_id, n))
+
+    @router.post(
+        "/{task_id}/steps/{n}/pr:propose",
+        response_model=TaskResponse,
+        operation_id="proposeStepPullRequest",
+    )
+    async def propose_pr_route(task_id: str, n: int) -> TaskResponse:
+        """*Open PR*: the card again, with the branch's changes read again."""
+        return TaskResponse.of(await steps.propose_pr(task_id, n))
 
     @router.put(
         "/{task_id}/plan/criteria/{index}",

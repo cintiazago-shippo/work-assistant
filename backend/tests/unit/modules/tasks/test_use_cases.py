@@ -8,8 +8,10 @@ from typing import Any, Self
 import pytest
 
 from work_assistant.modules.tasks.application.ports import (
+    BranchChanges,
     FinishedRun,
     JiraTicket,
+    OpenedPullRequest,
     RepoMemory,
     RepoScan,
     RunContext,
@@ -41,6 +43,7 @@ from work_assistant.modules.tasks.application.use_cases import (
 )
 from work_assistant.modules.tasks.domain.plan import PlanDraft, StepDraft
 from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
+from work_assistant.modules.tasks.domain.steps import Commit
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import (
@@ -264,6 +267,33 @@ class FakeUow:
         pass
 
 
+class FakePullRequests:
+    """Local git and gh, recorded (S3.6)."""
+
+    def __init__(self) -> None:
+        self.commits: dict[str, tuple[Commit, ...]] = {}
+        self.opened: list[dict[str, str]] = []
+        self.fail: str | None = None
+
+    async def default_branch(self, repo_path: str) -> str:
+        return "main"
+
+    async def changes(self, repo_path: str, head: str, base: str) -> BranchChanges:
+        commits = self.commits.get(head, (Commit("abc1234", f"feat: {head}"),))
+        return BranchChanges(f" a.py | 2 +-\n base={base}", commits)
+
+    async def open(
+        self, repo_path: str, *, head: str, base: str, title: str, body: str
+    ) -> OpenedPullRequest:
+        if self.fail:
+            raise InvalidValue(self.fail)
+        self.opened.append(
+            {"repo": repo_path, "head": head, "base": base, "title": title, "body": body}
+        )
+        number = 100 + len(self.opened)
+        return OpenedPullRequest(number, f"https://github.com/goshippo/rating/pull/{number}")
+
+
 class World:
     def __init__(self) -> None:
         self.uow = FakeUow()
@@ -290,7 +320,8 @@ class World:
         self.run_finished = RunFinishedHandler(*deps, runs=self.runs)
         self.edit_plan = EditPlanHandler(*deps)
         self.approve_plan = ApprovePlanHandler(*deps)
-        self.steps = StepsService(*deps, runs=self.runs, context=no_context)
+        self.prs = FakePullRequests()
+        self.steps = StepsService(*deps, runs=self.runs, context=no_context, prs=self.prs)
 
 
 @pytest.fixture

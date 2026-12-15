@@ -226,19 +226,23 @@ export function OutcomesTab({ task }: { task: Task }) {
     )
 
   const label = (k: OutcomeKind) => OUTCOME_KINDS.find((o) => o.id === k)?.label ?? k
+  // PRs first, then step summaries, then the rest (S3.6); each group oldest first.
+  const rank = (o: Outcome) => (o.kind === 'pull_request' ? 0 : o.kind === 'summary' ? 1 : 2)
+  const outcomes = [...task.outcomes].sort((a, b) => rank(a) - rank(b))
+  const stepRun = (n: number | null | undefined) => task.steps.find((s) => s.n === n)
 
   return (
     <div className="space-y-5">
       {task.outcomes.length === 0 ? (
         <p className="text-zinc-500">
-          No outcomes yet. The draft PRs agents open land here (S3.6); add links by hand below.
+          No outcomes yet. Draft PRs and step summaries land here; add links by hand below.
         </p>
       ) : (
         <ul
           aria-label="Outcomes"
           className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 dark:divide-zinc-900 dark:border-zinc-800"
         >
-          {task.outcomes.map((o) => (
+          {outcomes.map((o) => (
             <li key={o.id} className="flex items-start gap-3 px-3 py-2">
               <span className="mt-0.5 w-24 shrink-0 text-xs text-zinc-500">{label(o.kind)}</span>
               <div className="min-w-0 flex-1">
@@ -255,12 +259,24 @@ export function OutcomesTab({ task }: { task: Task }) {
                 ) : (
                   <span className="font-medium">{o.title}</span>
                 )}
-                {o.content_md && (
-                  <p className="text-xs whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
-                    {o.content_md}
+                {o.kind === 'pull_request' && stepRun(o.step)?.pr && (
+                  <p className="font-mono text-xs text-zinc-500">
+                    {stepRun(o.step)?.pr?.head} → {stepRun(o.step)?.pr?.base} · Draft
                   </p>
                 )}
+                {o.content_md &&
+                  (o.kind === 'summary' && o.source === 'agent' ? (
+                    <details className="text-xs text-zinc-600 dark:text-zinc-400">
+                      <summary className="cursor-pointer">Summary</summary>
+                      <p className="mt-1 whitespace-pre-wrap">{o.content_md}</p>
+                    </details>
+                  ) : (
+                    <p className="text-xs whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
+                      {o.content_md}
+                    </p>
+                  ))}
                 <p className="text-[11px] text-zinc-400">
+                  {o.step ? `Step ${o.step} · ` : ''}
                   {o.source === 'agent' ? 'From an agent' : 'Added by me'} · {ago(o.created_at)}
                 </p>
               </div>

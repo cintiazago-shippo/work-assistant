@@ -146,8 +146,10 @@ the runtime tracks the tree (`parent_run_id`).
   Tasks) hold the ticket, the whole approved plan with this step marked, its done-when and
   files, and where it works (repo, branch, start point, what its PR will target). The
   profile's prompt asks for only this step, tests, the repo's checks, small commits, a
-  clean worktree, a final summary — and in S3.5 **no push and no PR** (S3.6 adds them with
-  their approval card).
+  clean worktree, a final summary — and **no push and no PR**: it returns structured output
+  `{summary, pr_title (≤ 120), pr_body}` (`pr_body` fills the repo's PR template when there
+  is one, with the Jira key and the step), and the **app** pushes and opens the draft PR
+  after I approve its card (S3.6, M3-D28; F3 "S3.6"). Follow-up runs return the same shape.
 - **Scripted runtime**: a `tool: Bash` step with `exec: true` really runs the command in the
   worktree after the policy allowed it (tests and demos that commit).
 
@@ -226,7 +228,7 @@ merge (fixed in S3.5).
 | Read (files, Jira, GitHub, logs) | auto-allow |
 | Write inside run workspace (edit files, run tests) | auto-allow |
 | Shell commands outside allowlist | ask |
-| `git push`, open/update PR | ask (PRs always created as **draft**) |
+| `git push`, open/update PR | ask (PRs always created as **draft**). A task step's PR is pushed and opened **by the app** after its own card (S3.6, M3-D28), not by the agent |
 | Comment on PR / Jira / Slack, transition tickets | ask — **deny** on read-only servers (M2-D17: GitHub, Atlassian) |
 | Any change to a Jira ticket or comment on it, by any route (Atlassian MCP, `acli`/`jira` CLI, HTTP to `*.atlassian.net`) | **always ask, one action per approval**, even if a profile allowlist or a server's read-only hint matches; Atlassian MCP writes are denied while Atlassian is read-only (M3-D11, SEC-NFR-14). Detected by name: MCP tools of Atlassian/Jira servers (or naming Jira) with a write word; `acli`/`jira` commands without a read action; `curl`/`wget`/`http` to `*.atlassian.net` with a write method or a body. Runs never get Atlassian tokens (SEC-NFR-11), so a script can only reach Jira with credentials of its own |
 | Tools of read-only servers that don't read | deny (policy) + refused by the proxy |
