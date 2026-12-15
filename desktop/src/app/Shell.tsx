@@ -47,6 +47,9 @@ export function Shell({ modules }: { modules: FeatureModule[] }) {
   const current = modules.find((m) => location.pathname.startsWith(`/${m.path}`))
   const top = modules.filter((m) => !m.nav.bottom)
   const bottom = modules.filter((m) => m.nav.bottom)
+  const overlays = modules.flatMap((m) =>
+    (m.overlays ?? []).map((Overlay, i) => ({ id: `${m.id}-${i}`, Overlay })),
+  )
 
   return (
     <div className="flex h-full flex-col">
@@ -110,6 +113,9 @@ export function Shell({ modules }: { modules: FeatureModule[] }) {
         )}
       </div>
       <StatusBar />
+      {overlays.map(({ id, Overlay }) => (
+        <Overlay key={id} />
+      ))}
     </div>
   )
 }

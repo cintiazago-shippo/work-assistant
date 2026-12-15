@@ -281,6 +281,8 @@ class GitHubRateLimited(InvariantViolation):
 class JiraNotConnected(InvariantViolation):
     """Atlassian isn't connected or needs sign-in."""
 
+    code = "JIRA_NOT_CONNECTED"
+
 
 class McpToolError(Exception):
     """A tool answered with an error (``isError``)."""

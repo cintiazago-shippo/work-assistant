@@ -24,6 +24,10 @@ implementer profiles, approvals), F1 (Active tasks widget, DSH-FR-03 "New task")
 | M3-D9 | Repos | Found by scanning `~/dev/projects` (setting `WA_REPOS_ROOT`, D3) for git repos (top level and one level down); base branch = the remote's default. Suggestions rank repos by matching the ticket's text, components and labels to repo names, and repos used before for the same Jira project come first. |
 | M3-D10 | Jira import | Title, description (as markdown), status, type, priority, components, labels and link come from `JiraGateway` (S2.7, read-only). Acceptance criteria are taken from the description; no Jira writes in M3 (transitions are TSK-FR-11, P1). |
 | M3-D11 | **Jira guardrail** (your rule, 2026-12-14) | A Jira ticket is **never updated** (fields, transitions, assignee, links, worklogs) and **no comment is added** without my **explicit approval of that one action**. Agents: Atlassian MCP write tools and shell commands that reach Jira (`acli`, `jira`, HTTP to `*.atlassian.net`) always **ask** — even when a profile's allowlist matches — and are **denied** while Atlassian is read-only (today). The app: `JiraGateway` only reads; no automatic rule writes to Jira; a future write needs an approval card with the exact change or comment. No "approve all" or remembered approvals for Jira. SEC-NFR-14, 04 §5, F3. |
+| M3-D12 | Moving tasks (your answer, 2026-12-15) | On the board a card moves by **drag and drop** or with a ***Move to…*** menu (on the card and in the task header), so the keyboard can do it too. |
+| M3-D13 | New task shortcut (your answer) | **⌘N / Ctrl+N** opens New task on the **Tasks page and the dashboard** only (08: ⌘N = new item in the current section). |
+| M3-D14 | Tabs before their slices (your answer) | The task page has all five tabs from S3.3: Plan shows the ticket, Progress an empty state, Agents the task's runs, Outcomes and Notes work. |
+| M3-D15 | When repos are picked (your answer) | **Step 2 of the New task dialog** (Skip allowed), and from the task header any time. |
 
 ## Slices (one PR each, in order)
 

@@ -39,6 +39,7 @@ async def test_tsk_fr_01_create_a_task_from_a_jira_key(
 ) -> None:
     not_yet = await client.post(TASKS, json={"jira_key": "CET-88"})
     assert not_yet.status_code == 409  # Atlassian isn't connected yet
+    assert not_yet.json()["code"] == "JIRA_NOT_CONNECTED"
     await connected(client)
 
     created = await client.post(TASKS, json={"jira_key": "cet-88"})

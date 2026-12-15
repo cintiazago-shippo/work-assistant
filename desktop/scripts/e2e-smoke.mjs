@@ -1,7 +1,7 @@
 // Smoke test of the built app: launches Electron, lets it start the real backend, and checks
 // the shell. Uses WA_DATABASE_URL (skips Docker). Linux CI: run under xvfb-run.
 //   npm run build && WA_DATABASE_URL=... npm run e2e
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -37,6 +37,22 @@ writeFileSync(
     },
   }),
 )
+// Two git repos under the repos root for the Tasks repo picker (S3.3, TSK-FR-02).
+const reposRoot = mkdtempSync(join(tmpdir(), 'wa-e2e-repos-'))
+for (const name of ['manifestService', 'rating']) {
+  const repo = join(reposRoot, name)
+  mkdirSync(repo)
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.email=e2e@example.com', '-c', 'user.name=e2e', ...args], {
+      cwd: repo,
+      stdio: 'ignore',
+    })
+  git('init', '-q', '-b', 'main')
+  writeFileSync(join(repo, 'README.md'), name)
+  git('add', 'README.md')
+  git('commit', '-q', '-m', 'init')
+}
+
 // WA_E2E_EXECUTABLE: test the packaged app (bundled backend) instead of the dev build.
 const executablePath = process.env.WA_E2E_EXECUTABLE
 // A fake GitHub (REST + MCP) and a fake `gh` that prints the token it accepts (S2.6),
@@ -85,6 +101,7 @@ const app = await electron.launch({
     ...process.env,
     WA_DATABASE_URL: databaseUrl,
     WA_E2E: '1',
+    WA_REPOS_ROOT: reposRoot,
     CLAUDE_CONFIG_DIR: claudeConfigDir,
     ...(fakeGitHubUrl
       ? {
@@ -458,6 +475,59 @@ try {
       .waitFor({ timeout: 15_000 })
     check(true, 'a todo added from Claude Code appears live, marked "via Claude Code"')
     await screenshot(window, 'todos-from-claude-code.png')
+
+    // Tasks (S3.3, M3 "done when"): from the dashboard, a task from a Jira key (read from
+    // the fake Atlassian signed in above), pick a suggested repo, see it on the board.
+    await window.keyboard.press(`${modifier}+1`)
+    await window.getByRole('heading', { level: 1, name: 'Dashboard' }).waitFor()
+    await window.getByRole('button', { name: /^New task/ }).click()
+    const newTask = window.getByRole('dialog', { name: 'New task' })
+    await newTask.getByRole('textbox', { name: 'Jira key or title' }).fill('CET-88')
+    await newTask.getByRole('button', { name: 'Create task' }).click()
+    const picker = window.getByRole('dialog', { name: 'Pick the repos' })
+    const suggested = picker.getByRole('list', { name: 'Suggested repos' })
+    await suggested.getByText('Matches component manifests').waitFor({ timeout: 30_000 })
+    check(true, 'a task is created from CET-88 and manifestService is suggested for it')
+    await screenshot(window, 'tasks-repo-picker.png')
+    await suggested.getByRole('checkbox', { name: 'manifestService' }).check()
+    await picker.getByRole('button', { name: 'Save repos' }).click()
+    await window.getByRole('link', { name: /CET-88 in Jira/ }).waitFor()
+    await window.getByText('manifestService', { exact: true }).waitFor()
+    check(true, 'the repo is saved and the task opens')
+
+    // A manual task too, so the board has more than one column in use.
+    await window.keyboard.press(`${modifier}+3`)
+    await window.getByRole('heading', { level: 1, name: 'Tasks' }).waitFor()
+    await window.keyboard.press(`${modifier}+n`)
+    await newTask.getByRole('textbox', { name: 'Jira key or title' }).fill('Spike: cache warm-up')
+    await newTask.getByRole('button', { name: 'Create task' }).click()
+    await picker.getByRole('button', { name: 'Skip' }).click()
+    const card = window.getByRole('listitem', { name: /^CET-88 / })
+    await window
+      .getByRole('region', { name: 'Backlog' })
+      .getByRole('listitem', { name: /^CET-88 / })
+      .waitFor()
+    await card.getByText('manifestService').waitFor()
+    check(true, 'the task is on the board in Backlog with its repo')
+    await card.getByRole('button', { name: 'Move CET-88' }).click()
+    await window.getByRole('menuitem', { name: 'Move to In progress' }).click()
+    await window
+      .getByRole('region', { name: 'In progress' })
+      .getByRole('listitem', { name: /^CET-88 / })
+      .waitFor()
+    check(true, 'Move to… moves it to In progress')
+    await screenshot(window, 'tasks-board.png')
+
+    await card.getByRole('link').click()
+    await window.getByRole('tab', { name: 'Plan' }).waitFor()
+    await screenshot(window, 'tasks-detail.png')
+    await window.keyboard.press(`${modifier}+1`)
+    await window
+      .getByRole('list', { name: 'Active tasks' })
+      .getByText(/partner instrumentation/)
+      .waitFor()
+    check(true, 'the dashboard lists it under Active tasks')
+    await screenshot(window, 'dashboard-active-tasks.png')
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }

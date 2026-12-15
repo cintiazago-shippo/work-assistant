@@ -27,7 +27,7 @@ Nav order: Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance, Sett
 | `⌘1…⌘7` | Jump to section (Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance) |
 | `⌘,` | Settings |
 | `⌘⇧T` (global) | Quick-add todo from anywhere (even app in background) |
-| `⌘N` | New item in current section |
+| `⌘N` | New item in current section (Tasks and the dashboard: New task, M3-D13) |
 | `⌘⇧A` | Open "Waiting for you" (approvals) |
 | `⌘⇧E` | End-of-day review |
 
