@@ -266,6 +266,9 @@ function PlanView({
   const [notes, setNotes] = useState<string | null>(null)
   const repoName = (path: string) => task.repos.find((r) => r.path === path)?.name ?? path
   const busy = !!task.planner_run_id
+  // Once a step has started the plan is fixed (S3.5).
+  const locked = task.steps.length > 0
+  const lockedWhy = locked ? 'A step has started: the plan can no longer change' : undefined
 
   return (
     <div className="space-y-5">
@@ -285,10 +288,15 @@ function PlanView({
           {ago(plan.created_at)}
         </span>
         <span className="flex-1" />
-        <Button onClick={onEdit} disabled={busy}>
+        <Button onClick={onEdit} disabled={busy || locked} title={lockedWhy}>
           Edit
         </Button>
-        <Button variant="ghost" onClick={() => setNotes('')} disabled={busy || notes !== null}>
+        <Button
+          variant="ghost"
+          onClick={() => setNotes('')}
+          disabled={busy || locked || notes !== null}
+          title={lockedWhy}
+        >
           Re-plan with my notes
         </Button>
         {!plan.approved_at && (

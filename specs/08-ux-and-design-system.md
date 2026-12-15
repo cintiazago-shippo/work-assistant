@@ -20,6 +20,11 @@ Status: Draft
 ```
 Nav order: Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance, Settings.
 
+**Right panel** (as built in S3.5): the header button opens and closes it. A page puts its
+details there with `<DetailsPanel>` (`src/shared/ui/DetailsPanel.tsx`, a portal into the
+panel); while a page shows something the panel opens (22 rem wide), otherwise it says what
+appears there. First user: the task's Progress tab (a step's live log, approvals, follow-up).
+
 ## Keyboard-first
 | Shortcut | Action |
 |----------|--------|

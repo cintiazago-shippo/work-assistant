@@ -293,7 +293,7 @@ describe('task detail (F3 UI, M3-D14)', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Plan' }))
     await userEvent.keyboard('{ArrowRight}')
     expect(screen.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('No steps yet')).toBeInTheDocument()
+    expect(screen.getByText('No plan yet')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: /Agents/ }))
     expect(await screen.findByRole('link', { name: 'Step 1 · cache keys' })).toHaveAttribute(

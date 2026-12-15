@@ -1,5 +1,6 @@
 """Plan steps at work (TSK-FR-04, 05, 08; M3-D1, D2, D19, D24, D25)."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -52,6 +53,15 @@ def planned(*, approve: bool = True, jira: bool = True) -> Task:
     return t
 
 
+def status(task: Task) -> TaskStatus:
+    """(A call, so mypy doesn't keep an earlier ``status`` narrowed.)"""
+    return task.status
+
+
+def queue(task: Task) -> tuple[int, ...]:
+    return task.step_queue
+
+
 def test_m3_d1_branch_names() -> None:
     assert slug("Key the rate cache by carrier & service level!") == "key-the-rate-cache-by-carrier"
     assert (
@@ -64,7 +74,7 @@ def test_m3_d1_branch_names() -> None:
 
 def test_tsk_fr_04_the_first_step_starts_from_the_base_branch_and_the_task_moves() -> None:
     t = planned()
-    assert t.status is TaskStatus.PLANNING  # M3-D19: approving kept it there
+    assert status(t) is TaskStatus.PLANNING  # M3-D19: approving kept it there
 
     assert t.check_can_start_step(1) == ("wa/CET-102-1-key-the-rate-cache-by-carrier", None)
     t.step_started(1, "run_1", LATER)
@@ -72,13 +82,13 @@ def test_tsk_fr_04_the_first_step_starts_from_the_base_branch_and_the_task_moves
     step = t.step_run(1)
     assert step is not None
     assert (step.status, step.run_ids, step.start_point) == (StepStatus.RUNNING, ("run_1",), None)
-    assert t.status is TaskStatus.IN_PROGRESS
+    assert status(t) is TaskStatus.IN_PROGRESS
     assert "run_1" in t.active_run_ids
     events = t.pull_events()
     assert [type(e) for e in events] == [StepStarted, TaskStatusChanged]
-    assert events[0].activity().summary == (
-        "Step 1 started: CET-102 — Key the rate cache by carrier"
-    )
+    started = events[0]
+    assert isinstance(started, StepStarted)
+    assert started.activity().summary == ("Step 1 started: CET-102 — Key the rate cache by carrier")
 
 
 def test_m3_d2_a_step_starts_from_the_earlier_step_in_its_repo_once_it_is_done() -> None:
@@ -114,10 +124,11 @@ def test_steps_need_an_approved_plan_and_an_idle_step() -> None:
 def test_the_plan_is_locked_once_a_step_started() -> None:
     t = planned()
     t.step_started(1, "run_1", NOW)
-    for change in (
+    changes: list[Callable[[], None]] = [
         lambda: t.edit_plan(PlanDraft(steps=(StepDraft("x", repo="api"),)), LATER),
         t.check_can_plan,
-    ):
+    ]
+    for change in changes:
         with pytest.raises(InvariantViolation) as locked:
             change()
         assert locked.value.code == "PLAN_LOCKED"
@@ -188,14 +199,14 @@ def test_m3_d24_start_all_runs_the_steps_one_after_another() -> None:
     assert t.step_queue == (1, 2, 3)
     assert t.queue_context_ids == ("doc_1",)
     t.step_started(1, "run_1", NOW)
-    assert t.step_queue == (2, 3)
+    assert queue(t) == (2, 3)
     assert t.step_status(2) is StepStatus.QUEUED
 
     assert t.step_run_finished("run_1", LATER, status=StepStatus.DONE) == 2
     t.step_started(2, "run_2", LATER)
     assert t.step_run_finished("run_2", LATER, status=StepStatus.DONE) == 3
     t.step_started(3, "run_3", LATER)
-    assert t.step_queue == ()
+    assert queue(t) == ()
     assert t.step_run_finished("run_3", LATER, status=StepStatus.DONE) is None
 
 
@@ -225,9 +236,9 @@ def test_start_all_skips_done_steps_and_can_be_stopped() -> None:
     assert running.value.code == "STEP_RUNNING"
     t.step_run_finished("run_1", NOW, status=StepStatus.DONE)
     assert t.queue_steps(None, NOW) == 2
-    assert t.step_queue == (2, 3)
+    assert queue(t) == (2, 3)
     t.stop_queue(LATER)
-    assert t.step_queue == ()
+    assert queue(t) == ()
 
 
 def test_tsk_fr_05_the_acceptance_checklist_is_ticked_by_hand() -> None:

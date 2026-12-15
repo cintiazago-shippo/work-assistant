@@ -169,6 +169,28 @@ describe('Plan tab (TSK-FR-03)', () => {
     expect(await screen.findByText('Re-planning')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled()
   })
+
+  it('S3.5: is locked once a step has started', async () => {
+    const plan = makePlan({ approved_at: '2026-12-15T12:30:00Z' })
+    const step = {
+      n: 1,
+      branch: 'wa/CET-88-1-x',
+      start_point: null,
+      status: 'running' as const,
+      run_ids: ['r9'],
+      run_id: 'r9',
+      started_at: '2026-12-15T13:00:00Z',
+      finished_at: null,
+      cost_usd: 0,
+      summary: null,
+      reason: null,
+    }
+    start(makeTask('1', 'Manifests', { ...base, plan, steps: [step] }))
+    const edit = await screen.findByRole('button', { name: 'Edit' })
+    expect(edit).toBeDisabled()
+    expect(edit).toHaveAttribute('title', 'A step has started: the plan can no longer change')
+    expect(screen.getByRole('button', { name: 'Re-plan with my notes' })).toBeDisabled()
+  })
 })
 
 describe('plan lines on cards', () => {

@@ -1,5 +1,5 @@
 /** A fake Tasks backend (S3.1–S3.4 endpoints) for page tests. */
-import type { Plan, Task } from '@/modules/tasks/api'
+import type { Approval, Plan, StepRun, Task } from '@/modules/tasks/api'
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -24,6 +24,9 @@ export function makeTask(id: string, title: string, extra: Partial<Task> = {}): 
     planner_run_id: null,
     planning_error: null,
     context: [],
+    steps: [],
+    step_queue: [],
+    cost_usd: 0,
     created_at: '2026-12-14T15:00:00Z',
     updated_at: '2026-12-14T15:00:00Z',
     version: 1,
@@ -74,6 +77,7 @@ export function makePlan(extra: Partial<Plan> = {}): Plan {
     source: 'r1',
     created_at: '2026-12-15T12:00:00Z',
     approved_at: null,
+    checked: [],
     ...extra,
   }
 }
@@ -104,6 +108,90 @@ export function fakeTasks(initial: Task[] = []) {
     /** Context links that can't be read now (titles), for CONTEXT_UNREADABLE. */
     unreadable: new Set<string>(),
     repos: REPOS,
+    /** Pending approvals of agent runs, by run id (S3.5). */
+    approvals: new Map<string, Approval[]>(),
+  }
+
+  /** A step's run ends (what the agents' events would do, S3.5). */
+  const finishStep = (taskId: string, n: number, status: StepRun['status'], text?: string) => {
+    const task = state.tasks.find((t) => t.id === taskId)
+    if (!task) throw new Error('no task')
+    const step = task.steps.find((s) => s.n === n)
+    if (!step) throw new Error('no step')
+    const steps = task.steps.map((s) =>
+      s.n === n
+        ? {
+            ...s,
+            status,
+            finished_at: new Date().toISOString(),
+            summary: status === 'done' ? (text ?? s.summary) : s.summary,
+            reason: status === 'done' ? null : (text ?? 'failed'),
+          }
+        : s,
+    )
+    const active = task.active_run_ids.filter((r) => r !== step.run_id)
+    const [next, ...rest] = status === 'done' ? task.step_queue : []
+    save(task, {
+      steps,
+      active_run_ids: active,
+      step_queue: status === 'done' ? task.step_queue : [],
+    })
+    if (next !== undefined) {
+      const current = state.tasks.find((t) => t.id === taskId)
+      if (current) startStep(current, next, rest)
+    }
+  }
+
+  const startStep = (task: Task, n: number, queue: number[] = task.step_queue) => {
+    const plan = task.plan
+    const planStep = plan?.steps.find((s) => s.n === n)
+    if (!plan || !planStep) return problem(404, 'NOT_FOUND', `no step ${n}`)
+    if (!plan.approved_at) {
+      return problem(409, 'PLAN_NOT_APPROVED', 'approve the plan before starting its steps')
+    }
+    const earlier = plan.steps.filter((s) => s.n < n && s.repo_path === planStep.repo_path).at(-1)
+    const before = earlier && task.steps.find((s) => s.n === earlier.n)
+    if (earlier && before?.status !== 'done') {
+      return problem(
+        409,
+        'STEP_NOT_READY',
+        `step ${earlier.n} isn't done yet: step ${n} starts from its branch`,
+      )
+    }
+    const runId = `r${state.nextId++}`
+    const existing = task.steps.find((s) => s.n === n)
+    const key = task.jira?.key ?? 'task'
+    const step: StepRun = existing
+      ? {
+          ...existing,
+          status: 'running',
+          run_ids: [...existing.run_ids, runId],
+          run_id: runId,
+          finished_at: null,
+          reason: null,
+        }
+      : {
+          n,
+          branch: `wa/${key}-${n}-${planStep.title.toLowerCase().split(' ').slice(0, 3).join('-')}`,
+          start_point: before?.branch ?? null,
+          status: 'running',
+          run_ids: [runId],
+          run_id: runId,
+          started_at: new Date().toISOString(),
+          finished_at: null,
+          cost_usd: 0.64,
+          summary: null,
+          reason: null,
+        }
+    return json(
+      save(task, {
+        steps: [...task.steps.filter((s) => s.n !== n), step].sort((a, b) => a.n - b.n),
+        active_run_ids: [...task.active_run_ids, runId],
+        step_queue: queue.filter((q) => q !== n),
+        status:
+          task.status === 'planning' || task.status === 'backlog' ? 'in_progress' : task.status,
+      }),
+    )
   }
 
   const save = (task: Task, change: Partial<Task>) => {
@@ -205,6 +293,15 @@ export function fakeTasks(initial: Task[] = []) {
       )
       return json({})
     }
+    const answer = /^\/api\/v1\/agents\/runs\/([^/]+)\/approvals\/([^/:]+):answer$/.exec(path)
+    if (answer) {
+      const [, runId = '', approvalId] = answer
+      state.approvals.set(
+        runId,
+        (state.approvals.get(runId) ?? []).filter((a) => a.id !== approvalId),
+      )
+      return json({})
+    }
     const run = /^\/api\/v1\/agents\/runs\/([^/]+)$/.exec(path)
     if (run) {
       return json({
@@ -215,7 +312,7 @@ export function fakeTasks(initial: Task[] = []) {
         workspace: {},
         status: 'running',
         status_reason: null,
-        approvals: [],
+        approvals: state.approvals.get(run[1] ?? '') ?? [],
         cost_usd: 0.64,
         max_cost_usd: 5,
         turns: 3,
@@ -384,6 +481,31 @@ export function fakeTasks(initial: Task[] = []) {
       })
       return json(save(task, { plan }))
     }
+    const stepPath = /^\/steps\/(\d+):(start|follow-up)$/.exec(rest ?? '')
+    if (stepPath && stepPath[2] === 'start') return startStep(task, Number(stepPath[1]))
+    if (stepPath && stepPath[2] === 'follow-up') {
+      const n = Number(stepPath[1])
+      const step = task.steps.find((s) => s.n === n)
+      if (!step) return problem(409, 'STEP_NOT_STARTED', `step ${n} hasn't run yet`)
+      if (step.status === 'running' || step.status === 'waiting') return json(task)
+      return startStep(task, n)
+    }
+    if (rest === '/steps:start-all') {
+      const remaining = (task.plan?.steps ?? [])
+        .map((s) => s.n)
+        .filter((n) => task.steps.find((s) => s.n === n)?.status !== 'done')
+      const [first, ...queue] = remaining
+      if (first === undefined) return problem(409, 'STEPS_DONE', 'every step is done')
+      return startStep(task, first, queue)
+    }
+    if (rest === '/steps:stop-queue') return json(save(task, { step_queue: [] }))
+    const criterion = /^\/plan\/criteria\/(\d+)$/.exec(rest ?? '')
+    if (criterion && task.plan) {
+      const index = Number(criterion[1])
+      const others = (task.plan.checked ?? []).filter((i) => i !== index)
+      const checked = body?.['checked'] ? [...others, index].sort() : others
+      return json(save(task, { plan: { ...task.plan, checked } }))
+    }
     if (rest === '/plan:approve' && task.plan) {
       return json(save(task, { plan: { ...task.plan, approved_at: new Date().toISOString() } }))
     }
@@ -394,5 +516,5 @@ export function fakeTasks(initial: Task[] = []) {
     return problem(404, 'NOT_FOUND', `unexpected ${method} ${path}`)
   }
 
-  return { state, fetch }
+  return { state, fetch, finishStep }
 }

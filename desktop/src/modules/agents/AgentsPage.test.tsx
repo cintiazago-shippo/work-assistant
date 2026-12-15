@@ -83,6 +83,8 @@ function run(id: string, extra: Partial<Run> = {}): Run {
     version: 2,
     mcp_servers: [],
     context_docs: [],
+    continues_id: null,
+    resumed: false,
     ...extra,
   }
 }
@@ -261,6 +263,7 @@ describe('Agents', () => {
         title: null,
         repo_path: '/Users/cintia/dev/projects/api',
         mcp_servers: ['github', 'newrelic'],
+        resume: false,
       },
     })
   })
