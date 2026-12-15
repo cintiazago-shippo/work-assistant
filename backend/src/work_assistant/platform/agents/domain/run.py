@@ -61,6 +61,20 @@ class RepoRef:
     base_branch: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class RunDocument:
+    """A context document a run was given (S3.4b): kept on the run as its audit."""
+
+    file_name: str
+    title: str
+    kind: str
+    source: str | None
+    size: int
+    #: "characters" or "bytes"
+    unit: str
+
+
+MAX_RUN_DOCUMENTS = 20
 MAX_RUN_REPOS = 5
 MAX_OUTPUT_BYTES = 200_000
 
@@ -76,6 +90,9 @@ class Workspace:
     path: str | None = None
     #: Read-only workspaces: the repositories after the first (``repo_path``).
     extra_repos: tuple[RepoRef, ...] = ()
+    #: What a new ``branch`` starts from (another local branch, S3.5 / M3-D2); ``None``:
+    #: the base branch.
+    start_point: str | None = None
 
     def __post_init__(self) -> None:
         git = (WorkspaceKind.GIT_WORKTREE, WorkspaceKind.GIT_WORKTREE_READONLY)
@@ -85,6 +102,8 @@ class Workspace:
             raise InvalidValue("only a read-only workspace reads several repositories")
         if 1 + len(self.extra_repos) > MAX_RUN_REPOS:
             raise InvalidValue(f"at most {MAX_RUN_REPOS} repositories per run")
+        if (self.branch or self.start_point) and self.kind is not WorkspaceKind.GIT_WORKTREE:
+            raise InvalidValue("only a git worktree run takes a branch")
 
     @property
     def repos(self) -> tuple[RepoRef, ...]:
@@ -149,6 +168,8 @@ class RunStatusChanged(DomainEvent):
     event_type: ClassVar[str] = "Agents.RunStatusChanged"
     status: RunStatus
     reason: str | None = None
+    #: The item the run works for, so its module can follow it live (S3.5).
+    owner: WorkItemRef | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -240,6 +261,9 @@ class AgentRun(AggregateRoot[AgentRunId]):
         finished_at: datetime | None = None,
         mcp_servers: tuple[str, ...] = (),
         output: dict[str, object] | None = None,
+        context_docs: tuple[RunDocument, ...] = (),
+        continues_id: AgentRunId | None = None,
+        resume_session: str | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -264,6 +288,12 @@ class AgentRun(AggregateRoot[AgentRunId]):
         self.mcp_servers = mcp_servers
         #: What the run returned when its profile has an output schema (M3-D6).
         self.output = output
+        #: The context documents it was given (S3.4b), in its context folder.
+        self.context_docs = context_docs
+        #: The finished run whose worktree this one took over (S3.5).
+        self.continues_id = continues_id
+        #: The runtime session it continues (M3-D25); ``None`` starts a new conversation.
+        self.resume_session = resume_session
 
     @classmethod
     def queue(
@@ -278,12 +308,17 @@ class AgentRun(AggregateRoot[AgentRunId]):
         owner: WorkItemRef | None = None,
         parent_id: AgentRunId | None = None,
         mcp_servers: Sequence[str] = (),
+        context_docs: Sequence[RunDocument] = (),
+        continues_id: AgentRunId | None = None,
+        resume_session: str | None = None,
     ) -> "AgentRun":
         title = " ".join(title.split())
         if not title or len(title) > MAX_TITLE:
             raise InvalidValue(f"title must be 1-{MAX_TITLE} characters")
         if not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS:
             raise InvalidValue(f"instructions must be 1-{MAX_INSTRUCTIONS} characters")
+        if len(context_docs) > MAX_RUN_DOCUMENTS:
+            raise InvalidValue(f"at most {MAX_RUN_DOCUMENTS} context documents per run")
         run = cls(
             AgentRunId.new(),
             profile=profile,
@@ -296,6 +331,9 @@ class AgentRun(AggregateRoot[AgentRunId]):
             created_at=at,
             parent_id=parent_id,
             mcp_servers=_server_names(mcp_servers),
+            context_docs=tuple(context_docs),
+            continues_id=continues_id,
+            resume_session=resume_session,
         )
         run._record(
             RunQueued(aggregate_id=str(run.id), occurred_at=at, profile=profile, title=title)
@@ -403,8 +441,23 @@ class AgentRun(AggregateRoot[AgentRunId]):
             base_branch=old.base_branch,
             branch=old.branch,
             extra_repos=old.extra_repos,
+            start_point=old.start_point,
         )
         return old
+
+    def hand_over_workspace(self) -> Workspace:
+        """Give this finished run's worktree to the run that continues it (S3.5): this run
+        no longer owns it, so discarding this run's workspace can't remove it."""
+        if not self.status.is_finished:
+            raise InvariantViolation(
+                f"this run is {self.status}: only a finished run's worktree can be reused",
+                code="RUN_NOT_FINISHED",
+            )
+        if self.workspace.kind is not WorkspaceKind.GIT_WORKTREE or not self.workspace.path:
+            raise InvariantViolation(
+                "this run's worktree is gone: start a new run", code="WORKSPACE_GONE"
+            )
+        return self.discard_workspace()
 
     def interrupt(self, at: datetime) -> None:
         """The app stopped while the run was active."""
@@ -438,7 +491,11 @@ class AgentRun(AggregateRoot[AgentRunId]):
         self.status, self.status_reason = status, reason
         self._record(
             RunStatusChanged(
-                aggregate_id=str(self.id), occurred_at=at, status=status, reason=reason
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                status=status,
+                reason=reason,
+                owner=self.owner,
             )
         )
 
@@ -451,6 +508,8 @@ class RunEventKind:
     THINKING: ClassVar[str] = "thinking_summary"
     TOOL_CALL: ClassVar[str] = "tool_call"
     TOOL_RESULT: ClassVar[str] = "tool_result"
+    #: The context documents the run was given (S3.4b).
+    CONTEXT: ClassVar[str] = "context"
     APPROVAL_REQUESTED: ClassVar[str] = "approval_requested"
     APPROVAL_RESOLVED: ClassVar[str] = "approval_resolved"
     USER_MESSAGE: ClassVar[str] = "user_message"
@@ -464,6 +523,7 @@ class RunEventKind:
         {
             "message", "thinking_summary", "tool_call", "tool_result", "approval_requested",
             "approval_resolved", "user_message", "cost_update", "status_changed", "outcome",
+            "context",
             "error", "warning",
         }
     )  # fmt: skip

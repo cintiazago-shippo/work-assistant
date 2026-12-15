@@ -6,25 +6,38 @@ Modules start runs for their items (Tasks → implementer, Reviews → pr-review
 
 from typing import Protocol
 
-from work_assistant.platform.agents.application.use_cases import RunView, StartRun
+from work_assistant.platform.agents.application.use_cases import (
+    RunView,
+    SendMessage,
+    StartRun,
+)
 from work_assistant.platform.agents.domain.run import (
     ApprovalRequested,
     RepoRef,
+    RunDocument,
     RunFinished,
     RunStatus,
+    RunStatusChanged,
 )
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
+    "AGENT_CANCEL",
+    "AGENT_MESSAGE",
     "AGENT_RUN",
     "AGENT_RUNS",
+    "AgentCancel",
+    "AgentMessage",
     "AgentRun",
     "AgentRuns",
     "ApprovalRequested",
     "RepoRef",
+    "RunDocument",
     "RunFinished",
     "RunStatus",
+    "RunStatusChanged",
     "RunView",
+    "SendMessage",
     "StartRun",
 ]
 
@@ -45,3 +58,21 @@ class AgentRun(Protocol):
 
 
 AGENT_RUN = FacadeKey[AgentRun]("agents.get_run")
+
+
+class AgentMessage(Protocol):
+    async def __call__(self, cmd: SendMessage) -> None:
+        """A follow-up for a working run (it must be running or waiting for approval)."""
+        ...
+
+
+AGENT_MESSAGE = FacadeKey[AgentMessage]("agents.send_message")
+
+
+class AgentCancel(Protocol):
+    async def __call__(self, run_id: str) -> RunView:
+        """Cancel a run (nothing happens if it already finished)."""
+        ...
+
+
+AGENT_CANCEL = FacadeKey[AgentCancel]("agents.cancel_run")

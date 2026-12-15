@@ -1,7 +1,19 @@
 """This module's dependency container: wires its adapters to its ports."""
 
+from pathlib import Path
+from typing import ClassVar
+
 from dependency_injector import containers, providers
 
+from work_assistant.modules.tasks.application.context import (
+    AddContextFileHandler,
+    AddContextLinkHandler,
+    PreviewContextHandler,
+    ReadContextAgainHandler,
+    RemoveContextHandler,
+    RunContextBuilder,
+)
+from work_assistant.modules.tasks.application.steps import StepsService
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcomeHandler,
     ApprovePlanHandler,
@@ -18,7 +30,9 @@ from work_assistant.modules.tasks.application.use_cases import (
     SetTaskReposHandler,
 )
 from work_assistant.modules.tasks.infrastructure.agent_runs import PlatformAgentRuns
+from work_assistant.modules.tasks.infrastructure.context_store import FileContextStore
 from work_assistant.modules.tasks.infrastructure.jira import IntegrationsJiraTickets
+from work_assistant.modules.tasks.infrastructure.link_reader import IntegrationsLinkReader
 from work_assistant.modules.tasks.infrastructure.repo_scanner import GitRepoScanner
 from work_assistant.modules.tasks.infrastructure.repository import SqlTasksUnitOfWork
 
@@ -58,11 +72,38 @@ class TasksContainer(containers.DeclarativeContainer):
     )
 
     agent_runs = providers.Singleton(PlatformAgentRuns, facades=core.facades)
+    link_reader = providers.Singleton(IntegrationsLinkReader, facades=core.facades)
+    context_store = providers.Singleton(
+        FileContextStore, data_dir=providers.Callable(Path, core.config.provided["data_dir"])
+    )
+    _context_deps: ClassVar[dict[str, object]] = {
+        "uow": unit_of_work.provider,
+        "clock": core.clock,
+        "reader": link_reader,
+        "store": context_store,
+    }
+    run_context = providers.Factory(RunContextBuilder, **_context_deps)
+    add_context_link = providers.Factory(AddContextLinkHandler, **_context_deps)
+    add_context_file = providers.Factory(AddContextFileHandler, **_context_deps)
+    remove_context = providers.Factory(RemoveContextHandler, **_context_deps)
+    read_context_again = providers.Factory(ReadContextAgainHandler, **_context_deps)
+    preview_context = providers.Factory(PreviewContextHandler, **_context_deps)
     plan_task = providers.Factory(
-        PlanTaskHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
+        PlanTaskHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        runs=agent_runs,
+        context=run_context,
     )
     run_finished = providers.Factory(
         RunFinishedHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
+    )
+    steps = providers.Factory(
+        StepsService,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        runs=agent_runs,
+        context=run_context,
     )
     edit_plan = providers.Factory(EditPlanHandler, uow=unit_of_work.provider, clock=core.clock)
     approve_plan = providers.Factory(

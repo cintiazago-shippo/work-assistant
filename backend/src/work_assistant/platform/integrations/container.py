@@ -45,6 +45,7 @@ from work_assistant.platform.integrations.infrastructure.repository import (
 )
 from work_assistant.platform.integrations.infrastructure.secrets import KeychainSecretStore
 from work_assistant.platform.integrations.infrastructure.tool_caller import OAuthMcpToolCaller
+from work_assistant.platform.integrations.infrastructure.web_pages import HttpWebPages
 
 
 class IntegrationsContainer(containers.DeclarativeContainer):
@@ -124,6 +125,7 @@ class IntegrationsContainer(containers.DeclarativeContainer):
     }
     atlassian_status = providers.Factory(AtlassianStatusHandler, **_atlassian_deps)
     connect_atlassian = providers.Factory(ConnectAtlassianHandler, **_atlassian_deps)
+    web_pages = providers.Singleton(HttpWebPages)
     jira = providers.Singleton(
         JiraService,
         uow=unit_of_work.provider,

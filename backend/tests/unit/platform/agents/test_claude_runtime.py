@@ -97,6 +97,22 @@ async def test_options_use_only_our_policy_and_the_login_token(tmp_path: Path) -
     assert "Run make check before committing." in clients[0].queries[0]
 
 
+async def test_m3_d25_a_follow_up_run_resumes_the_session_with_only_the_message(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "CLAUDE.md").write_text("Run make check before committing.")
+    clients: list[FakeClient] = []
+    runner = runner_with([[result()]], clients)
+
+    await runner.run(RecordingSession(workspace=str(tmp_path), resume_session="session-9"))
+
+    assert clients[0].options.resume == "session-9"
+    assert clients[0].queries[0] == "Fix the test"  # the conversation already has the rest
+    fresh: list[FakeClient] = []
+    await runner_with([[result()]], fresh).run(RecordingSession(workspace=str(tmp_path)))
+    assert fresh[0].options.resume is None
+
+
 async def test_an_api_key_is_passed_as_such() -> None:
     clients: list[FakeClient] = []
     key = ClaudeCredential("api_key", "sk-ant-api03-x", "environment")

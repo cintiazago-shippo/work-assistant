@@ -11,7 +11,7 @@ from work_assistant.modules.tasks.container import TasksContainer
 from work_assistant.modules.tasks.domain.task import EVENT_TYPES
 from work_assistant.modules.tasks.infrastructure.tables import metadata
 from work_assistant.modules.tasks.interface.router import build_router
-from work_assistant.platform.agents.api import RunFinished
+from work_assistant.platform.agents.api import RunFinished, RunStatus, RunStatusChanged
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.module import EventSubscription, Module
@@ -42,6 +42,12 @@ class TasksModule(Module[TasksContainer]):
                 plan=container.plan_task(),
                 edit_plan=container.edit_plan(),
                 approve_plan=container.approve_plan(),
+                add_context_link=container.add_context_link(),
+                add_context_file=container.add_context_file(),
+                remove_context=container.remove_context(),
+                read_context_again=container.read_context_again(),
+                preview_context=container.preview_context(),
+                steps=container.steps(),
             )
         ]
 
@@ -50,13 +56,28 @@ class TasksModule(Module[TasksContainer]):
 
     def event_handlers(self, container: TasksContainer) -> Sequence[EventSubscription[Any]]:
         handler = container.run_finished()
+        steps = container.steps()
 
         async def on_run_finished(event: RunFinished) -> None:
             owner = event.owner
-            if owner is not None and owner.module == "tasks" and owner.type == "task":
+            if owner is None or owner.module != "tasks" or owner.type != "task":
+                return
+            # A step's run (S3.5), else the planner's.
+            if not await steps.run_finished(owner.id, event.aggregate_id):
                 await handler(owner.id, event.aggregate_id)
 
-        return [EventSubscription(RunFinished, on_run_finished)]
+        async def on_run_status(event: RunStatusChanged) -> None:
+            owner = event.owner
+            if owner is None or owner.module != "tasks" or owner.type != "task":
+                return
+            if event.status in (RunStatus.WAITING_APPROVAL, RunStatus.RUNNING):
+                waiting = event.status is RunStatus.WAITING_APPROVAL
+                await steps.run_status_changed(owner.id, event.aggregate_id, waiting=waiting)
+
+        return [
+            EventSubscription(RunFinished, on_run_finished),
+            EventSubscription(RunStatusChanged, on_run_status),
+        ]
 
 
 MODULE = TasksModule()

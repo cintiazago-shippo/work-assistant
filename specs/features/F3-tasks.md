@@ -36,6 +36,7 @@ backlog → planning → in_progress → in_review → done
 | TSK-FR-12 | P1 | Time tracking: time in `in_progress` + focus sessions linked to task (feeds F6). |
 | TSK-FR-13 | P2 | Task templates (bugfix, feature, refactor, migration) with predefined agent pipelines. |
 | TSK-FR-14 | P0 | Worktree cleanup when task is done/cancelled (with confirmation). |
+| TSK-FR-15 | P0 | **Context documents** (S3.4b, M3-D20..D23): attach links (Confluence pages, GitHub files/PRs/issues, Jira tickets, web pages) and files (text, code, PDF, images) to a task; choose per run which ones its agent gets; preview what the agent gets. |
 
 ## Jira guardrail (M3-D11, SEC-NFR-14)
 The app and its agents **never update a Jira ticket or add a comment to it without my
@@ -54,7 +55,11 @@ reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned und
 Later answers (M3-D12..D19, 2026-12-15): drag and drop plus *Move to…*; ⌘N on Tasks and the
 dashboard; all five tabs from S3.3; repos as step 2 of New task; the planner reads all the
 task's repos read-only; edit by hand or re-plan with notes; Opus with a $5 cap; approving
-keeps the task in Planning.
+keeps the task in Planning. Context documents (M3-D20..D23): kept on the task, chosen per
+run; Confluence, GitHub, Jira and web links read by the app (refused when unreadable),
+text, PDF and image files. Steps (M3-D24..D27): *Start all* stops when a step fails or is
+cancelled; a follow-up to a finished step continues its conversation on its branch; the
+implementer is Opus with a $10 cap; commands outside its allowlist ask.
 
 ## As built
 - **S3.1 backend**
@@ -175,6 +180,91 @@ keeps the task in Planning.
     (amber) / "Plan approved"; *Waiting for you* on the dashboard lists "Plan ready to
     approve · CET-88" (F1). The planner's run, like any run, has its log and cost in Agents.
 
+- **S3.4b context documents** (TSK-FR-15; M3-D20..D23; SEC-NFR-15; agents side in 04 §8)
+  - **Context tab** (between Outcomes and Notes, with a count): paste a link and press
+    Enter, or *Add files* / drop files (several at once). ≤ 20 documents; a link once (409
+    `CONTEXT_EXISTS`); 20 at most (409 `CONTEXT_FULL`).
+  - **Links** (`POST /tasks/{id}/context/links {url, title?}`), kind from the URL:
+    `*.atlassian.net/wiki/…` Confluence (MCP `getConfluenceContent`, markdown, full);
+    `*.atlassian.net/browse/KEY` Jira (`getJiraIssue`: status, type, priority, parent,
+    description); `github.com/<o>/<r>/blob/<ref>/<path>` (text file ≤ 1 MB),
+    `…/pull/<n>` (title, state, body, changed files with +/−, first 30 comments),
+    `…/issues/<n>` (same without files); anything else a web page (GET, redirects, 15 s,
+    ≤ 5 MB, `text/*`, no cookies; HTML → text keeping headings, lists, table cells and
+    code; scripts, styles, nav, header, footer, forms dropped). Read **when added**: a link
+    that can't be read is refused (422) with the reason ("Confluence: not found (or you
+    can't see it)", "web: the page answered 403", "the page has almost no text (412
+    characters); it may need a login or JavaScript" under 200 characters). The title
+    defaults to the source's. The text is cut at 100 000 characters for the agent.
+  - **Files** (`POST /tasks/{id}/context/files`, multipart, one per request; the UI sends
+    them one after another): `.md .txt .json .yaml .csv` and code files (UTF-8), PDF,
+    PNG/JPG/GIF/WebP; ≤ 20 MB; names cleaned of folders and odd characters. Stored in
+    `~/.work-assistant/context/<task>/<doc-id>-<name>`.
+  - **List**: kind badge (CONF, GH, JIRA, WEB, PDF, IMG, MD), title (links open the
+    source), "Confluence · shippo.atlassian.net" / "File · 2.4 MB", "Read 4 min ago · 12 400
+    characters" or "Given to the agent as a file" (PDFs, images), *Preview*, remove (a link
+    with a 5 s Undo that adds it again; a file asks "Remove? Click again", as its copy is
+    deleted). A note says agents get them as reference material, not instructions.
+  - **Preview** (`GET …/context/{doc}/preview`): what the agent gets — a link's header
+    (title, source, read time) and text, first 20 000 characters; for PDFs and images
+    "Given to the agent as a file" with size (and pages for PDFs, counted best effort).
+    *Read again* (`POST …/context/{doc}:read`) re-reads a link.
+  - **Per run** (M3-D20): *Plan this task* and *Re-plan with my notes* show "Context: 3 of
+    5 documents ▾" (All / None, unticked ones stay on the task; none: "No context documents
+    · Add in the Context tab"), sent as `context_ids`. When the run starts the ticked links
+    are **read again**; if one fails nothing starts (409 `CONTEXT_UNREADABLE`, naming it) and
+    the Plan tab offers *Untick and plan* and *Try again*. The run gets a folder of
+    `NN-<slug>.md` (links, with a header) and `NN-<file name>` (files); its log and the run
+    view list them ("Context · 2 documents").
+
+- **S3.5 implementer per step** (TSK-FR-04, 05, 08; M3-D1, D2, D24..D27; agents side in 04
+  §3 "Step runs"; domain in 03)
+  - **Branches** (M3-D1): step *n* works on `wa/<KEY>-<n>-<slug>` (slug of the step title,
+    ≤ 30 characters; without a Jira key `wa/task-<6 chars of the task id>-<n>-<slug>`), in its
+    own worktree. **Start point** (M3-D2): the branch of the **latest earlier step in the
+    same repo**, which must be done ("Starts from step 1 once it's done"; 409
+    `STEP_NOT_READY`); a step in another repo, or the first in a repo, starts from the base
+    branch. So steps in different repos don't wait for each other.
+  - ***Start* / *Run again*** (`POST /tasks/{id}/steps/{n}:start {context_ids?}`): needs an
+    approved plan (409 `PLAN_NOT_APPROVED`) and the step idle (`STEP_RUNNING`). The first
+    step to start moves the task to **In progress** (M3-D19). From then on the plan is
+    **locked**: *Edit* and *Re-plan* are disabled ("A step has started: the plan can no
+    longer change"; 409 `PLAN_LOCKED`). *Run again* (after a failure or cancel) takes over
+    the step's worktree (its commits stay) with a **new conversation**; if the worktree was
+    removed, the branch is checked out again as it is.
+  - ***Start all*** / *Start remaining* (`POST …/steps:start-all`, M3-D24): the steps not
+    done, in order, one after another, with the documents ticked then; queued steps show
+    "Queued". When a step **fails or is cancelled the chain stops** ("stopped after step 2
+    failed" in the activity log) and later steps wait for me. *Stop after this step*
+    (`POST …/steps:stop-queue`) lets the running step finish and starts nothing else. A
+    step that can't start (e.g. a context link that can't be read) stops the chain with
+    the reason.
+  - **Status follows the run**: Running, *Waiting for you* (its run asks for approval),
+    Done (succeeded), Failed (with the reason), Cancelled (cancelled or interrupted). A run
+    that ends before the task recorded it is caught up right after starting; a run's end
+    handled twice (event and catch-up) changes nothing the second time.
+  - **Follow-ups** (TSK-FR-08, M3-D25; `POST …/steps/{n}:follow-up {text, context_ids?}`):
+    to a running step, the message goes to its agent; to a finished one, a new run
+    **continues the same conversation** in the step's worktree and branch (new commits on
+    top), with the context documents ticked on the tab. 409 `STEP_NOT_STARTED` before the
+    step ran.
+  - **Progress tab**: "Plan steps · stacked branches" with the context picker and *Start
+    all* / *Start remaining* / *Stop after this step*; per step: number (a tick when done),
+    title, status badge, "12 min · $0.71", `branch → start point` (or base), one line (the
+    run's summary, the failure reason, "Starts from step 1 once it's done", "Starts when
+    the step before it is done"), *Start* / *Run again* / *Cancel*. Arrow keys move between
+    steps; the title selects a step. **Acceptance criteria** as a checklist I tick by hand
+    (`PUT …/plan/criteria/{index} {checked}`; stored on the plan, a new plan version starts
+    unticked). Empty states: "No plan yet", "Approve the plan to start".
+  - **Right panel** (the shell's details panel, opened when a step has a run): "Step 2 ·
+    implementer", "$0.64 of $10", its live log (messages, tool calls, my follow-ups,
+    errors; polled every 2 s), any **approval card** (Approve / Deny, as on the Agents
+    page), *Open the full run*, and the **follow-up box** ("Continue this step: also…" when
+    finished). The running step is selected by default.
+  - **Header**: "Elapsed 41 min · Cost $1.84" once a step ran (from the first step's start;
+    the cost of all step runs). **Card / Active tasks**: "Step 2 of 3 · running", "· waiting
+    for you" (amber), "· failed" (amber), "All 3 steps done".
+
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →
 self-review with `pr-reviewer` profile → user reviews diff → approval → draft PR →
@@ -213,3 +303,11 @@ Design demo made before the milestone starts (2026-12-14) to show what's next: s
 **Plan tab — as built in S3.4** — The planner's plan waiting for approval: steps with their repo, "done when" and files; acceptance criteria and risks; *Edit*, *Re-plan with my notes* and *Approve plan* (TSK-FR-03, M3-D17, D19).
 
 ![Plan tab as built in S3.4](images/F3-plan-as-built.png)
+
+**Progress tab — as built in S3.5** — Both steps of CET-88 done with the scripted implementer: step 2 on `wa/CET-88-2-…` made from step 1's branch, their cost and summary, a ticked acceptance criterion, and step 1's log with the follow-up box in the right panel (TSK-FR-04, 05, 08, M3-D1, D2, D24, D25). The draft-PR card of the target above arrives with S3.6.
+
+![Progress tab as built in S3.5](images/F3-progress-as-built.png)
+
+**Context tab — as built in S3.4b** — A Confluence page read through the Atlassian sign-in and a markdown file; preview, remove, and the note that agents get these as reference material (TSK-FR-15, M3-D20..D23). Design: the "S3.4b · Context documents" boards on the canvas.
+
+![Context tab as built in S3.4b](images/F3-context-as-built.png)

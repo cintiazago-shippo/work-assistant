@@ -38,6 +38,15 @@ tasks = Table(
     Column("plan", JSONB, nullable=True),
     Column("planner_run_id", String(64), nullable=True),
     Column("planning_error", Text, nullable=True),
+    # [{"id", "kind", "title", "url", "file": {"name", "size", "media_type", "type"},
+    #   "added_at", "last_read": {"at", "chars"}}] (TSK-FR-15)
+    Column("context", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    #: The plan's steps that have started (S3.5): [{n, branch, start_point, status, run_ids,
+    #: started_at, finished_at, cost_usd, summary, reason}]
+    Column("steps", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    #: *Start all* (M3-D24): step numbers still to start, and the context documents chosen.
+    Column("step_queue", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("queue_context_ids", JSONB, nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

@@ -15,6 +15,11 @@ export type Plan = components['schemas']['PlanResponse']
 export type PlanStep = components['schemas']['PlanStepResponse']
 export type PlanEdit = components['schemas']['EditPlanRequest']
 export type RunLine = components['schemas']['RunEventResponse']
+export type ContextDoc = components['schemas']['ContextDocResponse']
+export type ContextPreview = components['schemas']['ContextPreviewResponse']
+export type StepRun = components['schemas']['StepRunResponse']
+export type StepStatus = StepRun['status']
+export type Approval = components['schemas']['ApprovalResponse']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
 export const taskKeys = {
@@ -24,6 +29,7 @@ export const taskKeys = {
   repos: (taskId: string | null, refresh: boolean) => ['tasks', 'repos', taskId, refresh] as const,
   runs: (ids: string[]) => ['tasks', 'runs', ...ids] as const,
   runLog: (id: string) => ['tasks', 'run-log', id] as const,
+  preview: (taskId: string, docId: string) => ['tasks', 'context-preview', taskId, docId] as const,
 }
 
 export function useTasks() {
@@ -38,8 +44,10 @@ export function useTask(id: string) {
     queryKey: taskKeys.item(id),
     queryFn: () =>
       unwrap(api().GET('/api/v1/tasks/{task_id}', { params: { path: { task_id: id } } })),
-    // Live events bring the plan; while the planner works, also poll (a missed event).
-    refetchInterval: (query) => (query.state.data?.planner_run_id ? 3_000 : false),
+    // Live events bring the plan and step changes; while an agent works, also poll (a
+    // missed event).
+    refetchInterval: (query) =>
+      query.state.data?.planner_run_id || query.state.data?.active_run_ids.length ? 3_000 : false,
   })
 }
 
@@ -187,15 +195,20 @@ export function useRemoveOutcome() {
 
 // ----------------------------------------------------------------------------- plan (S3.4)
 
-/** *Plan this task*, or *Re-plan with my notes* (M3-D17). */
+/** *Plan this task*, or *Re-plan with my notes* (M3-D17), with the context documents
+ *  ticked for this run (M3-D20; `undefined` = all). */
 export function usePlanTask() {
-  return useTaskMutation(({ task, notes }: { task: Task; notes?: string }) =>
-    unwrap(
-      api().POST('/api/v1/tasks/{task_id}:plan', {
-        params: { path: { task_id: task.id } },
-        body: notes ? { notes } : {},
-      }),
-    ),
+  return useTaskMutation(
+    ({ task, notes, contextIds }: { task: Task; notes?: string; contextIds?: string[] }) =>
+      unwrap(
+        api().POST('/api/v1/tasks/{task_id}:plan', {
+          params: { path: { task_id: task.id } },
+          body: {
+            ...(notes ? { notes } : {}),
+            ...(contextIds ? { context_ids: contextIds } : {}),
+          },
+        }),
+      ),
   )
 }
 
@@ -244,5 +257,172 @@ export function useRunLog(runId: string | null) {
       ),
     enabled: runId !== null,
     refetchInterval: 2_000,
+  })
+}
+
+// ----------------------------------------------------------------------------- context (S3.4b)
+
+/** Reads the link now; one that can't be read comes back as an error with why. */
+export function useAddContextLink() {
+  return useTaskMutation(({ taskId, url }: { taskId: string; url: string }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/context/links', {
+        params: { path: { task_id: taskId } },
+        body: { url },
+      }),
+    ),
+  )
+}
+
+export function useAddContextFile() {
+  return useTaskMutation(({ taskId, file }: { taskId: string; file: File }) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return unwrap(
+      api().POST('/api/v1/tasks/{task_id}/context/files', {
+        params: { path: { task_id: taskId } },
+        body: form as unknown as { file: string },
+        bodySerializer: () => form,
+      }),
+    )
+  })
+}
+
+export function useRemoveContext() {
+  return useTaskMutation(({ taskId, docId }: { taskId: string; docId: string }) =>
+    unwrap(
+      api().DELETE('/api/v1/tasks/{task_id}/context/{doc_id}', {
+        params: { path: { task_id: taskId, doc_id: docId } },
+      }),
+    ),
+  )
+}
+
+export function useReadContextAgain() {
+  const queryClient = useQueryClient()
+  const mutation = useTaskMutation(({ taskId, docId }: { taskId: string; docId: string }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/context/{doc_id}:read', {
+        params: { path: { task_id: taskId, doc_id: docId } },
+      }),
+    ),
+  )
+  return {
+    ...mutation,
+    mutate: (vars: { taskId: string; docId: string }) =>
+      mutation.mutate(vars, {
+        onSuccess: () =>
+          queryClient.invalidateQueries({ queryKey: taskKeys.preview(vars.taskId, vars.docId) }),
+      }),
+  }
+}
+
+/** What the agent gets for a document. */
+export function useContextPreview(taskId: string, docId: string) {
+  return useQuery({
+    queryKey: taskKeys.preview(taskId, docId),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/tasks/{task_id}/context/{doc_id}/preview', {
+          params: { path: { task_id: taskId, doc_id: docId } },
+        }),
+      ),
+  })
+}
+
+// ----------------------------------------------------------------------------- steps (S3.5)
+
+const contextBody = (contextIds?: string[]) => (contextIds ? { context_ids: contextIds } : {})
+
+/** Start (or run again) one step, with the context documents ticked for it (M3-D20). */
+export function useStartStep() {
+  return useTaskMutation(
+    ({ taskId, n, contextIds }: { taskId: string; n: number; contextIds?: string[] }) =>
+      unwrap(
+        api().POST('/api/v1/tasks/{task_id}/steps/{n}:start', {
+          params: { path: { task_id: taskId, n } },
+          body: contextBody(contextIds),
+        }),
+      ),
+  )
+}
+
+/** *Start all*: the steps not done yet, one after another (M3-D24). */
+export function useStartAllSteps() {
+  return useTaskMutation(({ taskId, contextIds }: { taskId: string; contextIds?: string[] }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/steps:start-all', {
+        params: { path: { task_id: taskId } },
+        body: contextBody(contextIds),
+      }),
+    ),
+  )
+}
+
+export function useStopSteps() {
+  return useTaskMutation((taskId: string) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/steps:stop-queue', {
+        params: { path: { task_id: taskId } },
+      }),
+    ),
+  )
+}
+
+/** To the running agent, or continuing a finished step (TSK-FR-08, M3-D25). */
+export function useFollowUp() {
+  return useTaskMutation(
+    ({
+      taskId,
+      n,
+      text,
+      contextIds,
+    }: {
+      taskId: string
+      n: number
+      text: string
+      contextIds?: string[]
+    }) =>
+      unwrap(
+        api().POST('/api/v1/tasks/{task_id}/steps/{n}:follow-up', {
+          params: { path: { task_id: taskId, n } },
+          body: { text, ...contextBody(contextIds) },
+        }),
+      ),
+  )
+}
+
+export function useTickCriterion() {
+  return useTaskMutation(
+    ({ taskId, index, checked }: { taskId: string; index: number; checked: boolean }) =>
+      unwrap(
+        api().PUT('/api/v1/tasks/{task_id}/plan/criteria/{index}', {
+          params: { path: { task_id: taskId, index } },
+          body: { checked },
+        }),
+      ),
+  )
+}
+
+/** Approve or deny what a step's agent asks (the same answer as on the Agents page). */
+export function useAnswerApproval() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      runId,
+      approvalId,
+      approved,
+    }: {
+      runId: string
+      approvalId: string
+      approved: boolean
+    }) =>
+      unwrap(
+        api().POST('/api/v1/agents/runs/{run_id}/approvals/{approval_id}:answer', {
+          params: { path: { run_id: runId, approval_id: approvalId } },
+          body: { approved },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: taskKeys.all }),
   })
 }

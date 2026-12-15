@@ -115,10 +115,16 @@ class ClaudeSdkRunner:
                 if profile.output_schema is not None
                 else None
             ),
+            # The context documents (S3.4b) are readable next to the workspace.
+            add_dirs=[session.context_dir] if session.context_dir else [],
             # A read-only profile (M3-D7) isn't offered tools that write at all.
             disallowed_tools=list(WRITE_TOOLS) if profile.read_only else [],
+            # A follow-up to a finished run continues its conversation (M3-D25).
+            resume=session.resume_session,
         )
-        prompt = session.prompt + _repo_instructions(session.workspace.path)
+        prompt = session.prompt
+        if not session.resume_session:
+            prompt += _repo_instructions(session.workspace.path)
         try:
             async with self._client_factory(options) as client:
                 return await self._converse(client, session, prompt)

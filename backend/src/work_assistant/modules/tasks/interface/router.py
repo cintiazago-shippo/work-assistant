@@ -3,9 +3,25 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query, status
+from fastapi import APIRouter, File, Header, Query, UploadFile, status
 from pydantic import BaseModel, Field
 
+from work_assistant.modules.tasks.application.context import (
+    AddContextFileHandler,
+    AddContextLinkHandler,
+    ContextView,
+    PreviewContextHandler,
+    ReadContextAgainHandler,
+    RemoveContextHandler,
+    UploadedFile,
+)
+from work_assistant.modules.tasks.application.steps import (
+    FollowUpStep,
+    StartAllSteps,
+    StartStep,
+    StepsService,
+    TickCriterion,
+)
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
@@ -32,6 +48,12 @@ from work_assistant.modules.tasks.application.use_cases import (
     SetTaskReposHandler,
     TaskView,
 )
+from work_assistant.modules.tasks.domain.context import (
+    MAX_FILE_BYTES,
+    MAX_URL,
+    ContextKind,
+    FileType,
+)
 from work_assistant.modules.tasks.domain.plan import (
     MAX_ITEM,
     MAX_STEP_TITLE,
@@ -42,6 +64,7 @@ from work_assistant.modules.tasks.domain.plan import (
     StepDraft,
 )
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK
+from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus
 from work_assistant.modules.tasks.domain.task import (
     MAX_DESCRIPTION,
     MAX_NOTES,
@@ -120,6 +143,40 @@ class PlanStepResponse(BaseModel):
     files: list[str]
 
 
+class StepRunResponse(BaseModel):
+    """A plan step at work (S3.5)."""
+
+    n: int
+    branch: str
+    #: The earlier step's branch it started from; null: the base branch.
+    start_point: str | None
+    status: StepStatus
+    #: Its agent runs, oldest first; the last one is the current run.
+    run_ids: list[str]
+    run_id: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    cost_usd: float
+    summary: str | None
+    reason: str | None
+
+    @staticmethod
+    def of(run: StepRun) -> "StepRunResponse":
+        return StepRunResponse(
+            n=run.n,
+            branch=run.branch,
+            start_point=run.start_point,
+            status=run.status,
+            run_ids=list(run.run_ids),
+            run_id=run.run_id,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            cost_usd=run.cost_usd,
+            summary=run.summary,
+            reason=run.reason,
+        )
+
+
 class PlanResponse(BaseModel):
     version: int
     summary: str
@@ -131,6 +188,8 @@ class PlanResponse(BaseModel):
     source: str
     created_at: datetime
     approved_at: datetime | None
+    #: Acceptance criteria I ticked (indexes, S3.5).
+    checked: list[int] = []
 
     @staticmethod
     def of(plan: Plan) -> "PlanResponse":
@@ -154,7 +213,55 @@ class PlanResponse(BaseModel):
             source=plan.source,
             created_at=plan.created_at,
             approved_at=plan.approved_at,
+            checked=list(plan.checked),
         )
+
+
+class ContextFileResponse(BaseModel):
+    name: str
+    size: int
+    media_type: str
+    #: text | pdf | image
+    type: FileType
+
+
+class LastReadResponse(BaseModel):
+    at: datetime
+    chars: int
+
+
+class ContextDocResponse(BaseModel):
+    id: str
+    kind: ContextKind
+    title: str
+    url: str | None
+    file: ContextFileResponse | None
+    added_at: datetime
+    #: What the app got the last time it read it (links and text files).
+    last_read: LastReadResponse | None
+
+    @staticmethod
+    def of(view: ContextView) -> "ContextDocResponse":
+        f, r = view.file, view.last_read
+        return ContextDocResponse(
+            id=view.id,
+            kind=view.kind,
+            title=view.title,
+            url=view.url,
+            file=ContextFileResponse(name=f.name, size=f.size, media_type=f.media_type, type=f.type)
+            if f
+            else None,
+            added_at=view.added_at,
+            last_read=LastReadResponse(at=r.at, chars=r.chars) if r else None,
+        )
+
+
+class ContextPreviewResponse(BaseModel):
+    doc: ContextDocResponse
+    #: The text the agent gets (first 20 000 characters); null for PDFs and images.
+    text: str | None
+    truncated: bool
+    pages: int | None
 
 
 class TaskResponse(BaseModel):
@@ -175,6 +282,14 @@ class TaskResponse(BaseModel):
     planner_run_id: str | None = None
     #: Why the last planner run gave no plan.
     planning_error: str | None = None
+    #: Links and files its agent runs can read (S3.4b).
+    context: list[ContextDocResponse] = []
+    #: The plan's steps that have started (S3.5).
+    steps: list[StepRunResponse] = []
+    #: *Start all*: step numbers still to start, in order (M3-D24).
+    step_queue: list[int] = []
+    #: The steps' runs, in total.
+    cost_usd: float = 0.0
 
     @staticmethod
     def of(view: TaskView) -> "TaskResponse":
@@ -197,6 +312,10 @@ class TaskResponse(BaseModel):
             plan=PlanResponse.of(view.plan) if view.plan else None,
             planner_run_id=view.planner_run_id,
             planning_error=view.planning_error,
+            context=[ContextDocResponse.of(d) for d in view.context],
+            steps=[StepRunResponse.of(r) for r in view.steps],
+            step_queue=list(view.step_queue),
+            cost_usd=view.cost_usd,
         )
 
 
@@ -280,6 +399,29 @@ class SetReposRequest(BaseModel):
 class PlanRequest(BaseModel):
     #: *Re-plan with my notes* (M3-D17): what to change in the current plan.
     notes: str | None = Field(default=None, max_length=10_000)
+    #: The task's context documents for this run; null = all of them (M3-D20).
+    context_ids: list[str] | None = Field(default=None, max_length=20)
+
+
+class StartStepRequest(BaseModel):
+    #: The task's context documents for this run; null = all of them (M3-D20).
+    context_ids: list[str] | None = Field(default=None, max_length=20)
+
+
+class FollowUpRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=10_000)
+    #: A finished step: the documents its continuing run gets; null = all (M3-D25).
+    context_ids: list[str] | None = Field(default=None, max_length=20)
+
+
+class TickRequest(BaseModel):
+    checked: bool
+
+
+class AddLinkRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=MAX_URL)
+    #: Default: the page's or ticket's own title.
+    title: str | None = Field(default=None, max_length=200)
 
 
 Item = Annotated[str, Field(max_length=MAX_ITEM)]
@@ -336,6 +478,12 @@ def build_router(
     plan: PlanTaskHandler,
     edit_plan: EditPlanHandler,
     approve_plan: ApprovePlanHandler,
+    add_context_link: AddContextLinkHandler,
+    add_context_file: AddContextFileHandler,
+    remove_context: RemoveContextHandler,
+    read_context_again: ReadContextAgainHandler,
+    preview_context: PreviewContextHandler,
+    steps: StepsService,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -437,7 +585,8 @@ def build_router(
     async def plan_route(task_id: str, body: PlanRequest | None = None) -> TaskResponse:
         """Start the planner (TSK-FR-03). With ``notes``: re-plan the current plan (M3-D17)."""
         notes = body.notes if body else None
-        return TaskResponse.of(await plan(PlanTask(task_id, notes)))
+        chosen = tuple(body.context_ids) if body and body.context_ids is not None else None
+        return TaskResponse.of(await plan(PlanTask(task_id, notes, chosen)))
 
     @router.put("/{task_id}/plan", response_model=TaskResponse, operation_id="editTaskPlan")
     async def edit_plan_route(
@@ -453,4 +602,113 @@ def build_router(
     async def approve_plan_route(task_id: str, if_match: IfMatch = None) -> TaskResponse:
         return TaskResponse.of(await approve_plan(task_id, if_match))
 
+    _step_routes(router, steps)
+
+    # ------------------------------------------------------------------ context (S3.4b)
+
+    @router.post(
+        "/{task_id}/context/links",
+        response_model=TaskResponse,
+        status_code=status.HTTP_201_CREATED,
+        operation_id="addContextLink",
+    )
+    async def add_link_route(task_id: str, body: AddLinkRequest) -> TaskResponse:
+        """Read the link now (Confluence, GitHub, Jira or a web page) and keep it; one that
+        can't be read is refused with why (422)."""
+        await add_context_link(task_id, body.url, body.title)
+        return TaskResponse.of(await get(task_id))
+
+    @router.post(
+        "/{task_id}/context/files",
+        response_model=TaskResponse,
+        status_code=status.HTTP_201_CREATED,
+        operation_id="addContextFile",
+    )
+    async def add_file_route(task_id: str, file: Annotated[UploadFile, File()]) -> TaskResponse:
+        """Text, markdown, code, PDF or an image, up to 20 MB."""
+        data = await file.read(MAX_FILE_BYTES + 1)
+        upload = UploadedFile(file.filename or "file", file.content_type or "", data)
+        await add_context_file(task_id, upload)
+        return TaskResponse.of(await get(task_id))
+
+    @router.delete(
+        "/{task_id}/context/{doc_id}", response_model=TaskResponse, operation_id="removeContext"
+    )
+    async def remove_context_route(task_id: str, doc_id: str) -> TaskResponse:
+        await remove_context(task_id, doc_id)
+        return TaskResponse.of(await get(task_id))
+
+    @router.post(
+        "/{task_id}/context/{doc_id}:read", response_model=TaskResponse, operation_id="readContext"
+    )
+    async def read_context_route(task_id: str, doc_id: str) -> TaskResponse:
+        """*Read again*: a link's text now."""
+        await read_context_again(task_id, doc_id)
+        return TaskResponse.of(await get(task_id))
+
+    @router.get(
+        "/{task_id}/context/{doc_id}/preview",
+        response_model=ContextPreviewResponse,
+        operation_id="previewContext",
+    )
+    async def preview_context_route(task_id: str, doc_id: str) -> ContextPreviewResponse:
+        """What the agent gets."""
+        view = await preview_context(task_id, doc_id)
+        return ContextPreviewResponse(
+            doc=ContextDocResponse.of(view.doc),
+            text=view.text,
+            truncated=view.truncated,
+            pages=view.pages,
+        )
+
     return router
+
+
+def _ids(body: "StartStepRequest | FollowUpRequest | None") -> tuple[str, ...] | None:
+    return tuple(body.context_ids) if body and body.context_ids is not None else None
+
+
+def _step_routes(router: APIRouter, steps: StepsService) -> None:
+    """Plan steps at work (S3.5)."""
+
+    @router.post(
+        "/{task_id}/steps/{n}:start", response_model=TaskResponse, operation_id="startTaskStep"
+    )
+    async def start_step_route(
+        task_id: str, n: int, body: StartStepRequest | None = None
+    ) -> TaskResponse:
+        """Start (or run again) step ``n``'s implementer on its branch (TSK-FR-04)."""
+        return TaskResponse.of(await steps.start(StartStep(task_id, n, _ids(body))))
+
+    @router.post(
+        "/{task_id}/steps:start-all", response_model=TaskResponse, operation_id="startAllSteps"
+    )
+    async def start_all_route(task_id: str, body: StartStepRequest | None = None) -> TaskResponse:
+        """The steps not done yet, one after another; a failure stops the rest (M3-D24)."""
+        return TaskResponse.of(await steps.start_all(StartAllSteps(task_id, _ids(body))))
+
+    @router.post(
+        "/{task_id}/steps:stop-queue", response_model=TaskResponse, operation_id="stopTaskSteps"
+    )
+    async def stop_queue_route(task_id: str) -> TaskResponse:
+        """The running step finishes; the rest of *Start all* won't start."""
+        return TaskResponse.of(await steps.stop(task_id))
+
+    @router.post(
+        "/{task_id}/steps/{n}:follow-up",
+        response_model=TaskResponse,
+        operation_id="followUpTaskStep",
+    )
+    async def follow_up_route(task_id: str, n: int, body: FollowUpRequest) -> TaskResponse:
+        """To the running agent, or continuing a finished step's conversation (TSK-FR-08)."""
+        cmd = FollowUpStep(task_id, n, body.text, _ids(body))
+        return TaskResponse.of(await steps.follow_up(cmd))
+
+    @router.put(
+        "/{task_id}/plan/criteria/{index}",
+        response_model=TaskResponse,
+        operation_id="tickTaskCriterion",
+    )
+    async def tick_route(task_id: str, index: int, body: TickRequest) -> TaskResponse:
+        """Tick an acceptance criterion on the Progress tab (TSK-FR-05)."""
+        return TaskResponse.of(await steps.tick(TickCriterion(task_id, index, body.checked)))

@@ -96,7 +96,7 @@ class AgentsContainer(containers.DeclarativeContainer):
         "supervisor": supervisor,
         "config": config,
     }
-    start_run = providers.Factory(StartRunHandler, **_deps)
+    start_run = providers.Factory(StartRunHandler, workspaces=workspaces, **_deps)
     answer_approval = providers.Factory(AnswerApprovalHandler, **_deps)
     cancel_run = providers.Factory(CancelRunHandler, **_deps)
     resume_run = providers.Factory(ResumeRunHandler, **_deps)

@@ -28,7 +28,8 @@ from work_assistant.platform.integrations.application.ports import (
 )
 from work_assistant.platform.integrations.infrastructure.github_cli import InstalledGhCli
 from work_assistant.platform.integrations.infrastructure.github_gateway import RestGitHubGateway
-from work_assistant.shared_kernel.domain.errors import NotFound
+from work_assistant.platform.integrations.infrastructure.web_pages import HttpWebPages
+from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
 from work_assistant.shared_kernel.infrastructure.db import Database
 
 # ----------------------------------------------------------------------------- gh
@@ -336,3 +337,41 @@ async def test_the_github_facade(served: tuple[FastAPI, str]) -> None:
 
 def test_fixture_json_is_valid() -> None:
     assert json.loads(json.dumps(PR))["number"] == 35
+
+
+async def test_s3_4b_the_gateway_reads_files_issues_and_pr_files() -> None:
+    with running_fake_github() as fake:
+        gateway = RestGitHubGateway(StaticGh([TOKEN]), api_url=fake.base_url)
+
+        file = await gateway.file("goshippo", "manifestService", "docs/manifests.md", "main")
+        assert file.text.startswith("# Manifests")
+        with pytest.raises(NotFound):
+            await gateway.file("goshippo", "manifestService", "nope.md")
+
+        pr = await gateway.issue("goshippo", "manifestService", 412)
+        assert (pr.title, pr.is_pull_request, pr.state) == (
+            "Paginate manifest queries",
+            True,
+            "open",
+        )
+        assert pr.comments == ("bob: Looks good, one nit.",)
+        [changed] = await gateway.pull_request_files("goshippo", "manifestService", 412)
+        assert (changed.path, changed.additions, changed.deletions) == (
+            "src/manifests/api.py",
+            40,
+            3,
+        )
+
+
+async def test_s3_4b_web_pages_become_text() -> None:
+    with running_fake_github() as fake:
+        page = await HttpWebPages().fetch(f"{fake.base_url}/pages/guide.html")
+        assert page.title == "Carrier manifests guide"
+        assert page.text.startswith("# Carrier manifests")
+        assert "- USPS: SCAN form" in page.text
+        assert "Menu" not in page.text  # navigation dropped
+        assert "x()" not in page.text  # scripts dropped
+        with pytest.raises(InvalidValue, match="answered 401"):  # needs a sign-in
+            await HttpWebPages().fetch(f"{fake.base_url}/repos/x/y/issues/1")
+    with pytest.raises(InvalidValue, match="http"):
+        await HttpWebPages().fetch("file:///etc/passwd")

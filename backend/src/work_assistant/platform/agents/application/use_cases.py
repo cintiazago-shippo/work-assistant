@@ -24,6 +24,7 @@ from work_assistant.platform.agents.domain.run import (
     AgentRunId,
     Approval,
     RepoRef,
+    RunDocument,
     RunEventKind,
     RunStatus,
     Workspace,
@@ -58,6 +59,11 @@ class RunView:
     mcp_servers: tuple[str, ...] = ()
     #: Structured output (profiles with an output schema, M3-D6).
     output: dict[str, object] | None = None
+    context_docs: tuple[RunDocument, ...] = ()
+    #: The run whose worktree it took over (S3.5) and whether it continues its conversation.
+    continues_id: str | None = None
+    resumed: bool = False
+    session_id: str | None = None
 
     @staticmethod
     def of(run: AgentRun) -> "RunView":
@@ -81,6 +87,10 @@ class RunView:
             version=run.version,
             mcp_servers=run.mcp_servers,
             output=run.output,
+            context_docs=run.context_docs,
+            continues_id=str(run.continues_id) if run.continues_id else None,
+            resumed=run.resume_session is not None,
+            session_id=run.session_id,
         )
 
 
@@ -116,24 +126,69 @@ class StartRun:
     mcp_servers: Sequence[str] | None = None
     #: Read-only profiles: more repositories after ``repo_path`` (M3-D16).
     extra_repos: Sequence[RepoRef] = ()
+    #: Context documents (S3.4b): a folder the owner prepared under the app's folder and
+    #: what is in it. The run takes the folder over and deletes it when it ends.
+    context_folder: str | None = None
+    context_docs: Sequence[RunDocument] = ()
+    #: Git worktree profiles: the branch to work on (made from ``start_point``, or checked
+    #: out as it is when it exists) instead of a new ``wa/<title>-<id>`` (S3.5, M3-D1/D2).
+    branch: str | None = None
+    start_point: str | None = None
+    #: Take over this finished run's worktree (same branch, its commits) instead of making
+    #: one; with ``resume`` the run also continues its conversation (M3-D25). The repo and
+    #: branch above are then ignored.
+    reuse_workspace_of: str | None = None
+    resume: bool = False
 
 
 class StartRunHandler(_Handler):
+    def __init__(self, *, workspaces: WorkspaceManager, **deps: Any) -> None:
+        super().__init__(**deps)
+        self._workspaces = workspaces
+
     async def __call__(self, cmd: StartRun) -> RunView:
+        if bool(cmd.context_docs) != bool(cmd.context_folder):
+            raise InvalidValue("context documents come with their folder")
+        if cmd.resume and not cmd.reuse_workspace_of:
+            raise InvalidValue("only a run that takes over another's worktree can resume it")
         profile = self._profiles.get(cmd.profile)
-        run = AgentRun.queue(
-            profile=profile.id,
-            title=cmd.title or _title_from(cmd.instructions),
-            instructions=cmd.instructions,
-            workspace=_workspace(profile, cmd.repo_path, cmd.base_branch, cmd.extra_repos),
-            limits=profile.limits,
-            at=self._clock.now(),
-            owner=cmd.owner,
-            mcp_servers=profile.mcp_servers if cmd.mcp_servers is None else cmd.mcp_servers,
-        )
-        async with self._uow() as uow:
-            await uow.runs.add(run)
-            await uow.commit()
+        run: AgentRun | None = None
+        try:
+            async with self._uow() as uow:
+                previous = (
+                    await uow.runs.get(AgentRunId.parse(cmd.reuse_workspace_of))
+                    if cmd.reuse_workspace_of
+                    else None
+                )
+                if previous is not None:
+                    workspace, session = _taken_over(previous, cmd)
+                else:
+                    workspace, session = _workspace(profile, cmd), None
+                run = AgentRun.queue(
+                    profile=profile.id,
+                    title=cmd.title or _title_from(cmd.instructions),
+                    instructions=cmd.instructions,
+                    workspace=workspace,
+                    limits=profile.limits,
+                    at=self._clock.now(),
+                    owner=cmd.owner,
+                    mcp_servers=(
+                        profile.mcp_servers if cmd.mcp_servers is None else cmd.mcp_servers
+                    ),
+                    context_docs=cmd.context_docs,
+                    continues_id=previous.id if previous is not None else None,
+                    resume_session=session,
+                )
+                if cmd.context_folder:
+                    await self._workspaces.adopt_context(cmd.context_folder, str(run.id))
+                if previous is not None:
+                    await uow.runs.save(previous, expected_version=previous.version)
+                await uow.runs.add(run)
+                await uow.commit()
+        except Exception:
+            if run is not None:
+                await self._workspaces.remove_context(str(run.id))
+            raise
         self._supervisor.submit(str(run.id))
         return RunView.of(run)
 
@@ -143,22 +198,34 @@ def _title_from(instructions: str) -> str:
     return first if len(first) <= 80 else first[:79] + "…"
 
 
-def _workspace(
-    profile: AgentProfile,
-    repo_path: str | None,
-    base_branch: str | None,
-    extra_repos: Sequence[RepoRef] = (),
-) -> Workspace:
+def _workspace(profile: AgentProfile, cmd: StartRun) -> Workspace:
     if profile.workspace in (WorkspaceKind.GIT_WORKTREE, WorkspaceKind.GIT_WORKTREE_READONLY):
-        if not repo_path:
+        if not cmd.repo_path:
             raise InvalidValue(f"the {profile.name} profile works in a repository: choose one")
         return Workspace(
             profile.workspace,
-            repo_path=repo_path,
-            base_branch=base_branch,
-            extra_repos=tuple(extra_repos),
+            repo_path=cmd.repo_path,
+            base_branch=cmd.base_branch,
+            extra_repos=tuple(cmd.extra_repos),
+            branch=cmd.branch,
+            start_point=cmd.start_point,
         )
+    if cmd.branch or cmd.start_point:
+        raise InvalidValue(f"the {profile.name} profile doesn't work on a branch")
     return Workspace(profile.workspace)
+
+
+def _taken_over(previous: AgentRun, cmd: StartRun) -> tuple[Workspace, str | None]:
+    """The worktree (and session) a run takes over from ``previous`` (S3.5, M3-D25)."""
+    if previous.owner != cmd.owner or previous.profile != cmd.profile:
+        raise InvalidValue("a run can only take over a run of the same profile and owner")
+    if cmd.resume and not previous.session_id:
+        raise InvariantViolation(
+            "that run has no conversation to continue: start the step again",
+            code="NO_SESSION",
+        )
+    workspace = previous.hand_over_workspace()
+    return workspace, previous.session_id if cmd.resume else None
 
 
 @dataclass(frozen=True)

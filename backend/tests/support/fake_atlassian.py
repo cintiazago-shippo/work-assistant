@@ -49,6 +49,17 @@ OPEN = [
 ]
 
 
+MANIFESTS_PAGE = """# Goals
+
+- List a partner's manifests for the last 30 days, newest first.
+- Page with a cursor; 50 per page.
+
+## Endpoint
+
+GET /manifests?partner_id=...&cursor=...
+"""
+
+
 def atlassian_tools(state: FakeOAuthState) -> MCPServer:
     mcp = MCPServer("fake-atlassian")
 
@@ -70,6 +81,22 @@ def atlassian_tools(state: FakeOAuthState) -> MCPServer:
         """Search Jira."""
         CALLS.append(("searchJiraIssuesUsingJql", {"cloudId": cloudId, "jql": jql}))
         return json.dumps({"data": {"isLast": True, "issues": OPEN}})
+
+    @mcp.tool(name="getConfluenceContent")
+    def get_confluence_content(
+        cloudId: str,  # noqa: N803
+        contentUrl: str = "",  # noqa: N803
+        content_format: str = "html",
+        detail: str = "summary",
+    ) -> str:
+        """Read Confluence content (S3.4b)."""
+        CALLS.append(("getConfluenceContent", {"cloudId": cloudId, "contentUrl": contentUrl}))
+        if "/pages/2190" not in contentUrl:
+            raise ToolError("Content not found or you do not have permission")
+        body = MANIFESTS_PAGE if content_format == "markdown" and detail == "full" else ""
+        return json.dumps(
+            {"data": {"id": "2190", "title": "Manifests API — design", "body": {"value": body}}}
+        )
 
     @mcp.tool(name="atlassianUserInfo")
     def user_info() -> str:

@@ -120,6 +120,24 @@ export function RunView({ runId }: { runId: string }) {
             {action.error.message}
           </p>
         )}
+        {r.context_docs.length > 0 && (
+          <details className="text-xs" open>
+            <summary className="cursor-pointer text-zinc-700 select-none dark:text-zinc-300">
+              Context · {r.context_docs.length} document{r.context_docs.length === 1 ? '' : 's'}
+            </summary>
+            <ul
+              aria-label="Context documents"
+              className="mt-1 space-y-0.5 font-mono text-[11px] text-zinc-500"
+            >
+              {r.context_docs.map((d) => (
+                <li key={d.file_name} title={d.source ?? undefined}>
+                  {d.file_name} · {d.kind} · {d.size.toLocaleString('en-US').replaceAll(',', ' ')}{' '}
+                  {d.unit === 'bytes' ? 'bytes' : 'chars'}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {r.output && (
           <details className="text-xs">
             <summary className="cursor-pointer text-zinc-500 select-none">Output (JSON)</summary>

@@ -2,18 +2,26 @@
 taken from idea to merged PR with agents. Pure Python: no frameworks, no I/O.
 
 S3.1 holds the task, its Jira snapshot, status, outcomes and notes; S3.2 its repositories;
-S3.4 the plan the planner proposes and I edit and approve. Agent runs per step: S3.5.
+S3.4 the plan the planner proposes and I edit and approve; S3.5 the implementer's runs per
+step (``StepRun``), the *Start all* chain and the acceptance checklist.
 """
 
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from work_assistant.modules.tasks.domain.context import (
+    MAX_CONTEXT_DOCS,
+    ContextDoc,
+    ContextKind,
+    LastRead,
+)
 from work_assistant.modules.tasks.domain.plan import ME, Plan, PlanDraft, build_plan
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK, TaskRepo
+from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus, step_branch
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation, NotFound
@@ -235,6 +243,106 @@ class PlanApproved(ActivityEvent):
         )
 
 
+@dataclass(frozen=True, kw_only=True)
+class ContextAdded(DomainEvent):
+    """A link or file the task's agents can read (TSK-FR-15)."""
+
+    event_type: ClassVar[str] = "Tasks.ContextAdded"
+    doc_id: str
+    kind: ContextKind
+    title: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ContextRemoved(DomainEvent):
+    event_type: ClassVar[str] = "Tasks.ContextRemoved"
+    doc_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class StepStarted(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.StepStarted"
+    title: str
+    jira_key: str | None = None
+    n: int
+    step_title: str
+    run_id: str
+    branch: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.step_started",
+            _item(self.aggregate_id),
+            f"Step {self.n} started: {_label(self.title, self.jira_key)} — {self.step_title}",
+            {"n": self.n, "run_id": self.run_id, "branch": self.branch},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class StepFinished(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.StepFinished"
+    title: str
+    jira_key: str | None = None
+    n: int
+    status: StepStatus
+    run_id: str
+    reason: str | None = None
+
+    def activity(self) -> ActivityRecord:
+        what = {StepStatus.DONE: "done", StepStatus.FAILED: "failed"}.get(
+            self.status, str(self.status)
+        )
+        tail = f": {self.reason}" if self.reason and self.status is not StepStatus.DONE else ""
+        return ActivityRecord(
+            "tasks.step_finished",
+            _item(self.aggregate_id),
+            f"Step {self.n} {what}: {_label(self.title, self.jira_key)}{tail}",
+            {"n": self.n, "status": self.status.value, "run_id": self.run_id},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class StepsStopped(ActivityEvent):
+    """A *Start all* chain stopped (M3-D24): a step failed or was cancelled, or I stopped it."""
+
+    event_type: ClassVar[str] = "Tasks.StepsStopped"
+    title: str
+    jira_key: str | None = None
+    reason: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.steps_stopped",
+            _item(self.aggregate_id),
+            f"{_label(self.title, self.jira_key)}: {self.reason}",
+            {},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class StepsQueued(DomainEvent):
+    """*Start all* (M3-D24): these steps start one after another."""
+
+    event_type: ClassVar[str] = "Tasks.StepsQueued"
+    steps: tuple[int, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class StepWaiting(DomainEvent):
+    """A step's run waits for my approval (``waiting``), or works again."""
+
+    event_type: ClassVar[str] = "Tasks.StepWaiting"
+    n: int
+    waiting: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class CriterionTicked(DomainEvent):
+    event_type: ClassVar[str] = "Tasks.CriterionTicked"
+    index: int
+    checked: bool
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TaskCreated,
     TaskEdited,
@@ -247,6 +355,14 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     PlanningFailed,
     PlanEdited,
     PlanApproved,
+    ContextAdded,
+    ContextRemoved,
+    StepStarted,
+    StepFinished,
+    StepsStopped,
+    StepsQueued,
+    StepWaiting,
+    CriterionTicked,
 )
 
 
@@ -307,6 +423,10 @@ class Task(AggregateRoot[TaskId]):
         plan: Plan | None = None,
         planner_run_id: str | None = None,
         planning_error: str | None = None,
+        context: tuple[ContextDoc, ...] = (),
+        steps: tuple[StepRun, ...] = (),
+        step_queue: tuple[int, ...] = (),
+        queue_context_ids: tuple[str, ...] | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -327,6 +447,14 @@ class Task(AggregateRoot[TaskId]):
         self.planner_run_id = planner_run_id
         #: Why the last planner run gave no plan (cleared by the next run or plan).
         self.planning_error = planning_error
+        #: Links and files its agent runs can read (S3.4b).
+        self.context = context
+        #: The approved plan's steps that have started (S3.5), by step number.
+        self.steps = steps
+        #: *Start all* (M3-D24): the steps still to start, in order, one after another, and
+        #: the context documents chosen for them (``None``: all).
+        self.step_queue = step_queue
+        self.queue_context_ids = queue_context_ids
 
     @classmethod
     def create(
@@ -549,7 +677,270 @@ class Task(AggregateRoot[TaskId]):
             )
 
     def _check_plan_open(self) -> None:
-        """Once a step has started (S3.5) the plan is fixed. Nothing starts steps yet."""
+        """Once a step has started (S3.5) the plan is fixed."""
+        if self.steps:
+            raise InvariantViolation(
+                "a step has started, so the plan can't change any more", code="PLAN_LOCKED"
+            )
+
+    def tick_criterion(self, index: int, checked: bool, at: datetime) -> None:
+        """The acceptance checklist on the Progress tab (TSK-FR-05), ticked by hand."""
+        if self.plan is None:
+            raise InvariantViolation("there is no plan yet", code="TASK_NO_PLAN")
+        if not 0 <= index < len(self.plan.acceptance_criteria):
+            raise NotFound(f"the plan has no acceptance criterion {index}")
+        ticked = set(self.plan.checked)
+        if checked:
+            ticked.add(index)
+        else:
+            ticked.discard(index)
+        new = tuple(sorted(ticked))
+        if new == self.plan.checked:
+            return
+        self.plan = replace(self.plan, checked=new)
+        self.updated_at = at
+        self._record(
+            CriterionTicked(aggregate_id=str(self.id), occurred_at=at, index=index, checked=checked)
+        )
+
+    # ------------------------------------------------------------------ steps (S3.5)
+
+    def step_run(self, n: int) -> StepRun | None:
+        return next((s for s in self.steps if s.n == n), None)
+
+    def step_for_run(self, run_id: str) -> StepRun | None:
+        return next((s for s in self.steps if run_id in s.run_ids), None)
+
+    def step_status(self, n: int) -> StepStatus:
+        run = self.step_run(n)
+        if run is not None:
+            return run.status
+        return StepStatus.QUEUED if n in self.step_queue else StepStatus.NOT_STARTED
+
+    def check_can_start_step(self, n: int) -> tuple[str, str | None]:
+        """``(branch, start point)`` for step ``n`` (M3-D1, D2), or why it can't start: the
+        plan must be approved, the step idle, and the latest earlier step in the same repo
+        done (its branch is the start point; none: the base branch)."""
+        plan = self.plan
+        if plan is None or not plan.approved:
+            raise InvariantViolation(
+                "approve the plan before starting its steps", code="PLAN_NOT_APPROVED"
+            )
+        self._check_not_planning()
+        if not 1 <= n <= len(plan.steps):
+            raise NotFound(f"the plan has no step {n}")
+        current = self.step_run(n)
+        if current is not None and current.status.is_active:
+            raise InvariantViolation(f"step {n} is already running", code="STEP_RUNNING")
+        if self.status.is_closed:
+            raise InvariantViolation(f"this task is {self.status}", code="TASK_CLOSED")
+        step = plan.steps[n - 1]
+        earlier = [s for s in plan.steps[: n - 1] if s.repo_path == step.repo_path]
+        start_point = None
+        if earlier:
+            before = earlier[-1]
+            run = self.step_run(before.n)
+            if run is None or run.status is not StepStatus.DONE:
+                raise InvariantViolation(
+                    f"step {before.n} isn't done yet: step {n} starts from its branch",
+                    code="STEP_NOT_READY",
+                )
+            start_point = run.branch
+        if current is not None:
+            return current.branch, current.start_point
+        branch = step_branch(n=n, title=step.title, jira_key=self.jira_key, task_id=str(self.id))
+        return branch, start_point
+
+    def step_started(self, n: int, run_id: str, at: datetime) -> None:
+        """Step ``n``'s run was queued (a first run, a re-run or a follow-up). The first
+        step to start moves the task to In progress (M3-D19)."""
+        current = self.step_run(n)
+        if current is None:
+            branch, start_point = self.check_can_start_step(n)
+            current = StepRun(n, branch, start_point, StepStatus.NOT_STARTED)
+        self.steps = tuple(
+            sorted((*(s for s in self.steps if s.n != n), current.started(run_id, at)),
+                   key=lambda s: s.n)
+        )  # fmt: skip
+        self.step_queue = tuple(q for q in self.step_queue if q != n)
+        self.active_run_ids = (*self.active_run_ids, run_id)
+        self.updated_at = at
+        plan = self.plan
+        self._record(
+            StepStarted(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                jira_key=self.jira_key,
+                n=n,
+                step_title=plan.steps[n - 1].title if plan else "",
+                run_id=run_id,
+                branch=current.branch,
+            )
+        )
+        if self.status in (TaskStatus.BACKLOG, TaskStatus.PLANNING):
+            self.move_to(TaskStatus.IN_PROGRESS, at)
+
+    def step_waiting(self, run_id: str, waiting: bool, at: datetime) -> None:
+        """The step's current run waits for my approval, or works again."""
+        step = self.step_for_run(run_id)
+        if step is None or step.run_id != run_id or not step.status.is_active:
+            return
+        status = StepStatus.WAITING if waiting else StepStatus.RUNNING
+        if status is not step.status:
+            self._replace_step(replace(step, status=status))
+            self.updated_at = at
+            self._record(
+                StepWaiting(aggregate_id=str(self.id), occurred_at=at, n=step.n, waiting=waiting)
+            )
+
+    def step_run_finished(
+        self,
+        run_id: str,
+        at: datetime,
+        *,
+        status: StepStatus,
+        cost_usd: float = 0.0,
+        summary: str | None = None,
+        reason: str | None = None,
+    ) -> int | None:
+        """A step's run ended (``done``, ``failed`` or ``cancelled``). Returns the next step
+        of a *Start all* chain to start, if any; a step that isn't done stops the chain
+        (M3-D24). Idempotent."""
+        step = self.step_for_run(run_id)
+        if step is None or run_id not in self.active_run_ids:
+            return None
+        self.active_run_ids = tuple(r for r in self.active_run_ids if r != run_id)
+        self.updated_at = at
+        if step.run_id != run_id:  # an older run of the step: only its cost counts
+            self._replace_step(replace(step, cost_usd=round(step.cost_usd + cost_usd, 4)))
+            return None
+        self._replace_step(
+            step.finished(status, at, cost_usd=cost_usd, summary=summary, reason=reason)
+        )
+        self._record(
+            StepFinished(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                jira_key=self.jira_key,
+                n=step.n,
+                status=status,
+                run_id=run_id,
+                reason=reason,
+            )
+        )
+        if not self.step_queue:
+            return None
+        if status is not StepStatus.DONE:
+            word = "failed" if status is StepStatus.FAILED else "was cancelled"
+            self._stop_queue(f"stopped after step {step.n} {word}", at)
+            return None
+        return self.step_queue[0]
+
+    def queue_steps(self, context_ids: Sequence[str] | None, at: datetime) -> int:
+        """*Start all* (M3-D24): the steps not done yet, in order; returns the first to
+        start now. The rest start one after another as each one is done."""
+        if self.plan is None or not self.plan.approved:
+            raise InvariantViolation(
+                "approve the plan before starting its steps", code="PLAN_NOT_APPROVED"
+            )
+        if any(s.status.is_active for s in self.steps):
+            raise InvariantViolation(
+                "a step is running: wait for it, then start the rest", code="STEP_RUNNING"
+            )
+        remaining = tuple(
+            p.n for p in self.plan.steps if self.step_status(p.n) is not StepStatus.DONE
+        )
+        if not remaining:
+            raise InvariantViolation("every step is done", code="STEPS_DONE")
+        self.check_can_start_step(remaining[0])
+        self.step_queue = remaining
+        self.queue_context_ids = tuple(context_ids) if context_ids is not None else None
+        self.updated_at = at
+        self._record(StepsQueued(aggregate_id=str(self.id), occurred_at=at, steps=remaining))
+        return remaining[0]
+
+    def stop_queue(self, at: datetime, reason: str = "the remaining steps won't start") -> None:
+        if self.step_queue:
+            self._stop_queue(reason, at)
+
+    def check_follow_up(self, n: int) -> StepRun:
+        """The step a follow-up goes to: it must have run (M3-D25)."""
+        step = self.step_run(n)
+        if step is None or step.run_id is None:
+            raise InvariantViolation(
+                f"step {n} hasn't run yet: start it first", code="STEP_NOT_STARTED"
+            )
+        if self.status.is_closed:
+            raise InvariantViolation(f"this task is {self.status}", code="TASK_CLOSED")
+        return step
+
+    @property
+    def total_cost_usd(self) -> float:
+        return round(sum(s.cost_usd for s in self.steps), 4)
+
+    def _stop_queue(self, reason: str, at: datetime) -> None:
+        self.step_queue, self.queue_context_ids = (), None
+        self.updated_at = at
+        self._record(
+            StepsStopped(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                jira_key=self.jira_key,
+                reason=reason,
+            )
+        )
+
+    def _replace_step(self, step: StepRun) -> None:
+        self.steps = tuple(step if s.n == step.n else s for s in self.steps)
+
+    # ------------------------------------------------------------------ context (S3.4b)
+
+    def check_context_room(self) -> None:
+        if len(self.context) >= MAX_CONTEXT_DOCS:
+            raise InvariantViolation(
+                f"a task has at most {MAX_CONTEXT_DOCS} context documents", code="CONTEXT_FULL"
+            )
+
+    def add_context(self, doc: ContextDoc, at: datetime) -> None:
+        """At most 20 documents; a link once (M3-D20)."""
+        self.check_context_room()
+        if doc.url and any(d.url == doc.url for d in self.context):
+            raise InvariantViolation(
+                f"{doc.url} is already in this task's context", code="CONTEXT_EXISTS"
+            )
+        self.context = (*self.context, doc)
+        self.updated_at = at
+        self._record(
+            ContextAdded(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                doc_id=doc.id,
+                kind=doc.kind,
+                title=doc.title,
+            )
+        )
+
+    def remove_context(self, doc_id: str, at: datetime) -> ContextDoc:
+        doc = self.context_doc(doc_id)
+        self.context = tuple(d for d in self.context if d.id != doc_id)
+        self.updated_at = at
+        self._record(ContextRemoved(aggregate_id=str(self.id), occurred_at=at, doc_id=doc_id))
+        return doc
+
+    def context_doc(self, doc_id: str) -> ContextDoc:
+        for doc in self.context:
+            if doc.id == doc_id:
+                return doc
+        raise NotFound(f"context document {doc_id} not found on this task")
+
+    def context_read(self, doc_id: str, read: LastRead) -> None:
+        """A link was read again (when a run starts): what the agent got."""
+        self.context = tuple(
+            replace(d, last_read=read) if d.id == doc_id else d for d in self.context
+        )
 
     # ------------------------------------------------------------------ outcomes
 
@@ -610,6 +1001,9 @@ class Task(AggregateRoot[TaskId]):
 
 __all__ = [
     "EVENT_TYPES",
+    "ContextAdded",
+    "ContextRemoved",
+    "CriterionTicked",
     "JiraSnapshot",
     "OutcomeAdded",
     "OutcomeRemoved",
@@ -619,6 +1013,11 @@ __all__ = [
     "PlanProposed",
     "PlanningFailed",
     "PlanningStarted",
+    "StepFinished",
+    "StepStarted",
+    "StepWaiting",
+    "StepsQueued",
+    "StepsStopped",
     "Task",
     "TaskCreated",
     "TaskEdited",

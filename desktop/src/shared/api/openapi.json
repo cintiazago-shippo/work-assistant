@@ -81,6 +81,31 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AddLinkRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["url"],
+        "title": "AddLinkRequest",
+        "type": "object"
+      },
       "AddOutcomeRequest": {
         "properties": {
           "content_md": {
@@ -394,6 +419,19 @@
         "title": "AtlassianStatusResponse",
         "type": "object"
       },
+      "Body_addContextFile": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": ["file"],
+        "title": "Body_addContextFile",
+        "type": "object"
+      },
       "ChangeStatusRequest": {
         "properties": {
           "status": {
@@ -514,6 +552,123 @@
         },
         "required": ["token"],
         "title": "ClaudeTokenRequest",
+        "type": "object"
+      },
+      "ContextDocResponse": {
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextFileResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ContextKind"
+          },
+          "last_read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastReadResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": ["id", "kind", "title", "url", "file", "added_at", "last_read"],
+        "title": "ContextDocResponse",
+        "type": "object"
+      },
+      "ContextFileResponse": {
+        "properties": {
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FileType"
+          }
+        },
+        "required": ["name", "size", "media_type", "type"],
+        "title": "ContextFileResponse",
+        "type": "object"
+      },
+      "ContextKind": {
+        "enum": ["confluence", "github", "jira", "web", "file"],
+        "title": "ContextKind",
+        "type": "string"
+      },
+      "ContextPreviewResponse": {
+        "properties": {
+          "doc": {
+            "$ref": "#/components/schemas/ContextDocResponse"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": ["doc", "text", "truncated", "pages"],
+        "title": "ContextPreviewResponse",
         "type": "object"
       },
       "CreateGoalRequest": {
@@ -827,6 +982,39 @@
         "enum": ["jira", "github", "slack", "newrelic", "incidentio", "confluence", "url"],
         "title": "ExternalSystem",
         "type": "string"
+      },
+      "FileType": {
+        "enum": ["text", "pdf", "image"],
+        "title": "FileType",
+        "type": "string"
+      },
+      "FollowUpRequest": {
+        "properties": {
+          "context_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Ids"
+          },
+          "text": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": ["text"],
+        "title": "FollowUpRequest",
+        "type": "object"
       },
       "GitHubStatusResponse": {
         "properties": {
@@ -1298,6 +1486,22 @@
         "title": "JiraResponse",
         "type": "object"
       },
+      "LastReadResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          }
+        },
+        "required": ["at", "chars"],
+        "title": "LastReadResponse",
+        "type": "object"
+      },
       "LinkResponse": {
         "properties": {
           "key": {
@@ -1725,6 +1929,21 @@
       },
       "PlanRequest": {
         "properties": {
+          "context_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Ids"
+          },
           "notes": {
             "anyOf": [
               {
@@ -1761,6 +1980,14 @@
               }
             ],
             "title": "Approved At"
+          },
+          "checked": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Checked",
+            "type": "array"
           },
           "created_at": {
             "format": "date-time",
@@ -2143,6 +2370,44 @@
         "title": "RepoResponse",
         "type": "object"
       },
+      "RunDocumentResponse": {
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": ["file_name", "title", "kind", "source", "size", "unit"],
+        "title": "RunDocumentResponse",
+        "type": "object"
+      },
       "RunEventResponse": {
         "properties": {
           "at": {
@@ -2216,6 +2481,25 @@
             "title": "Approvals",
             "type": "array"
           },
+          "context_docs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RunDocumentResponse"
+            },
+            "title": "Context Docs",
+            "type": "array"
+          },
+          "continues_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continues Id"
+          },
           "cost_usd": {
             "title": "Cost Usd",
             "type": "number"
@@ -2271,6 +2555,11 @@
           "profile": {
             "title": "Profile",
             "type": "string"
+          },
+          "resumed": {
+            "default": false,
+            "title": "Resumed",
+            "type": "boolean"
           },
           "started_at": {
             "anyOf": [
@@ -2440,6 +2729,19 @@
             ],
             "title": "Base Branch"
           },
+          "branch": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Worktree profiles: the branch to work on",
+            "title": "Branch"
+          },
           "instructions": {
             "maxLength": 50000,
             "minLength": 1,
@@ -2479,6 +2781,37 @@
             "description": "For profiles that use a worktree",
             "title": "Repo Path"
           },
+          "resume": {
+            "default": false,
+            "description": "Also continue that run's conversation",
+            "title": "Resume",
+            "type": "boolean"
+          },
+          "reuse_workspace_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A finished run whose worktree this run takes over",
+            "title": "Reuse Workspace Of"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a new branch starts from",
+            "title": "Start Point"
+          },
           "title": {
             "anyOf": [
               {
@@ -2495,6 +2828,142 @@
         "required": ["profile", "instructions"],
         "title": "StartRunRequest",
         "type": "object"
+      },
+      "StartStepRequest": {
+        "properties": {
+          "context_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Ids"
+          }
+        },
+        "title": "StartStepRequest",
+        "type": "object"
+      },
+      "StepRunResponse": {
+        "description": "A plan step at work (S3.5).",
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Point"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StepStatus"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "n",
+          "branch",
+          "start_point",
+          "status",
+          "run_ids",
+          "run_id",
+          "started_at",
+          "finished_at",
+          "cost_usd",
+          "summary",
+          "reason"
+        ],
+        "title": "StepRunResponse",
+        "type": "object"
+      },
+      "StepStatus": {
+        "enum": ["not_started", "queued", "running", "waiting", "done", "failed", "cancelled"],
+        "title": "StepStatus",
+        "type": "string"
       },
       "SummaryResponse": {
         "properties": {
@@ -2556,6 +3025,19 @@
             },
             "title": "Active Run Ids",
             "type": "array"
+          },
+          "context": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContextDocResponse"
+            },
+            "title": "Context",
+            "type": "array"
+          },
+          "cost_usd": {
+            "default": 0.0,
+            "title": "Cost Usd",
+            "type": "number"
           },
           "created_at": {
             "format": "date-time",
@@ -2633,6 +3115,22 @@
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
           },
+          "step_queue": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Step Queue",
+            "type": "array"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepRunResponse"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -2668,6 +3166,17 @@
         "enum": ["backlog", "planning", "in_progress", "in_review", "done", "cancelled"],
         "title": "TaskStatus",
         "type": "string"
+      },
+      "TickRequest": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": ["checked"],
+        "title": "TickRequest",
+        "type": "object"
       },
       "TodoList": {
         "properties": {
@@ -3082,6 +3591,17 @@
               }
             ],
             "title": "Repo Path"
+          },
+          "start_point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Point"
           }
         },
         "required": ["kind", "repo_path", "base_branch", "branch", "path"],
@@ -5410,6 +5930,282 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/{task_id}/context/files": {
+      "post": {
+        "description": "Text, markdown, code, PDF or an image, up to 20 MB.",
+        "operationId": "addContextFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_addContextFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Add File Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/context/links": {
+      "post": {
+        "description": "Read the link now (Confluence, GitHub, Jira or a web page) and keep it; one that\ncan't be read is refused with why (422).",
+        "operationId": "addContextLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Add Link Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/context/{doc_id}": {
+      "delete": {
+        "operationId": "removeContext",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Remove Context Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/context/{doc_id}/preview": {
+      "get": {
+        "description": "What the agent gets.",
+        "operationId": "previewContext",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Preview Context Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/context/{doc_id}:read": {
+      "post": {
+        "description": "*Read again*: a link's text now.",
+        "operationId": "readContext",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "doc_id",
+            "required": true,
+            "schema": {
+              "title": "Doc Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Read Context Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}/outcomes": {
       "post": {
         "operationId": "addTaskOutcome",
@@ -5593,6 +6389,71 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/{task_id}/plan/criteria/{index}": {
+      "put": {
+        "description": "Tick an acceptance criterion on the Progress tab (TSK-FR-05).",
+        "operationId": "tickTaskCriterion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Tick Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}/plan:approve": {
       "post": {
         "operationId": "approveTaskPlan",
@@ -5726,6 +6587,252 @@
           }
         },
         "summary": "Set Repos Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}:follow-up": {
+      "post": {
+        "description": "To the running agent, or continuing a finished step's conversation (TSK-FR-08).",
+        "operationId": "followUpTaskStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Follow Up Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}:start": {
+      "post": {
+        "description": "Start (or run again) step ``n``'s implementer on its branch (TSK-FR-04).",
+        "operationId": "startTaskStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartStepRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Start Step Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps:start-all": {
+      "post": {
+        "description": "The steps not done yet, one after another; a failure stops the rest (M3-D24).",
+        "operationId": "startAllSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartStepRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Start All Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps:stop-queue": {
+      "post": {
+        "description": "The running step finishes; the rest of *Start all* won't start.",
+        "operationId": "stopTaskSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Stop Queue Route",
         "tags": ["tasks"]
       }
     },

@@ -6,14 +6,16 @@ import { Dialog } from '@/shared/ui/Dialog'
 import { type Tab, Tabs } from '@/shared/ui/Tabs'
 
 import { type Task, useChangeStatus, useEditTask, useTask } from './api'
-import { ago } from './format'
+import { ago, duration } from './format'
 import { MoveMenu } from './MoveMenu'
 import { RepoPicker } from './RepoPicker'
+import { ContextTab } from './ContextTab'
 import { PlanTab } from './PlanTab'
-import { AgentsTab, NotesTab, OutcomesTab, ProgressTab } from './TaskTabs'
+import { ProgressTab } from './ProgressTab'
+import { AgentsTab, NotesTab, OutcomesTab } from './TaskTabs'
 
-type TabId = 'plan' | 'progress' | 'agents' | 'outcomes' | 'notes'
-const TAB_IDS: TabId[] = ['plan', 'progress', 'agents', 'outcomes', 'notes']
+type TabId = 'plan' | 'progress' | 'agents' | 'outcomes' | 'context' | 'notes'
+const TAB_IDS: TabId[] = ['plan', 'progress', 'agents', 'outcomes', 'context', 'notes']
 
 /** A task (F3 UI): header, then Plan · Progress · Agents · Outcomes · Notes (M3-D14). */
 export function TaskDetail() {
@@ -63,6 +65,7 @@ function Loaded({ task }: { task: Task }) {
       badge: task.active_run_ids.length || undefined,
     },
     { id: 'outcomes', label: 'Outcomes', badge: task.outcomes.length || undefined },
+    { id: 'context', label: 'Context', badge: task.context?.length || undefined },
     { id: 'notes', label: 'Notes' },
   ]
 
@@ -123,6 +126,7 @@ function Loaded({ task }: { task: Task }) {
               {task.repos.length === 0 ? 'Pick repos' : 'Change repos'}
             </button>
           </span>
+          <StepTotals task={task} />
           <span>Created {ago(task.created_at)}</span>
           <span>Updated {ago(task.updated_at)}</span>
         </div>
@@ -135,9 +139,10 @@ function Loaded({ task }: { task: Task }) {
         onChange={(t) => update('tab', t === 'plan' ? null : t)}
       >
         {tab === 'plan' && <PlanTab task={task} />}
-        {tab === 'progress' && <ProgressTab />}
+        {tab === 'progress' && <ProgressTab task={task} />}
         {tab === 'agents' && <AgentsTab task={task} />}
         {tab === 'outcomes' && <OutcomesTab task={task} />}
+        {tab === 'context' && <ContextTab task={task} />}
         {tab === 'notes' && <NotesTab key={task.id} task={task} />}
       </Tabs>
 
@@ -203,5 +208,26 @@ function Title({ task }: { task: Task }) {
         </span>
       )}
     </span>
+  )
+}
+
+/** "Elapsed 41 min · Cost $1.84" once a step has run (S3.5, TSK-FR-05). */
+function StepTotals({ task }: { task: Task }) {
+  const first = task.steps
+    .map((s) => s.started_at)
+    .filter((at): at is string => !!at)
+    .sort()[0]
+  if (!first) return null
+  const running = task.steps.some((s) => s.status === 'running' || s.status === 'waiting')
+  const last = task.steps
+    .map((s) => s.finished_at)
+    .filter((at): at is string => !!at)
+    .sort()
+    .at(-1)
+  return (
+    <>
+      <span>Elapsed {duration(first, running ? null : (last ?? null))}</span>
+      <span>Cost ${task.cost_usd.toFixed(2)}</span>
+    </>
   )
 }

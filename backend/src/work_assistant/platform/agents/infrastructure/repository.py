@@ -20,6 +20,7 @@ from work_assistant.platform.agents.domain.run import (
     Approval,
     ApprovalDecision,
     RepoRef,
+    RunDocument,
     RunStatus,
     Workspace,
 )
@@ -156,6 +157,7 @@ def _columns(run: AgentRun) -> dict[str, Any]:
             "branch": ws.branch,
             "path": ws.path,
             "extra_repos": [{"path": r.path, "base_branch": r.base_branch} for r in ws.extra_repos],
+            "start_point": ws.start_point,
         },
         "limits": {
             "max_turns": run.limits.max_turns,
@@ -188,6 +190,19 @@ def _columns(run: AgentRun) -> dict[str, Any]:
         "finished_at": run.finished_at,
         "mcp_servers": list(run.mcp_servers),
         "output": run.output,
+        "context_docs": [
+            {
+                "file_name": d.file_name,
+                "title": d.title,
+                "kind": d.kind,
+                "source": d.source,
+                "size": d.size,
+                "unit": d.unit,
+            }
+            for d in run.context_docs
+        ],
+        "continues_id": run.continues_id.value if run.continues_id else None,
+        "resume_session": run.resume_session,
         "version": run.version,
     }
 
@@ -209,6 +224,7 @@ def _to_domain(row: RowMapping) -> AgentRun:
             extra_repos=tuple(
                 RepoRef(r["path"], r.get("base_branch")) for r in ws.get("extra_repos", [])
             ),
+            start_point=ws.get("start_point"),
         ),
         limits=RunLimits(**limits),
         status=RunStatus(row["status"]),
@@ -237,6 +253,9 @@ def _to_domain(row: RowMapping) -> AgentRun:
         finished_at=row["finished_at"],
         mcp_servers=tuple(row["mcp_servers"]),
         output=row["output"],
+        context_docs=tuple(RunDocument(**d) for d in row["context_docs"]),
+        continues_id=AgentRunId(row["continues_id"]) if row["continues_id"] else None,
+        resume_session=row["resume_session"],
         version=row["version"],
     )
 

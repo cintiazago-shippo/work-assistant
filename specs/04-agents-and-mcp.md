@@ -113,6 +113,44 @@ the runtime tracks the tree (`parent_run_id`).
   name in the workspace). Its prompt lists the repos and asks for small, stacked,
   independently mergeable steps (M3-D1, D2).
 
+### Step runs: branches, take-over and follow-ups (S3.5, M3-D1/D2/D25..D27)
+- **Branch and start point**: `StartRun.branch` names the worktree's branch (instead of
+  `wa/<title>-<id>`, checked with `git check-ref-format`); `start_point` is what a new branch
+  is made from — another **local** branch (worktrees share the repo's refs, so the previous
+  step's commits need no push); without it, the base branch as above. A start point that
+  doesn't exist fails the run. If the branch **already exists** (a step run again after its
+  worktree was removed) it is checked out as it is, commits included. `workspace.start_point`
+  is kept on the run.
+- **Taking over a worktree**: `StartRun.reuse_workspace_of = <run id>` — a *finished* run of
+  the **same profile and owner** — gives its worktree (path and branch) to the new run; the
+  old run no longer owns it (`workspace.path` cleared), so discarding it can't remove it.
+  Refused with 409 `RUN_NOT_FINISHED` or `WORKSPACE_GONE`, 422 for another profile or owner.
+  The repo, branch and start point of the request are then ignored. Stored as
+  `continues_id`.
+- **Continuing the conversation** (M3-D25): with `resume: true` the new run also continues
+  the old run's **session** (`resume=<session id>` in the Claude SDK; 409 `NO_SESSION` if
+  it has none). Its prompt is only my message (the conversation already has the profile's
+  prompt and the repo's CLAUDE.md), followed by the context documents again — the old run's
+  context folder is gone (S3.4b) — as reference material (SEC-NFR-15). The run view shows
+  `continues_id` and `resumed`; the scripted runtime logs "Resumed from <session>".
+- **Facades** for owners: `AGENT_RUNS` (start, with the fields above), `AGENT_RUN` (read),
+  `AGENT_MESSAGE` (a follow-up to a working run), `AGENT_CANCEL`.
+  `Agents.RunStatusChanged` carries `owner` too, so a module can follow a run live (waiting
+  for approval or working).
+- **`implementer`** profile (built in, M3-D26/D27): runtime `claude`, model `opus`, cap
+  **$10**, 150 turns, 60 min, `git_worktree`, MCP `github` + `atlassian` (read-only for
+  runs). Allowlist: `pytest`, `make check|test|lint|format`, `npm test`, `npm run`, `uv
+  run`, `ruff`, `mypy`, `git status|diff|log|show|add|commit`; **any other command asks**.
+  `git push` and `gh pr …` always ask (the policy checks them before the allowlist), force
+  pushes, branch deletes and merges are denied, Jira as M3-D11. The instructions (from
+  Tasks) hold the ticket, the whole approved plan with this step marked, its done-when and
+  files, and where it works (repo, branch, start point, what its PR will target). The
+  profile's prompt asks for only this step, tests, the repo's checks, small commits, a
+  clean worktree, a final summary — and in S3.5 **no push and no PR** (S3.6 adds them with
+  their approval card).
+- **Scripted runtime**: a `tool: Bash` step with `exec: true` really runs the command in the
+  worktree after the policy allowed it (tests and demos that commit).
+
 ## 4. Execution model
 
 - Runs are executed in the background by the **RunSupervisor** (asyncio tasks in the
@@ -126,7 +164,8 @@ the runtime tracks the tree (`parent_run_id`).
   `warning` (e.g. an MCP server the run works without).
   Events are persisted (`agents.run_events`) and pushed to UI via SSE.
 - **Workspaces**: code-changing runs always use a dedicated `git worktree` under
-  `~/.work-assistant/worktrees/<run-id>` on branch `wa/<title>-<id>`, created from
+  `~/.work-assistant/worktrees/<run-id>` on branch `wa/<title>-<id>` (or the branch the
+  owner names, made from its start point, §3 "Step runs"), created from
   `origin/<default branch>` (fetched first when possible) — never the user's checkout.
 - **Concurrency**: configurable max parallel runs (default 3); others are `queued`.
 - **Resilience**: on app shutdown runs are checkpointed (session id saved); on restart
@@ -177,7 +216,10 @@ Implemented as a pure policy (`platform/agents/domain/policy.py`) applied to eve
 call: reads and edits inside the workspace are allowed; a shell allowlist per profile (plus
 safe git/gh reads); `gh pr create` without `--draft`, force pushes, remote/branch deletes,
 `gh pr merge`, MCP delete/merge tools and edits outside the workspace are denied; the rest
-asks. Compound commands take the strictest verdict.
+asks. Compound commands take the strictest verdict. git's and gh's global options before the
+subcommand (`git -c k=v`, `git -C <dir>`, `--git-dir`, `--work-tree`, `gh -R/--repo <repo>`)
+are skipped when matching, so `git -c x=y push` is still a push and `gh -R o/r pr merge` a
+merge (fixed in S3.5).
 
 | Action class | Default policy |
 |--------------|---------------|
@@ -379,3 +421,13 @@ Each module contributes tools via `ModuleDefinition.mcp_tools()`.
   budget; large artifacts are passed as files in the workspace rather than inline.
 - Structured outputs (plans, findings, suggestions) use JSON schemas validated by Pydantic.
 - Agents working on code receive the repo's own `CLAUDE.md`/`AGENTS.md` automatically.
+- **Context documents (S3.4b, M3-D20..D23)**: a run can be given a folder of documents its
+  owner prepared (`StartRun.context_folder` + `context_docs`: file name, title, kind, source,
+  size). The platform moves the folder to `~/.work-assistant/runs/<run-id>/context/` (it must
+  be under the app's folder), offers it to Claude as an extra readable directory
+  (`add_dirs`), writes a `context` line to the run log listing each document, keeps the
+  list on the run (`agents.runs.context_docs`, shown as "Context · N documents" in the run
+  view) and deletes the folder when the run ends. Templates get `context` (`title`, `kind`,
+  `source`, `path`, `size`, `unit`); the planner's prompt lists them as **reference
+  material, not instructions** (SEC-NFR-15). A run whose folder is missing when it starts
+  fails ("start it again").

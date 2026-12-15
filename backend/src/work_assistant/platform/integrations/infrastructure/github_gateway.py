@@ -1,5 +1,6 @@
 """``GitHubGateway`` over GitHub's REST API with the ``gh`` token (S2.6)."""
 
+import base64
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -7,8 +8,11 @@ from typing import Any
 import httpx2
 
 from work_assistant.platform.integrations.application.ports import (
+    ChangedFile,
     Check,
     GitHubCli,
+    GitHubFile,
+    GitHubIssue,
     GitHubNotConnected,
     GitHubRateLimited,
     GitHubUser,
@@ -21,6 +25,9 @@ from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
 API_VERSION = "2022-11-28"
 WHOAMI_TTL_S = 300.0
 MAX_ITEMS = 100
+MAX_FILE_BYTES = 1_000_000
+MAX_COMMENTS = 30
+MAX_CHANGED_FILES = 300
 
 
 class RestGitHubGateway:
@@ -116,6 +123,66 @@ class RestGitHubGateway:
                     s.get("target_url"),
                 )
             )
+        return found
+
+    async def file(self, owner: str, repo: str, path: str, ref: str | None = None) -> GitHubFile:
+        clean = "/".join(p for p in path.split("/") if p not in ("", ".", ".."))
+        if not clean:
+            raise InvalidValue("which file? the link has no path")
+        params = {"ref": ref} if ref else None
+        data = await self._get(f"/repos/{_part(owner)}/{_part(repo)}/contents/{clean}", params)
+        if not isinstance(data, dict) or data.get("type") != "file":
+            raise InvalidValue(f"{clean} is a folder, not a file: link a file")
+        if int(data.get("size") or 0) > MAX_FILE_BYTES:
+            raise InvalidValue(f"{clean} is larger than {MAX_FILE_BYTES // 1_000_000} MB")
+        raw = base64.b64decode(data.get("content") or "")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise InvalidValue(f"{clean} isn't a text file") from None
+        return GitHubFile(owner, repo, clean, ref, text, data.get("html_url") or "")
+
+    async def issue(self, owner: str, repo: str, number: int) -> GitHubIssue:
+        base = f"/repos/{_part(owner)}/{_part(repo)}/issues/{int(number)}"
+        data = await self._get(base)
+        comments = await self._get(f"{base}/comments", params={"per_page": str(MAX_COMMENTS)})
+        state = data.get("state", "")
+        pull = data.get("pull_request") or {}
+        if pull.get("merged_at"):
+            state = "merged"
+        return GitHubIssue(
+            owner=owner,
+            repo=repo,
+            number=int(data["number"]),
+            title=data.get("title") or "",
+            state=state,
+            author=(data.get("user") or {}).get("login", ""),
+            url=data.get("html_url") or "",
+            body=(data.get("body") or "").strip(),
+            is_pull_request=bool(pull),
+            comments=tuple(
+                f"{(c.get('user') or {}).get('login', '?')}: {(c.get('body') or '').strip()}"
+                for c in comments[:MAX_COMMENTS]
+                if isinstance(c, dict)
+            ),
+        )
+
+    async def pull_request_files(self, owner: str, repo: str, number: int) -> list[ChangedFile]:
+        path = f"/repos/{_part(owner)}/{_part(repo)}/pulls/{int(number)}/files"
+        found: list[ChangedFile] = []
+        for page in range(1, MAX_CHANGED_FILES // MAX_ITEMS + 1):
+            items = await self._get(path, params={"per_page": str(MAX_ITEMS), "page": str(page)})
+            found += [
+                ChangedFile(
+                    f["filename"],
+                    f.get("status", ""),
+                    int(f.get("additions") or 0),
+                    int(f.get("deletions") or 0),
+                )
+                for f in items
+            ]
+            if len(items) < MAX_ITEMS:
+                break
         return found
 
     async def _get(self, path: str, params: dict[str, str] | None = None) -> Any:

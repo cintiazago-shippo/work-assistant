@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { _electron as electron } from 'playwright'
 
@@ -93,6 +94,31 @@ script:
           acceptance_criteria: ["Tab is visible"]
           repo: manifestService
           files: []
+`,
+)
+
+// A scripted implementer (S3.5): really commits a line in its step's worktree, no AI.
+writeFileSync(
+  join(dataDir, 'agents', 'implementer.yaml'),
+  `id: implementer
+name: Implementer (scripted for e2e)
+runtime: scripted
+workspace: git_worktree
+shell_allowlist: ["git -c"]
+prompt: "{{ instructions }}"
+script:
+  - delay: 0.4
+  - say: "Changing the manifests code."
+  - tool: Bash
+    input:
+      command: >-
+        echo step >> steps.txt &&
+        git -c user.email=e2e@example.com -c user.name=e2e add steps.txt &&
+        git -c user.email=e2e@example.com -c user.name=e2e commit -qm step
+    exec: true
+  - cost: 0.2
+  - say: "Tests pass; committed."
+  - summary: "Committed the step"
 `,
 )
 
@@ -539,13 +565,45 @@ try {
     await window.getByText('manifestService', { exact: true }).waitFor()
     check(true, 'the repo is saved and the task opens')
 
+    // Context documents (S3.4b): a Confluence page (fake Atlassian) and a markdown file.
+    await window.getByRole('tab', { name: /Context/ }).click()
+    await window
+      .getByRole('textbox', { name: 'Link' })
+      .fill('https://shippo.atlassian.net/wiki/spaces/ENG/pages/2190/Manifests+API')
+    await window.getByRole('textbox', { name: 'Link' }).press('Enter')
+    const confDoc = window.getByRole('listitem', { name: 'Manifests API — design' })
+    await confDoc.getByText(/characters/).waitFor({ timeout: 30_000 })
+    await window.getByLabel('Files').setInputFiles({
+      name: 'manifest-notes.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('# Notes\n\nUSPS needs a SCAN form before pickup.\n'),
+    })
+    await window.getByRole('listitem', { name: 'manifest-notes.md' }).waitFor()
+    check(true, 'a Confluence page and a file are added to the task as context')
+    await screenshot(window, 'tasks-context.png')
+    await confDoc.getByRole('button', { name: 'Preview' }).click()
+    await window.getByText(/List a partner's manifests/).waitFor()
+    check(true, 'the preview shows the page as the agent gets it')
+    await screenshot(window, 'tasks-context-preview.png')
+    await window.keyboard.press('Escape')
+
     // The planner (S3.4): plan, follow it live, find it waiting on the dashboard, edit and
     // approve. The task moves to Planning and stays there once approved (M3-D19).
+    await window.getByRole('tab', { name: 'Plan' }).click()
+    await window.getByRole('button', { name: /Context: 2 of 2 documents/ }).click()
+    await screenshot(window, 'tasks-plan-context.png')
+    await window.keyboard.press('Escape')
     await window.getByRole('button', { name: 'Plan this task' }).click()
     const planner = window.getByRole('region', { name: 'Planner' })
     await planner.getByText('Reading the manifests code.').waitFor({ timeout: 15_000 })
     check(true, 'the planner runs and its log shows live in the Plan tab')
     await screenshot(window, 'tasks-planning.png')
+    await planner.getByRole('link', { name: 'Open the run' }).click()
+    const runContext = window.getByRole('list', { name: 'Context documents' })
+    await runContext.getByText(/01-manifests-api-design\.md · confluence/).waitFor()
+    await runContext.getByText(/02-manifest-notes\.md · text/).waitFor()
+    check(true, "the planner's run lists the two context documents it was given")
+    await window.goBack()
     const steps = window.getByRole('list', { name: 'Plan steps' })
     await steps.getByText('Add the manifests endpoint').waitFor({ timeout: 30_000 })
     check(true, 'the plan arrives with its steps')
@@ -596,6 +654,40 @@ try {
     await window.getByRole('tab', { name: 'Plan' }).waitFor()
     await window.getByRole('list', { name: 'Plan steps' }).waitFor()
     await screenshot(window, 'tasks-detail.png')
+
+    // Steps (S3.5): Start all runs step 1, then step 2 from step 1's branch; the right
+    // panel follows the selected step's log.
+    await window.getByRole('tab', { name: 'Progress' }).click()
+    const progress = window.getByRole('region', { name: 'Plan steps' })
+    await progress.getByRole('button', { name: 'Start all' }).click()
+    const stepPanel = window.getByRole('region', { name: /^Step \d agent$/ })
+    await stepPanel.getByText('Changing the manifests code.').first().waitFor({ timeout: 15_000 })
+    check(true, "the running step's log shows live in the right panel")
+    const second = progress.getByRole('listitem', { name: 'Step 2' })
+    await second.getByText('Done', { exact: true }).waitFor({ timeout: 30_000 })
+    await progress
+      .getByRole('listitem', { name: 'Step 1' })
+      .getByText('Done', { exact: true })
+      .waitFor()
+    await second.getByText(/wa\/CET-88-2-.* → wa\/CET-88-1-/).waitFor()
+    check(true, "Start all runs step 1, then step 2 from step 1's branch")
+    const log = execFileSync('git', ['log', '--format=%s', '--all'], {
+      cwd: join(reposRoot, 'manifestService'),
+    })
+      .toString()
+      .trim()
+      .split('\n')
+    check(log.filter((l) => l === 'step').length === 2, 'each step committed in its own branch')
+    await progress.getByRole('listitem', { name: 'Step 1' }).getByRole('button').first().click()
+    await window.getByRole('region', { name: 'Step 1 agent' }).waitFor()
+    const criterion = window
+      .getByRole('region', { name: 'Acceptance criteria' })
+      .getByRole('checkbox')
+      .first()
+    await criterion.click() // saved, then shown ticked
+    for (let i = 0; i < 50 && !(await criterion.isChecked()); i++) await sleep(100)
+    check(true, 'an acceptance criterion is ticked by hand')
+    await screenshot(window, 'tasks-progress.png')
     await window.keyboard.press(`${modifier}+1`)
     await window
       .getByRole('list', { name: 'Active tasks' })

@@ -108,15 +108,36 @@ class LocalWorkspaceManager:
 
     async def _worktree(self, run: AgentRun, workspace: Workspace) -> Workspace:
         top, start, base = await self._start_point(workspace.repo_path or "", workspace.base_branch)
-        branch = branch_name(run.title, str(run.id))
+        branch = workspace.branch or branch_name(run.title, str(run.id))
+        if (await _git("check-ref-format", "--branch", branch, cwd=top))[0] != 0:
+            raise RunFailure(f"{branch!r} is not a valid branch name")
         path = self._home / "worktrees" / str(run.id)
         await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
-        code, output = await _git("worktree", "add", "-b", branch, str(path), start, cwd=top)
+        exists = (await _git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=top))[
+            0
+        ] == 0
+        if exists:
+            # A step run again (S3.5): its branch as it is, with the commits made so far.
+            args: tuple[str, ...] = ("worktree", "add", str(path), branch)
+        else:
+            if workspace.start_point:
+                # The previous step's local branch (M3-D2): worktrees share the repo's refs.
+                start = workspace.start_point
+                code, _ = await _git("rev-parse", "--verify", "--quiet", start, cwd=top)
+                if code != 0:
+                    raise RunFailure(f"{start} doesn't exist in {top}: it can't start from it")
+            args = ("worktree", "add", "-b", branch, str(path), start)
+        code, output = await _git(*args, cwd=top)
         if code != 0:
             raise RunFailure(f"could not create the worktree: {output}")
         log.info("agents.worktree_created", run_id=str(run.id), path=str(path), branch=branch)
         return Workspace(
-            workspace.kind, repo_path=top, base_branch=base, branch=branch, path=str(path)
+            workspace.kind,
+            repo_path=top,
+            base_branch=base,
+            branch=branch,
+            path=str(path),
+            start_point=workspace.start_point,
         )
 
     async def remove(self, workspace: Workspace) -> None:
@@ -142,6 +163,29 @@ class LocalWorkspaceManager:
                 return
             log.warning("agents.worktree_remove_failed", path=str(path), output=output)
         await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
+
+    # ------------------------------------------------------------------ context (S3.4b)
+
+    def _context(self, run_id: str) -> Path:
+        return self._home / "runs" / run_id / "context"
+
+    async def adopt_context(self, folder: str, run_id: str) -> str:
+        source, home = await asyncio.to_thread(
+            lambda: (Path(folder).resolve(), self._home.resolve())
+        )
+        if not source.is_relative_to(home) or not await asyncio.to_thread(source.is_dir):
+            raise RunFailure(f"{folder} is not a context folder of this app")
+        target = self._context(run_id)
+        await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
+        await asyncio.to_thread(shutil.move, str(source), str(target))
+        return str(target)
+
+    def context_path(self, run_id: str) -> str | None:
+        path = self._context(run_id)
+        return str(path) if path.is_dir() else None
+
+    async def remove_context(self, run_id: str) -> None:
+        await asyncio.to_thread(shutil.rmtree, self._home / "runs" / run_id, ignore_errors=True)
 
     @staticmethod
     async def _default_branch(repo: str) -> str:

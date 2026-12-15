@@ -42,6 +42,13 @@ runs = Table(
     Column("mcp_servers", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     #: Structured output of the run (profiles with an output schema, M3-D6).
     Column("output", JSONB, nullable=True),
+    #: The context documents the run was given (S3.4b): [{file_name, title, kind, source,
+    #: size, unit}]
+    Column("context_docs", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    #: The finished run whose worktree this one took over, and the runtime session it
+    #: continues (S3.5, M3-D25).
+    Column("continues_id", UUID(as_uuid=True), ForeignKey("agents.runs.id"), nullable=True),
+    Column("resume_session", String(200), nullable=True),
     Column("version", Integer, nullable=False),
     Index("ix_runs_status", "status"),
     Index("ix_runs_created_at", "created_at"),

@@ -63,7 +63,7 @@ Status: Draft
   once, never written, M3-D11), outcomes: [TaskOutcome{id, outcome: Outcome, source me|agent,
   run_id?}], active_run_ids, created_at, updated_at}`; events `Tasks.TaskCreated`,
   `TaskEdited`, `TaskStatusChanged`, `OutcomeAdded`, `OutcomeRemoved`. Plan and step runs
-  arrive in S3.4–S3.5.
+  arrived in S3.4–S3.5 (below).
 - As built in S3.2: `Task.repos: [TaskRepo{path (absolute), name, base_branch}]` (≤ 5,
   distinct paths, JSONB column; not changeable while a run is active), event
   `Tasks.TaskReposChanged{paths, project}`. **ProjectRepo** (table `tasks.project_repos`,
@@ -79,6 +79,28 @@ Status: Draft
   new content makes a new, unapproved version; approving doesn't move the task (M3-D19).
   Events `Tasks.PlanningStarted`, `PlanProposed` (activity "Plan ready for CET-88 (2
   steps)"), `PlanningFailed` (activity), `PlanEdited`, `PlanApproved` (activity).
+- As built in S3.4b: `Task.context: [ContextDoc]` (≤ 20, a link once, JSONB).
+  **ContextDoc** (VO): `id, kind (confluence|github|jira|web|file), title, url?, file?
+  {name, size, media_type, type: text|pdf|image}, added_at, last_read? {at, chars}`. Events
+  `Tasks.ContextAdded{doc_id, kind, title}`, `Tasks.ContextRemoved{doc_id}` (no activity).
+  `AgentRun.context_docs: [RunDocument{file_name, title, kind, source, size, unit}]`.
+- As built in S3.5: `Task.steps: [StepRun]`, `step_queue: [n]`, `queue_context_ids?`
+  (JSONB columns). **StepRun** (VO, one per plan step that has started): `n, branch
+  (wa/<KEY>-<n>-<slug>; without a key wa/task-<6 chars of the id>-<n>-<slug>; slug ≤ 30),
+  start_point? (the earlier step's branch), status (running|waiting|done|failed|cancelled;
+  not_started/queued are shown for steps without one), run_ids (oldest first; the last is
+  current), started_at, finished_at?, cost_usd (all its runs), summary?, reason?`.
+  `Plan.checked: [index]` (acceptance criteria ticked by hand; a new plan version starts
+  unticked). Rules: a step starts only with an approved plan, no planner working, the task
+  open and the step idle; it starts from the **latest earlier step in the same repo**, which
+  must be done (`STEP_NOT_READY`), else from the base branch (M3-D2); the first step to start
+  moves backlog/planning → in_progress (M3-D19); once a step started the plan can't be
+  edited or re-planned (`PLAN_LOCKED`); *Start all* queues the steps not done, in order, and
+  stops when one fails or is cancelled (M3-D24). Events `Tasks.StepStarted` (activity "Step
+  1 started: CET-88 — <title>"), `StepFinished` (activity "Step 1 done: CET-88" /
+  "failed: <why>"), `StepsStopped` (activity), `StepsQueued`, `StepWaiting`,
+  `CriterionTicked`. `AgentRun.continues_id?`, `resume_session?`,
+  `Workspace.start_point?`.
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)

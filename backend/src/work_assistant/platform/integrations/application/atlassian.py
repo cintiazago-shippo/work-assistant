@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from work_assistant.platform.integrations.application.ports import (
     CheckQueue,
+    ConfluencePage,
     IntegrationsUnitOfWork,
     JiraIssue,
     JiraNotConnected,
@@ -176,6 +177,30 @@ class JiraService:
         if not isinstance(data, Mapping) or "key" not in data:
             raise NotFound(f"Jira has no issue {key}")
         return self._issue(data)
+
+    async def page(self, url: str) -> ConfluencePage:
+        """``ConfluenceGateway``: a page (or live doc, blog) as markdown, read-only."""
+        url = url.strip()
+        if not url.startswith("https://") or "/wiki/" not in url:
+            raise InvalidValue(f"{url} is not a Confluence page URL")
+        try:
+            result = await self._call(
+                "getConfluenceContent",
+                {"contentUrl": url, "content_format": "markdown", "detail": "full"},
+            )
+        except McpToolError as error:
+            if _looks_missing(str(error)):
+                raise NotFound("Confluence has no such page (or you can't see it)") from None
+            raise InvariantViolation(f"Confluence couldn't read the page: {error}") from None
+        data = _data(result)
+        if not isinstance(data, Mapping):
+            raise NotFound("Confluence returned no page")
+        body = data.get("body")
+        text = body.get("value") if isinstance(body, Mapping) else body
+        if not isinstance(text, str):
+            text = data.get("content") if isinstance(data.get("content"), str) else ""
+        title = str(data.get("title") or (data.get("metadata") or {}).get("title") or "Untitled")
+        return ConfluencePage(title=title, url=url, markdown=str(text).strip())
 
     async def my_open_issues(self) -> list[JiraIssue]:
         try:

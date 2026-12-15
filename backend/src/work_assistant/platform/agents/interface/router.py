@@ -62,6 +62,15 @@ class RepoRefResponse(BaseModel):
     base_branch: str | None
 
 
+class RunDocumentResponse(BaseModel):
+    file_name: str
+    title: str
+    kind: str
+    source: str | None
+    size: int
+    unit: str
+
+
 class WorkspaceResponse(BaseModel):
     kind: WorkspaceKind
     repo_path: str | None
@@ -70,6 +79,8 @@ class WorkspaceResponse(BaseModel):
     path: str | None
     #: Read-only runs: the other repositories they read (M3-D16).
     extra_repos: list[RepoRefResponse] = []
+    #: What the branch was made from, when not the base branch (S3.5).
+    start_point: str | None = None
 
 
 class RunResponse(BaseModel):
@@ -92,6 +103,12 @@ class RunResponse(BaseModel):
     mcp_servers: list[str]
     #: Structured output (profiles with an output schema, M3-D6).
     output: dict[str, Any] | None = None
+    #: The context documents the run was given (S3.4b).
+    context_docs: list[RunDocumentResponse] = []
+    #: The run whose worktree it took over, and whether it continues that conversation
+    #: (S3.5, M3-D25).
+    continues_id: str | None = None
+    resumed: bool = False
 
     @staticmethod
     def of(view: RunView) -> "RunResponse":
@@ -110,6 +127,7 @@ class RunResponse(BaseModel):
                 extra_repos=[
                     RepoRefResponse(path=r.path, base_branch=r.base_branch) for r in ws.extra_repos
                 ],
+                start_point=ws.start_point,
             ),
             status=view.status,
             status_reason=view.status_reason,
@@ -124,6 +142,19 @@ class RunResponse(BaseModel):
             version=view.version,
             mcp_servers=list(view.mcp_servers),
             output=view.output,
+            context_docs=[
+                RunDocumentResponse(
+                    file_name=d.file_name,
+                    title=d.title,
+                    kind=d.kind,
+                    source=d.source,
+                    size=d.size,
+                    unit=d.unit,
+                )
+                for d in view.context_docs
+            ],
+            continues_id=view.continues_id,
+            resumed=view.resumed,
         )
 
 
@@ -158,6 +189,16 @@ class StartRunRequest(BaseModel):
     mcp_servers: list[str] | None = Field(
         default=None, max_length=20, description="MCP servers to use; default: the profile's"
     )
+    branch: str | None = Field(
+        default=None, max_length=200, description="Worktree profiles: the branch to work on"
+    )
+    start_point: str | None = Field(
+        default=None, max_length=200, description="What a new branch starts from"
+    )
+    reuse_workspace_of: str | None = Field(
+        default=None, description="A finished run whose worktree this run takes over"
+    )
+    resume: bool = Field(default=False, description="Also continue that run's conversation")
 
 
 class AnswerApprovalRequest(BaseModel):
@@ -282,6 +323,10 @@ def build_router(
                 repo_path=body.repo_path,
                 base_branch=body.base_branch,
                 mcp_servers=body.mcp_servers,
+                branch=body.branch,
+                start_point=body.start_point,
+                reuse_workspace_of=body.reuse_workspace_of,
+                resume=body.resume,
             )
         )
         return RunResponse.of(view)

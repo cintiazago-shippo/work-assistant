@@ -8,7 +8,13 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
-from work_assistant.platform.integrations.api import GITHUB, JIRA, MCP_SERVERS
+from work_assistant.platform.integrations.api import (
+    CONFLUENCE,
+    GITHUB,
+    JIRA,
+    MCP_SERVERS,
+    WEB,
+)
 from work_assistant.platform.integrations.container import IntegrationsContainer
 from work_assistant.platform.integrations.domain.connection import EVENT_TYPES
 from work_assistant.platform.integrations.infrastructure.checks import CHECK_JOB
@@ -68,6 +74,8 @@ class IntegrationsModule(Module[IntegrationsContainer]):
             MCP_SERVERS: container.mcp_servers(),
             GITHUB: container.github(),
             JIRA: container.jira(),
+            CONFLUENCE: container.jira(),  # the same Atlassian service reads pages
+            WEB: container.web_pages(),
         }
 
     async def on_startup(self, container: IntegrationsContainer) -> None:
