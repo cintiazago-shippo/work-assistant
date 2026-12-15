@@ -94,6 +94,55 @@ reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned und
   - **Memory**: for a task with a Jira project, each **newly added** repo counts one more
     use for that project (table `tasks.project_repos`); removing one doesn't uncount it.
 
+- **S3.3 UI** (TSK-FR-01, 02, 07, DSH-FR-03; M3-D12..D15)
+  - **Routes**: `/tasks` (board; `?view=list`, filters `q`, `repo`, `status` kept in the
+    URL), `/tasks/<id>` (`?tab=plan|progress|agents|outcomes|notes`, `?repos=1` opens the
+    repo picker).
+  - **Board**: Backlog · Planning · In progress · In review · Done, each with a count,
+    newest update first; cancelled tasks only in the list. A card shows the Jira key and type
+    (or *Manual*), the title, repo chips and one line: "Agent running", "No repo yet: pick
+    one" (opens the picker), "N outcomes" or "Imported from Jira · 2 h ago". Search matches
+    the title or key; *All repos* filters by repo.
+  - **Moving** (M3-D12): drag a card to a column, or *Move to…* (the ⋯ on a card, the status
+    badge in the task header). The move shows at once; if refused (a run is active) the card
+    goes back and the reason shows on it. Status moves don't send If-Match (I steer the
+    board, S3.1).
+  - **Keyboard**: on the board, arrow keys move between cards, Enter opens, `m` opens
+    *Move to…*; in the list, j/k or the arrows and Enter.
+  - **New task** (M3-D13, M3-D15): *+ New task*, **⌘N / Ctrl+N on the Tasks page and the
+    dashboard** (nowhere else), and the dashboard quick action. One field: text that looks
+    like a key (`CET-88`, any case) is read from Jira, anything else is a manual title with
+    an optional description. Errors: Atlassian not connected (`JIRA_NOT_CONNECTED`, 409) →
+    link to Settings and *Create without Jira*; `TASK_EXISTS` → *Open it*; unknown key →
+    "Jira has no …". Then step 2, the **repo picker**; *Skip* closes; saving opens the task.
+  - **Repo picker**: suggestions first with their reasons, then the other repos; search;
+    *Rescan* (`refresh=true`); up to 5 checkboxes; base branch editable per chosen repo
+    (default the repo's); saves with If-Match (412 → "changed elsewhere"). Empty root: "No
+    repos found in <root>" with how to fix it.
+  - **Task detail** (M3-D14): breadcrumb; title (click to edit, Enter saves, Esc cancels);
+    status badge with *Move to…*; "KEY in Jira ↗"; repos with base branch and *Change
+    repos*; created / updated. Tabs:
+    - **Plan**: a note that the planner arrives in S3.4, then the ticket — Jira status,
+      type, priority, parent, components, labels and the description as text (read-only
+      for a Jira task; editable for a manual one, ⌘Enter or leaving the field saves).
+    - **Progress**: empty state until S3.5.
+    - **Agents**: the task's active runs (title, profile, status, cost of the cap), each
+      linking to `/agents?run=<id>`; polled every 5 s while any is listed (agents' events
+      don't refresh Tasks' queries).
+    - **Outcomes**: kind, title (link), text, "Added by me / From an agent", time; *Add
+      outcome* (kind, link and/or text, title); remove with a 5 s Undo toast (Undo adds it
+      again with the same kind, title, link and text).
+    - **Notes**: markdown text, only in the app, saved with ⌘Enter / Ctrl+Enter or on
+      leaving the field (If-Match; 412 → "Changed elsewhere").
+  - **Dashboard**: *Active tasks* widget (planning, in progress, in review; latest first; top
+    5, "+N more"; key, title and "In progress · Agent running · 2 outcomes"); quick action
+    *New task ⌘N* opens the dialog on the dashboard.
+  - Shared UI: accessible `Dialog`, `Menu` and `Tabs` in `src/shared/ui` (no new
+    dependency); modules can mount **overlays** (`FeatureModule.overlays`) that the shell
+    keeps mounted on every page — the New task dialog is one.
+  - Backend: `JiraNotConnected` now answers with code `JIRA_NOT_CONNECTED` (was the generic
+    `INVARIANT_VIOLATION`).
+
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →
 self-review with `pr-reviewer` profile → user reviews diff → approval → draft PR →
@@ -115,12 +164,16 @@ Kanban board (by status) + list view. Task detail: header (Jira link, status, re
 **Plan** · **Progress** · **Agents** · **Outcomes** · **Notes**. Right panel = live agent log.
 
 ## Design preview (M3)
-Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview (S3.3: the board is now a screenshot of the app; the task detail keeps its design as the target for S3.5, next to an as-built screenshot). Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
 
-**Tasks board** — Board by status: Jira key, repos, live agent status per card, an Approve badge when a run waits for you, and today's spend (TSK-FR-01, 05).
+**Tasks board — as built in S3.3** — Board by status with the Jira key and type, repos and what each task is waiting for; *Move to…* and drag and drop (M3-D12). Step progress, "Approve" badges and today's spend arrive with S3.5–S3.7 (TSK-FR-01, 05).
 
 ![Tasks board](images/F3-tasks-board.png)
 
 **Task detail, Progress tab** — Plan steps on stacked branches (M3-D1, D2), acceptance criteria, the live log of the running step and the draft-PR approval card with title, base branch and diff stat (TSK-FR-05, 06, 08, M3-D8).
 
 ![Task detail, Progress tab](images/F3-task-detail.png)
+
+**Task detail — as built in S3.3** — Header with the Jira link, status menu and repos; the Plan tab shows the ticket until the planner arrives (S3.4). The Progress tab above stays the target for S3.5.
+
+![Task detail as built in S3.3](images/F3-task-detail-as-built.png)

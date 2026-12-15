@@ -36,6 +36,11 @@ export interface FeatureModule {
   statusItems?: ComponentType[]
   /** Buttons in the dashboard's quick actions bar (DSH-FR-03). */
   quickActions?: QuickAction[]
+  /**
+   * Always mounted inside the shell (with the router), whatever page is open: dialogs a
+   * quick action or a shortcut opens from anywhere (e.g. the New task dialog, S3.3).
+   */
+  overlays?: ComponentType[]
   // Added by later slices: commands (command palette), settingsPanel.
 }
 

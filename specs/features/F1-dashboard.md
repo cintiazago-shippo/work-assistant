@@ -59,6 +59,10 @@ away.
 - Quick actions come from `FeatureModule.quickActions`: *New todo ⌘⇧T* (opens the
   quick-add window), *Add goal*. Others arrive with their sections; "Waiting for you" with
   agents (M2); Start/End day in M4.
+- M3 (S3.3): **Active tasks** widget (order 20; tasks in planning, in progress or in review,
+  latest first, top 5; key, title and status line; "View all" → the board) and the quick
+  action **New task ⌘N / Ctrl+N**, which opens the New task dialog on the dashboard
+  (M3-D13).
 
 ## Design notes
 - Dashboard module is a **read-only composition** (BFF): it calls module facades/widget
@@ -68,7 +72,8 @@ away.
 Design demo (2026-12-14) of the dashboard once every section is built: sample data, the
 app's current look (zinc + indigo, system font). The requirements above win where they
 differ; each section's slice that adds its widget updates this preview. The shortcuts on the
-quick actions (⌘N, ⌘I, ⌘R, ⌘⇧S) are proposals, not decisions yet. Source:
+quick actions ⌘I, ⌘R and ⌘⇧S are proposals, not decisions yet (⌘N for New task was decided in
+S3.3, M3-D13). Source:
 [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
 
 **Dashboard** — Greeting with the day's state; quick actions with shortcuts and End day
