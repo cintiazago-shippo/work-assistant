@@ -51,6 +51,10 @@ approve → implementer per step → draft PR; PR sync every 5 min while in revi
 merged — mark done?" is only suggested; the planner returns structured output and only
 reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned under
 `~/dev/projects`; Jira imported read-only; the Jira guardrail above.
+Later answers (M3-D12..D19, 2026-12-15): drag and drop plus *Move to…*; ⌘N on Tasks and the
+dashboard; all five tabs from S3.3; repos as step 2 of New task; the planner reads all the
+task's repos read-only; edit by hand or re-plan with notes; Opus with a $5 cap; approving
+keeps the task in Planning.
 
 ## As built
 - **S3.1 backend**
@@ -122,9 +126,9 @@ reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned und
   - **Task detail** (M3-D14): breadcrumb; title (click to edit, Enter saves, Esc cancels);
     status badge with *Move to…*; "KEY in Jira ↗"; repos with base branch and *Change
     repos*; created / updated. Tabs:
-    - **Plan**: a note that the planner arrives in S3.4, then the ticket — Jira status,
-      type, priority, parent, components, labels and the description as text (read-only
-      for a Jira task; editable for a manual one, ⌘Enter or leaving the field saves).
+    - **Plan**: the ticket — Jira status, type, priority, parent, components, labels and
+      the description as text (read-only for a Jira task; editable for a manual one,
+      ⌘Enter or leaving the field saves). From S3.4: the plan, see below.
     - **Progress**: empty state until S3.5.
     - **Agents**: the task's active runs (title, profile, status, cost of the cap), each
       linking to `/agents?run=<id>`; polled every 5 s while any is listed (agents' events
@@ -142,6 +146,34 @@ reads; PRs via `gh pr create --draft` with a PR approval card; repos scanned und
     keeps mounted on every page — the New task dialog is one.
   - Backend: `JiraNotConnected` now answers with code `JIRA_NOT_CONNECTED` (was the generic
     `INVARIANT_VIOLATION`).
+
+- **S3.4 planner** (TSK-FR-03; M3-D6, D7, D16–D19; agents details in 04 §3)
+  - ***Plan this task*** (`POST /tasks/{id}:plan`): needs a repo (409 `TASK_NO_REPOS`) and no
+    planner already working (409 `TASK_PLANNING`). Starts the `planner` profile (Opus, $5)
+    reading every repo of the task read-only (M3-D16), with the ticket, my notes on the task
+    and the repo folder names as instructions; Backlog → Planning.
+  - **While it works**: the Plan tab shows "Planner running · started 1 min ago · $0.31 of
+    $5", the last 6 log lines (messages and tool calls) every 2 s, *Open the run* and
+    *Cancel*. The task is polled every 3 s too, in case a live event is missed.
+  - **When it ends**: the output becomes plan version n+1 (`Tasks.PlanProposed`, "Plan
+    ready for CET-88 (2 steps)" in the activity log). A failed, cancelled or unusable run
+    (e.g. a step in a repo the task doesn't have) keeps the old plan and shows "The last
+    planner run gave no plan: <why>" (`planning_error`, `Tasks.PlanningFailed`).
+  - **Plan view**: "Waiting for your approval" / "Approved · <time>", version and who wrote
+    it; summary; steps (number, title, repo chip, description, "done when" checklist,
+    files); acceptance criteria; risks; the approach (spec) and the ticket collapsed.
+  - **Edit** (`PUT /tasks/{id}/plan`, If-Match): summary; each step's title, repo (one of
+    the task's), description, done-when and files (one per line); ↑/↓ buttons and drag to
+    reorder; add (≤ 10) and remove (≥ 1) steps; criteria, risks, approach. ⌘Enter saves,
+    Esc cancels. Unchanged content changes nothing; a change makes a new version **that
+    needs approving again** (the editor says so when the plan was approved).
+  - ***Re-plan with my notes*** (M3-D17, `POST …:plan` with `notes`): a new planner run with
+    the current plan's steps and my notes; the plan can't be edited or approved meanwhile.
+  - ***Approve plan*** (`POST /tasks/{id}/plan:approve`, If-Match): the task stays in
+    Planning (M3-D19).
+  - **Elsewhere**: card and Active-tasks line "Planner running" / "Plan ready: approve"
+    (amber) / "Plan approved"; *Waiting for you* on the dashboard lists "Plan ready to
+    approve · CET-88" (F1). The planner's run, like any run, has its log and cost in Agents.
 
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →
@@ -177,3 +209,7 @@ Design demo made before the milestone starts (2026-12-14) to show what's next: s
 **Task detail — as built in S3.3** — Header with the Jira link, status menu and repos; the Plan tab shows the ticket until the planner arrives (S3.4). The Progress tab above stays the target for S3.5.
 
 ![Task detail as built in S3.3](images/F3-task-detail-as-built.png)
+
+**Plan tab — as built in S3.4** — The planner's plan waiting for approval: steps with their repo, "done when" and files; acceptance criteria and risks; *Edit*, *Re-plan with my notes* and *Approve plan* (TSK-FR-03, M3-D17, D19).
+
+![Plan tab as built in S3.4](images/F3-plan-as-built.png)

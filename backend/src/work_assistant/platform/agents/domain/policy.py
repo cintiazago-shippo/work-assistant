@@ -83,6 +83,57 @@ def decide(
     return PolicyDecision(Verdict.ASK, tool, f"{tool} is not covered by the policy")
 
 
+# ------------------------------------------------------------------ read-only profiles (M3-D7)
+
+#: Shell commands a read-only agent may run (prefixes). Nothing that writes, even locally.
+READ_ONLY_COMMANDS = (
+    "ls", "pwd", "cat", "head", "tail", "wc", "grep", "rg", "find", "echo", "which", "tree",
+    "file", "stat", "du", "sort", "uniq", "cut",
+    "git status", "git diff", "git log", "git show", "git rev-parse", "git blame",
+    "git ls-files", "git ls-tree", "git grep", "git shortlog", "git describe",
+    "git branch --list", "git branch -a", "git branch -r",
+    "gh pr view", "gh pr diff", "gh pr checks", "gh pr list", "gh issue view",
+    "gh repo view", "gh run view",
+)  # fmt: skip
+_READ_ONLY = "this agent only reads (M3-D7)"
+_FIND_WRITES = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fls"})
+
+
+def decide_read_only(
+    tool: str,
+    tool_input: Mapping[str, object],
+    *,
+    read_only_tools: frozenset[str] = frozenset(),
+    blocked_tools: frozenset[str] = frozenset(),
+) -> PolicyDecision:
+    """For read-only profiles (planner): reads are allowed, everything else is **denied**
+    without asking — the agent goes on with what it can read."""
+    if tool in READ_TOOLS:
+        return PolicyDecision(Verdict.ALLOW, "read", "reading is always allowed")
+    if tool == "Bash":
+        return _read_only_shell(str(tool_input.get("command", "")))
+    if tool.startswith("mcp__"):
+        decision = _mcp_tool(tool, read_only_tools, blocked_tools)
+        if decision.verdict is Verdict.ALLOW:
+            return decision
+        return PolicyDecision(Verdict.DENY, decision.action, f"{decision.reason}; {_READ_ONLY}")
+    return PolicyDecision(Verdict.DENY, tool, _READ_ONLY)
+
+
+def _read_only_shell(command: str) -> PolicyDecision:
+    if any(c in command for c in (">", "`", "$(")):  # redirects and substitutions write/run
+        return PolicyDecision(Verdict.DENY, "shell command", f"{command}: {_READ_ONLY}")
+    parts = [p for p in _SEPARATORS.split(command.strip()) if p]
+    for part in parts or [""]:
+        words = _words(part)
+        joined = " ".join(words)
+        if words[:1] == ["find"] and _FIND_WRITES & set(words):
+            return PolicyDecision(Verdict.DENY, "shell command", f"{joined}: {_READ_ONLY}")
+        if not any(joined == p or joined.startswith(p + " ") for p in READ_ONLY_COMMANDS):
+            return PolicyDecision(Verdict.DENY, "shell command", f"{joined}: {_READ_ONLY}")
+    return PolicyDecision(Verdict.ALLOW, "read", "a read-only command")
+
+
 def _mcp_tool(
     tool: str, read_only_tools: frozenset[str], blocked_tools: frozenset[str]
 ) -> PolicyDecision:

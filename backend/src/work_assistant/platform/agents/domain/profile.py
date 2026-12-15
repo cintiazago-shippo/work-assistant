@@ -20,6 +20,9 @@ class Runtime(StrEnum):
 
 class WorkspaceKind(StrEnum):
     GIT_WORKTREE = "git_worktree"
+    #: A detached worktree of each repo at its base branch, to read only (M3-D16): no
+    #: branch, nothing to push; removed when the run ends.
+    GIT_WORKTREE_READONLY = "git_worktree_readonly"
     TEMP_DIR = "temp_dir"
     NONE = "none"
 
@@ -55,6 +58,11 @@ class AgentProfile:
     model: str | None = None
     #: Scripted runtime only: the steps to replay.
     script: tuple[Mapping[str, object], ...] = ()
+    #: JSON Schema of what the run must return (structured output, M3-D6); ``None``: text.
+    output_schema: Mapping[str, object] | None = None
+    #: Only reads: anything the policy wouldn't allow alone is denied, never asked
+    #: (planner, M3-D7). Edits, writes and non-read shell commands are refused.
+    read_only: bool = False
 
     def __post_init__(self) -> None:
         if not _PROFILE_ID.match(self.id):
@@ -63,6 +71,8 @@ class AgentProfile:
             raise InvalidValue(f"profile {self.id!r} needs a name and a prompt")
         if self.runtime is Runtime.SCRIPTED and not self.script:
             raise InvalidValue(f"scripted profile {self.id!r} needs a script")
+        if self.output_schema is not None and self.output_schema.get("type") != "object":
+            raise InvalidValue(f"profile {self.id!r}: output_schema must be an object schema")
 
 
 def tuple_of_str(value: object, what: str) -> tuple[str, ...]:

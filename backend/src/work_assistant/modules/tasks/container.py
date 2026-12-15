@@ -4,15 +4,20 @@ from dependency_injector import containers, providers
 
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcomeHandler,
+    ApprovePlanHandler,
     ChangeStatusHandler,
     CreateTaskHandler,
+    EditPlanHandler,
     EditTaskHandler,
     GetTaskHandler,
     ListReposHandler,
     ListTasksHandler,
+    PlanTaskHandler,
     RemoveOutcomeHandler,
+    RunFinishedHandler,
     SetTaskReposHandler,
 )
+from work_assistant.modules.tasks.infrastructure.agent_runs import PlatformAgentRuns
 from work_assistant.modules.tasks.infrastructure.jira import IntegrationsJiraTickets
 from work_assistant.modules.tasks.infrastructure.repo_scanner import GitRepoScanner
 from work_assistant.modules.tasks.infrastructure.repository import SqlTasksUnitOfWork
@@ -50,4 +55,16 @@ class TasksContainer(containers.DeclarativeContainer):
     add_outcome = providers.Factory(AddOutcomeHandler, uow=unit_of_work.provider, clock=core.clock)
     remove_outcome = providers.Factory(
         RemoveOutcomeHandler, uow=unit_of_work.provider, clock=core.clock
+    )
+
+    agent_runs = providers.Singleton(PlatformAgentRuns, facades=core.facades)
+    plan_task = providers.Factory(
+        PlanTaskHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
+    )
+    run_finished = providers.Factory(
+        RunFinishedHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
+    )
+    edit_plan = providers.Factory(EditPlanHandler, uow=unit_of_work.provider, clock=core.clock)
+    approve_plan = providers.Factory(
+        ApprovePlanHandler, uow=unit_of_work.provider, clock=core.clock
     )

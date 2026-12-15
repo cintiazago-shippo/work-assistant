@@ -68,6 +68,11 @@ export function RunView({ runId }: { runId: string }) {
             {usd(r.cost_usd)} of {usd(r.max_cost_usd)}
           </span>
           {r.turns > 0 && <span>{r.turns} turns</span>}
+          {ws.extra_repos.length > 0 && (
+            <span title={[ws.repo_path, ...ws.extra_repos.map((x) => x.path)].join('\n')}>
+              reads {ws.extra_repos.length + 1} repos
+            </span>
+          )}
           {ws.branch && (
             <span className="flex items-center gap-1 font-mono">
               <FolderGit2 className="size-3" aria-hidden />
@@ -114,6 +119,14 @@ export function RunView({ runId }: { runId: string }) {
           <p role="alert" className="text-xs text-red-600">
             {action.error.message}
           </p>
+        )}
+        {r.output && (
+          <details className="text-xs">
+            <summary className="cursor-pointer text-zinc-500 select-none">Output (JSON)</summary>
+            <pre className="mt-1 max-h-60 overflow-auto rounded bg-zinc-50 p-2 font-mono text-[11px] dark:bg-zinc-900">
+              {JSON.stringify(r.output, null, 2)}
+            </pre>
+          </details>
         )}
       </header>
 

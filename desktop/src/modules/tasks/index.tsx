@@ -7,6 +7,7 @@ import { ActiveTasksWidget } from './ActiveTasksWidget'
 import { NewTaskDialog } from './NewTaskDialog'
 import { useNewTask } from './newTask'
 import { TasksPage } from './TasksPage'
+import { WaitingPlans } from './WaitingPlans'
 
 export const featureModule: FeatureModule = {
   id: 'tasks',
@@ -33,4 +34,5 @@ export const featureModule: FeatureModule = {
     },
   ],
   overlays: [NewTaskDialog],
+  waitingItems: [WaitingPlans],
 }

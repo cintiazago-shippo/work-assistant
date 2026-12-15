@@ -40,6 +40,8 @@ runs = Table(
     Column("finished_at", DateTime(timezone=True), nullable=True),
     #: MCP servers chosen for the run (M2-D13), by name.
     Column("mcp_servers", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    #: Structured output of the run (profiles with an output schema, M3-D6).
+    Column("output", JSONB, nullable=True),
     Column("version", Integer, nullable=False),
     Index("ix_runs_status", "status"),
     Index("ix_runs_created_at", "created_at"),

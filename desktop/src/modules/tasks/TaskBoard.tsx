@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { cn } from '@/shared/ui/cn'
 
 import { type Task, type TaskStatus, useChangeStatus } from './api'
-import { BOARD, byUpdated, STATUS, statusLine } from './format'
+import { BOARD, byUpdated, STATUS, statusLine, TONE } from './format'
 import { MoveMenu } from './MoveMenu'
 import { KeyChip, RepoChips } from './TaskBits'
 
@@ -132,16 +132,7 @@ export function TaskBoard({ tasks }: { tasks: Task[] }) {
                       {line.text}
                     </button>
                   ) : (
-                    <p
-                      className={cn(
-                        'text-xs',
-                        line.tone === 'active'
-                          ? 'text-indigo-600 dark:text-indigo-400'
-                          : 'text-zinc-500',
-                      )}
-                    >
-                      {line.text}
-                    </p>
+                    <p className={cn('text-xs', TONE[line.tone])}>{line.text}</p>
                   )}
                   {errors[task.id] && (
                     <p role="alert" className="text-xs text-red-600 dark:text-red-400">

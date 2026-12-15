@@ -23,6 +23,7 @@ from work_assistant.platform.agents.domain.run import (
     AgentRun,
     AgentRunId,
     Approval,
+    RepoRef,
     RunEventKind,
     RunStatus,
     Workspace,
@@ -55,6 +56,8 @@ class RunView:
     finished_at: datetime | None
     version: int
     mcp_servers: tuple[str, ...] = ()
+    #: Structured output (profiles with an output schema, M3-D6).
+    output: dict[str, object] | None = None
 
     @staticmethod
     def of(run: AgentRun) -> "RunView":
@@ -77,6 +80,7 @@ class RunView:
             finished_at=run.finished_at,
             version=run.version,
             mcp_servers=run.mcp_servers,
+            output=run.output,
         )
 
 
@@ -110,6 +114,8 @@ class StartRun:
     owner: WorkItemRef | None = None
     #: MCP servers for this run; ``None`` means the profile's (M2-D13).
     mcp_servers: Sequence[str] | None = None
+    #: Read-only profiles: more repositories after ``repo_path`` (M3-D16).
+    extra_repos: Sequence[RepoRef] = ()
 
 
 class StartRunHandler(_Handler):
@@ -119,7 +125,7 @@ class StartRunHandler(_Handler):
             profile=profile.id,
             title=cmd.title or _title_from(cmd.instructions),
             instructions=cmd.instructions,
-            workspace=_workspace(profile, cmd.repo_path, cmd.base_branch),
+            workspace=_workspace(profile, cmd.repo_path, cmd.base_branch, cmd.extra_repos),
             limits=profile.limits,
             at=self._clock.now(),
             owner=cmd.owner,
@@ -137,11 +143,21 @@ def _title_from(instructions: str) -> str:
     return first if len(first) <= 80 else first[:79] + "…"
 
 
-def _workspace(profile: AgentProfile, repo_path: str | None, base_branch: str | None) -> Workspace:
-    if profile.workspace is WorkspaceKind.GIT_WORKTREE:
+def _workspace(
+    profile: AgentProfile,
+    repo_path: str | None,
+    base_branch: str | None,
+    extra_repos: Sequence[RepoRef] = (),
+) -> Workspace:
+    if profile.workspace in (WorkspaceKind.GIT_WORKTREE, WorkspaceKind.GIT_WORKTREE_READONLY):
         if not repo_path:
             raise InvalidValue(f"the {profile.name} profile works in a repository: choose one")
-        return Workspace(profile.workspace, repo_path=repo_path, base_branch=base_branch)
+        return Workspace(
+            profile.workspace,
+            repo_path=repo_path,
+            base_branch=base_branch,
+            extra_repos=tuple(extra_repos),
+        )
     return Workspace(profile.workspace)
 
 

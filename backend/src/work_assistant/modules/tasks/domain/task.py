@@ -1,8 +1,8 @@
 """Task aggregate (F3, 03 Domain): a piece of engineering work, usually a Jira ticket,
 taken from idea to merged PR with agents. Pure Python: no frameworks, no I/O.
 
-S3.1 holds the task, its Jira snapshot, status, outcomes and notes. Repositories (S3.2), the
-plan (S3.4) and agent runs per step (S3.5) arrive in later slices.
+S3.1 holds the task, its Jira snapshot, status, outcomes and notes; S3.2 its repositories;
+S3.4 the plan the planner proposes and I edit and approve. Agent runs per step: S3.5.
 """
 
 import uuid
@@ -12,6 +12,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from work_assistant.modules.tasks.domain.plan import ME, Plan, PlanDraft, build_plan
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK, TaskRepo
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
@@ -164,6 +165,76 @@ class OutcomeRemoved(DomainEvent):
     outcome_id: str
 
 
+@dataclass(frozen=True, kw_only=True)
+class PlanningStarted(DomainEvent):
+    """The planner was started for the task (TSK-FR-03)."""
+
+    event_type: ClassVar[str] = "Tasks.PlanningStarted"
+    run_id: str
+
+
+def _label(title: str, jira_key: str | None) -> str:
+    return jira_key or title
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanProposed(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.PlanProposed"
+    title: str
+    jira_key: str | None = None
+    plan_version: int
+    steps: int
+    run_id: str
+
+    def activity(self) -> ActivityRecord:
+        steps = f"{self.steps} step{'s' if self.steps != 1 else ''}"
+        return ActivityRecord(
+            "tasks.plan_proposed",
+            _item(self.aggregate_id),
+            f"Plan ready for {_label(self.title, self.jira_key)} ({steps})",
+            {"plan_version": self.plan_version, "steps": self.steps, "run_id": self.run_id},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanningFailed(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.PlanningFailed"
+    title: str
+    jira_key: str | None = None
+    run_id: str
+    reason: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.planning_failed",
+            _item(self.aggregate_id),
+            f"Planning failed: {_label(self.title, self.jira_key)} — {self.reason}",
+            {"run_id": self.run_id},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanEdited(DomainEvent):
+    event_type: ClassVar[str] = "Tasks.PlanEdited"
+    plan_version: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanApproved(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.PlanApproved"
+    title: str
+    jira_key: str | None = None
+    plan_version: int
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.plan_approved",
+            _item(self.aggregate_id),
+            f"Plan approved: {_label(self.title, self.jira_key)}",
+            {"plan_version": self.plan_version},
+        )
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TaskCreated,
     TaskEdited,
@@ -171,6 +242,11 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     OutcomeAdded,
     OutcomeRemoved,
     TaskReposChanged,
+    PlanningStarted,
+    PlanProposed,
+    PlanningFailed,
+    PlanEdited,
+    PlanApproved,
 )
 
 
@@ -228,6 +304,9 @@ class Task(AggregateRoot[TaskId]):
         outcomes: tuple[TaskOutcome, ...] = (),
         repos: tuple[TaskRepo, ...] = (),
         active_run_ids: tuple[str, ...] = (),
+        plan: Plan | None = None,
+        planner_run_id: str | None = None,
+        planning_error: str | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -242,6 +321,12 @@ class Task(AggregateRoot[TaskId]):
         self.repos = repos
         #: Agent runs of this task still queued or running (filled from S3.4 on).
         self.active_run_ids = active_run_ids
+        #: The latest plan (S3.4); ``None`` until the planner first proposes one.
+        self.plan = plan
+        #: The planner run working now, if any.
+        self.planner_run_id = planner_run_id
+        #: Why the last planner run gave no plan (cleared by the next run or plan).
+        self.planning_error = planning_error
 
     @classmethod
     def create(
@@ -343,6 +428,131 @@ class Task(AggregateRoot[TaskId]):
             )
         )
 
+    # ------------------------------------------------------------------ plan (S3.4)
+
+    @property
+    def jira_key(self) -> str | None:
+        return self.jira.key if self.jira else None
+
+    def check_can_plan(self) -> None:
+        """Before starting the planner: a repo to read and no planner already working."""
+        if not self.repos:
+            raise InvariantViolation("pick the task's repositories first", code="TASK_NO_REPOS")
+        if self.planner_run_id is not None:
+            raise InvariantViolation(
+                "the planner is already working on this task", code="TASK_PLANNING"
+            )
+        self._check_plan_open()
+
+    def planning_started(self, run_id: str, at: datetime) -> None:
+        """The planner run was queued; the task moves from Backlog to Planning."""
+        self.check_can_plan()
+        self.planner_run_id, self.planning_error = run_id, None
+        self.active_run_ids = (*self.active_run_ids, run_id)
+        self.updated_at = at
+        self._record(PlanningStarted(aggregate_id=str(self.id), occurred_at=at, run_id=run_id))
+        if self.status is TaskStatus.BACKLOG:
+            self.move_to(TaskStatus.PLANNING, at)
+
+    def run_finished(
+        self,
+        run_id: str,
+        at: datetime,
+        *,
+        draft: PlanDraft | None = None,
+        failure: str | None = None,
+    ) -> None:
+        """One of the task's agent runs ended. For the planner: its draft becomes the plan
+        (``PlanProposed``), or the plan stays as it was (``PlanningFailed``). Idempotent:
+        a run already handled changes nothing."""
+        if run_id not in self.active_run_ids and run_id != self.planner_run_id:
+            return
+        self.active_run_ids = tuple(r for r in self.active_run_ids if r != run_id)
+        self.updated_at = at
+        if run_id != self.planner_run_id:
+            return
+        self.planner_run_id = None
+        if draft is not None and failure is None:
+            try:
+                plan = build_plan(
+                    draft, self.repos, version=self._next_version(), source=run_id, at=at
+                )
+            except InvalidValue as invalid:
+                failure = f"the plan isn't usable: {invalid}"
+            else:
+                self.plan = plan
+                self.planning_error = None
+                self._record(
+                    PlanProposed(
+                        aggregate_id=str(self.id),
+                        occurred_at=at,
+                        title=self.title,
+                        jira_key=self.jira_key,
+                        plan_version=plan.version,
+                        steps=len(plan.steps),
+                        run_id=run_id,
+                    )
+                )
+                return
+        self.planning_error = (failure or "the planner returned no plan")[:500]
+        self._record(
+            PlanningFailed(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                jira_key=self.jira_key,
+                run_id=run_id,
+                reason=self.planning_error,
+            )
+        )
+
+    def edit_plan(self, draft: PlanDraft, at: datetime) -> None:
+        """My edit: a new plan version, which needs approving again (S3.4)."""
+        if self.plan is None:
+            raise InvariantViolation("there is no plan to edit yet", code="TASK_NO_PLAN")
+        self._check_not_planning()
+        self._check_plan_open()
+        plan = build_plan(draft, self.repos, version=self._next_version(), source=ME, at=at)
+        if plan.same_content(self.plan):
+            return
+        self.plan, self.updated_at = plan, at
+        self._record(
+            PlanEdited(aggregate_id=str(self.id), occurred_at=at, plan_version=plan.version)
+        )
+
+    def approve_plan(self, at: datetime) -> None:
+        """The task stays where it is (M3-D19): steps start it in S3.5."""
+        if self.plan is None:
+            raise InvariantViolation("there is no plan to approve yet", code="TASK_NO_PLAN")
+        self._check_not_planning()
+        if self.plan.approved:
+            return
+        self.plan, self.updated_at = self.plan.approve(at), at
+        self._record(
+            PlanApproved(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                jira_key=self.jira_key,
+                plan_version=self.plan.version,
+            )
+        )
+
+    def _next_version(self) -> int:
+        return (self.plan.version if self.plan else 0) + 1
+
+    def _check_not_planning(self) -> None:
+        if self.planner_run_id is not None:
+            raise InvariantViolation(
+                "the planner is working on a new plan: wait for it or cancel it",
+                code="TASK_PLANNING",
+            )
+
+    def _check_plan_open(self) -> None:
+        """Once a step has started (S3.5) the plan is fixed. Nothing starts steps yet."""
+
+    # ------------------------------------------------------------------ outcomes
+
     def add_outcome(
         self,
         *,
@@ -404,6 +614,11 @@ __all__ = [
     "OutcomeAdded",
     "OutcomeRemoved",
     "OutcomeSource",
+    "PlanApproved",
+    "PlanEdited",
+    "PlanProposed",
+    "PlanningFailed",
+    "PlanningStarted",
     "Task",
     "TaskCreated",
     "TaskEdited",

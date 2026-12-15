@@ -5,10 +5,18 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from work_assistant.modules.tasks.application.ports import (
+    AgentRuns,
     JiraTickets,
     RepoScan,
     RepoScanner,
     TasksUnitOfWork,
+)
+from work_assistant.modules.tasks.domain.plan import (
+    Plan,
+    PlanDraft,
+    PlanStep,
+    draft_from_output,
+    repo_folders,
 )
 from work_assistant.modules.tasks.domain.repos import Suggestion, TaskRepo, suggest
 from work_assistant.modules.tasks.domain.task import (
@@ -102,6 +110,9 @@ class TaskView:
     created_at: datetime
     updated_at: datetime
     version: int
+    plan: Plan | None = None
+    planner_run_id: str | None = None
+    planning_error: str | None = None
 
     @staticmethod
     def of(task: Task) -> "TaskView":
@@ -118,6 +129,9 @@ class TaskView:
             created_at=task.created_at,
             updated_at=task.updated_at,
             version=task.version,
+            plan=task.plan,
+            planner_run_id=task.planner_run_id,
+            planning_error=task.planning_error,
         )
 
 
@@ -400,3 +414,153 @@ class ListTasksHandler(_Handler):
     async def __call__(self, statuses: Collection[TaskStatus] | None = None) -> list[TaskView]:
         async with self._uow() as uow:
             return [TaskView.of(t) for t in await uow.tasks.list(statuses)]
+
+
+# ------------------------------------------------------------------ plan (S3.4)
+
+
+@dataclass(frozen=True)
+class PlanTask:
+    """Start the planner (TSK-FR-03). With ``notes`` and a plan: *Re-plan with my notes*
+    (M3-D17)."""
+
+    task_id: str
+    notes: str | None = None
+
+
+MAX_PLAN_NOTES = 10_000
+
+
+class PlanTaskHandler(_Handler):
+    def __init__(self, uow: UowFactory, clock: Clock, runs: AgentRuns) -> None:
+        super().__init__(uow, clock)
+        self._runs = runs
+
+    async def __call__(self, cmd: PlanTask) -> TaskView:
+        notes = (cmd.notes or "").strip()
+        if len(notes) > MAX_PLAN_NOTES:
+            raise InvalidValue(f"notes must be at most {MAX_PLAN_NOTES} characters")
+        task_id = TaskId.parse(cmd.task_id)
+        async with self._uow() as uow:
+            task = await uow.tasks.get(task_id)
+        task.check_can_plan()
+        run_id = await self._runs.start_planner(
+            task_id=str(task.id),
+            title=task.jira_key or task.title,
+            instructions=planner_instructions(task, notes),
+            repos=task.repos,
+        )
+        async with self._uow() as uow:
+            task = await uow.tasks.get(task_id)
+            task.planning_started(run_id, self._clock.now())
+            await uow.tasks.save(task)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+class RunFinishedHandler(_Handler):
+    """``Agents.RunFinished`` for one of my tasks' runs: the planner's output becomes the
+    plan, a failure is recorded (idempotent: delivery is at-least-once)."""
+
+    def __init__(self, uow: UowFactory, clock: Clock, runs: AgentRuns) -> None:
+        super().__init__(uow, clock)
+        self._runs = runs
+
+    async def __call__(self, task_id: str, run_id: str) -> None:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(task_id))
+            if run_id not in task.active_run_ids and run_id != task.planner_run_id:
+                return
+        finished = await self._runs.finished(run_id)
+        draft, failure = None, finished.reason
+        if finished.succeeded:
+            try:
+                draft = draft_from_output(finished.output or {})
+            except InvalidValue as invalid:
+                failure = f"the plan isn't usable: {invalid}"
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(task_id))
+            task.run_finished(run_id, self._clock.now(), draft=draft, failure=failure)
+            await uow.tasks.save(task)
+            await uow.commit()
+
+
+@dataclass(frozen=True)
+class EditPlan:
+    task_id: str
+    draft: PlanDraft
+    expected_version: int | None = None
+
+
+class EditPlanHandler(_Handler):
+    async def __call__(self, cmd: EditPlan) -> TaskView:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
+            task.edit_plan(cmd.draft, self._clock.now())
+            await uow.tasks.save(task, expected_version=cmd.expected_version)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+class ApprovePlanHandler(_Handler):
+    async def __call__(self, task_id: str, expected_version: int | None = None) -> TaskView:
+        async with self._uow() as uow:
+            task = await uow.tasks.get(TaskId.parse(task_id))
+            task.approve_plan(self._clock.now())
+            await uow.tasks.save(task, expected_version=expected_version)
+            await uow.commit()
+        return TaskView.of(task)
+
+
+def planner_instructions(task: Task, notes: str = "") -> str:
+    """What the planner gets about the task (the profile's prompt adds how to plan)."""
+    lines = ["## The task", ""]
+    jira = task.jira
+    if jira:
+        lines.append(f"Jira ticket {jira.key} (read it with the Atlassian tools if you need more):")
+        facts = [
+            ("Title", task.title),
+            ("Status", jira.status),
+            ("Type", jira.issue_type),
+            ("Priority", jira.priority),
+            ("Parent", jira.parent_key),
+            ("Components", ", ".join(jira.components)),
+            ("Labels", ", ".join(jira.labels)),
+        ]
+        lines += [f"- {k}: {v}" for k, v in facts if v]
+    else:
+        lines.append(f"Title: {task.title}")
+    lines += ["", "### Description", "", task.description_md or "(none)"]
+    if task.notes_md:
+        lines += ["", "### My notes", "", task.notes_md]
+    folders = repo_folders(task.repos)
+    lines += [
+        "",
+        "## Repositories",
+        "",
+        "Each step's `repo` must be one of these folder names: " + ", ".join(folders) + ".",
+    ]
+    if task.plan is not None and notes:
+        lines += ["", f"## The current plan (version {task.plan.version})", ""]
+        lines += [task.plan.summary, ""] if task.plan.summary else []
+        for step, folder in _steps_with_folders(task):
+            lines.append(f"{step.n}. [{folder}] {step.title}")
+        lines += [
+            "",
+            "## What I want changed",
+            "",
+            notes,
+            "",
+            "Return the whole revised plan.",
+        ]
+    elif notes:
+        lines += ["", "## Notes for planning", "", notes]
+    return "\n".join(lines)
+
+
+def _steps_with_folders(task: Task) -> list[tuple[PlanStep, str]]:
+    plan = task.plan
+    if plan is None:
+        return []
+    by_path = dict(zip((r.path for r in task.repos), repo_folders(task.repos), strict=True))
+    return [(s, by_path.get(s.repo_path, s.repo_path)) for s in plan.steps]

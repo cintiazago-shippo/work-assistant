@@ -38,42 +38,36 @@ function conflict(error: Error | null): string | null {
   return error.message
 }
 
-// ----------------------------------------------------------------------------- Plan
+// ----------------------------------------------------------------------------- Ticket
 
-/** Until the planner arrives (S3.4) the Plan tab shows the ticket (M3-D14). */
-export function PlanTab({ task }: { task: Task }) {
+/** The ticket as imported (M3-D10): Jira fields and the description; a manual task's
+ *  description is mine to edit. */
+export function Ticket({ task }: { task: Task }) {
   const jira = task.jira
   return (
-    <div className="space-y-5">
-      <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-700">
-        The planner arrives in S3.4: it will read the ticket and the repos and write the plan here,
-        as steps you can edit and approve.
-      </p>
-      <section className="space-y-2">
-        <h3 className={SECTION}>Ticket</h3>
-        {jira && (
-          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
-            {(
-              [
-                ['Jira status', jira.status],
-                ['Type', jira.issue_type],
-                ['Priority', jira.priority],
-                ['Parent', jira.parent_key],
-                ['Components', jira.components.join(', ')],
-                ['Labels', jira.labels.join(', ')],
-              ] as const
-            )
-              .filter(([, value]) => value)
-              .map(([label, value]) => (
-                <div key={label} className="flex gap-1">
-                  <dt className="text-zinc-500">{label}</dt>
-                  <dd className="font-medium">{value}</dd>
-                </div>
-              ))}
-          </dl>
-        )}
-        {jira ? <Description text={task.description_md} /> : <DescriptionEditor task={task} />}
-      </section>
+    <div className="space-y-2">
+      {jira && (
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
+          {(
+            [
+              ['Jira status', jira.status],
+              ['Type', jira.issue_type],
+              ['Priority', jira.priority],
+              ['Parent', jira.parent_key],
+              ['Components', jira.components.join(', ')],
+              ['Labels', jira.labels.join(', ')],
+            ] as const
+          )
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <div key={label} className="flex gap-1">
+                <dt className="text-zinc-500">{label}</dt>
+                <dd className="font-medium">{value}</dd>
+              </div>
+            ))}
+        </dl>
+      )}
+      {jira ? <Description text={task.description_md} /> : <DescriptionEditor task={task} />}
     </div>
   )
 }

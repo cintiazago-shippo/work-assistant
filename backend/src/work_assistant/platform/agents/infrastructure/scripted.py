@@ -12,6 +12,7 @@ Script steps (YAML):
     - wait_message: true                # wait for a follow-up message, then echo it
     - fail: "reason"                    # end with a failure
     - summary: "text"                   # final summary (last step)
+    - output: {...}                     # structured output (profiles with output_schema)
     - delay: 0.3                        # seconds between steps from here on
 """
 
@@ -39,6 +40,7 @@ class ScriptedRunner:
     async def run(self, session: RunSession) -> RunResult:
         delay = self._default_delay
         cost, turns, summary = 0.0, 0, None
+        output: dict[str, object] | None = None
         messages = session.messages()
         await session.log(RunEventKind.MESSAGE, {"text": f"Instructions: {session.prompt}"})
         for raw in session.profile.script:
@@ -67,7 +69,11 @@ class ScriptedRunner:
                 raise RunFailure(str(step["fail"]))
             elif "summary" in step:
                 summary = str(step["summary"])
-        return RunResult(summary=summary)
+            elif "output" in step:
+                if not isinstance(step["output"], Mapping):
+                    raise RunFailure("a scripted output must be a mapping")
+                output = dict(step["output"])
+        return RunResult(summary=summary, output=output)
 
     async def _tool(self, session: RunSession, step: Mapping[str, Any]) -> None:
         tool = str(step["tool"])

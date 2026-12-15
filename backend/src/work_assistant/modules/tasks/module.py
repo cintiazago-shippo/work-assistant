@@ -2,6 +2,7 @@
 into the app (specs/01-architecture.md §4)."""
 
 from collections.abc import Sequence
+from typing import Any
 
 from fastapi import APIRouter
 from sqlalchemy import MetaData
@@ -10,9 +11,10 @@ from work_assistant.modules.tasks.container import TasksContainer
 from work_assistant.modules.tasks.domain.task import EVENT_TYPES
 from work_assistant.modules.tasks.infrastructure.tables import metadata
 from work_assistant.modules.tasks.interface.router import build_router
+from work_assistant.platform.agents.api import RunFinished
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
-from work_assistant.shared_kernel.module import Module
+from work_assistant.shared_kernel.module import EventSubscription, Module
 
 
 class TasksModule(Module[TasksContainer]):
@@ -37,11 +39,24 @@ class TasksModule(Module[TasksContainer]):
                 remove_outcome=container.remove_outcome(),
                 list_repos=container.list_repos(),
                 set_repos=container.set_repos(),
+                plan=container.plan_task(),
+                edit_plan=container.edit_plan(),
+                approve_plan=container.approve_plan(),
             )
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
         return EVENT_TYPES
+
+    def event_handlers(self, container: TasksContainer) -> Sequence[EventSubscription[Any]]:
+        handler = container.run_finished()
+
+        async def on_run_finished(event: RunFinished) -> None:
+            owner = event.owner
+            if owner is not None and owner.module == "tasks" and owner.type == "task":
+                await handler(owner.id, event.aggregate_id)
+
+        return [EventSubscription(RunFinished, on_run_finished)]
 
 
 MODULE = TasksModule()

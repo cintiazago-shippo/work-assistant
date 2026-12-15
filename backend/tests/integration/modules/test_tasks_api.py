@@ -164,3 +164,71 @@ async def test_tsk_fr_02_pick_repos_and_get_them_suggested_next_time(
 
     # M3-D11: still only reads.
     assert {name for name, _ in CALLS} <= READ_TOOLS
+
+
+async def wait_for_plan(api: httpx.AsyncClient, task_id: str) -> dict[str, Any]:
+    for _ in range(200):
+        task = (await api.get(f"{TASKS}/{task_id}")).json()
+        if task["plan"] is not None and task["planner_run_id"] is None:
+            return dict(task)
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"no plan: {task}")
+
+
+async def test_tsk_fr_03_plan_edit_and_approve_with_the_scripted_planner(
+    client: httpx.AsyncClient,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    root = make_projects(tmp_path / "projects")
+    await connected(client)
+    task = (await client.post(TASKS, json={"jira_key": "CET-88"})).json()
+    url = f"{TASKS}/{task['id']}"
+    no_repo = await client.post(f"{url}:plan")
+    assert (no_repo.status_code, no_repo.json()["code"]) == (409, "TASK_NO_REPOS")
+    repos = [str(root / "manifestService"), str(root / "rating")]
+    await client.put(f"{url}/repos", json={"repos": [{"path": p} for p in repos]})
+
+    planning = await client.post(f"{url}:plan")
+    assert planning.status_code == 200, planning.text
+    assert planning.json()["status"] == "planning"
+    run_id = planning.json()["planner_run_id"]
+    assert run_id in planning.json()["active_run_ids"]
+
+    planned = await wait_for_plan(client, task["id"])
+    plan = planned["plan"]
+    assert [(s["n"], s["title"], s["repo_path"]) for s in plan["steps"]] == [
+        (1, "Add the manifests endpoint", repos[0]),
+        (2, "Show it on the dashboard", repos[1]),
+    ]
+    assert (plan["version"], plan["source"], plan["approved_at"]) == (1, run_id, None)
+    assert planned["active_run_ids"] == []
+    run = (await client.get(f"/api/v1/agents/runs/{run_id}")).json()
+    # rating's base is origin's default (develop), found without a local branch.
+    assert run["workspace"]["extra_repos"] == [{"path": repos[1], "base_branch": "develop"}]
+    [ready] = await activity(client, "tasks.plan_proposed")
+    assert ready["summary"] == "Plan ready for CET-88 (2 steps)"
+
+    edit = {
+        "summary": plan["summary"],
+        "steps": [
+            {"title": "Add the manifests endpoint", "repo_path": repos[0]},
+            {"title": "Show it", "repo_path": "rating", "acceptance_criteria": ["Visible"]},
+        ],
+    }
+    stale = await client.put(f"{url}/plan", json=edit, headers={"If-Match": "1"})
+    assert stale.status_code == 412
+    version = planned["version"]
+    edited = await client.put(f"{url}/plan", json=edit, headers={"If-Match": str(version)})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["plan"]["version"] == 2
+    assert edited.json()["plan"]["steps"][1]["repo_path"] == repos[1]
+
+    approved = await client.post(
+        f"{url}/plan:approve", headers={"If-Match": str(edited.json()["version"])}
+    )
+    assert approved.json()["plan"]["approved_at"] is not None
+    assert approved.json()["status"] == "planning"  # M3-D19
+    [logged] = await activity(client, "tasks.plan_approved")
+    assert logged["summary"] == "Plan approved: CET-88"
+    # M3-D11: the planner only read Jira.
+    assert {name for name, _ in CALLS} <= READ_TOOLS

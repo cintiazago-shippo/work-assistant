@@ -21,7 +21,19 @@ from work_assistant.platform.agents.application.ports import (
     McpServerSpec,
     RunFailure,
 )
+from work_assistant.platform.agents.domain.profile import AgentProfile, Runtime
 from work_assistant.platform.agents.infrastructure.claude_runtime import ClaudeSdkRunner
+
+PLAN_SCHEMA = {"type": "object", "properties": {"steps": {"type": "array"}}}
+PLANNER = AgentProfile(
+    id="planner",
+    name="Planner",
+    description="",
+    runtime=Runtime.CLAUDE,
+    prompt="{{ instructions }}",
+    output_schema=PLAN_SCHEMA,
+    read_only=True,
+)
 
 
 def runner_with(
@@ -153,3 +165,39 @@ async def test_m2_d13_the_runs_mcp_servers_are_given_to_claude() -> None:
         "linear": {"type": "stdio", "command": "npx", "args": ["linear-mcp"], "env": {"K": "v"}},
         "nr": {"type": "http", "url": "https://mcp.newrelic.com/mcp/", "headers": {"Api-Key": "x"}},
     }
+
+
+async def test_m3_d6_a_profile_schema_asks_for_structured_output_and_returns_it() -> None:
+    clients: list[FakeClient] = []
+    plan = {"steps": [{"title": "Add the tab"}]}
+    runner = runner_with([[result("Planned.", structured_output=plan)]], clients)
+
+    outcome = await runner.run(RecordingSession(profile=PLANNER))
+
+    assert clients[0].options.output_format == {"type": "json_schema", "schema": PLAN_SCHEMA}
+    assert (outcome.summary, outcome.output) == ("Planned.", plan)
+
+
+async def test_m3_d7_a_read_only_profile_is_not_offered_tools_that_write() -> None:
+    clients: list[FakeClient] = []
+    runner = runner_with([[result(structured_output={"steps": []})]], clients)
+    await runner.run(RecordingSession(profile=PLANNER))
+    assert set(clients[0].options.disallowed_tools) == {
+        "Write",
+        "Edit",
+        "MultiEdit",
+        "NotebookEdit",
+    }
+
+    others: list[FakeClient] = []
+    await runner_with([[result()]], others).run(RecordingSession())
+    assert others[0].options.output_format is None
+    assert others[0].options.disallowed_tools == []
+
+
+async def test_no_valid_output_fails_the_run() -> None:
+    with pytest.raises(RunFailure, match="didn't return output"):
+        await runner_with([[result("text only")]], []).run(RecordingSession(profile=PLANNER))
+    retries = result("", subtype="error_max_structured_output_retries", errors=["steps: required"])
+    with pytest.raises(RunFailure, match="matching the schema: steps: required"):
+        await runner_with([[retries]], []).run(RecordingSession(profile=PLANNER))

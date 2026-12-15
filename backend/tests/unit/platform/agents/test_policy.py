@@ -2,7 +2,7 @@
 
 import pytest
 
-from work_assistant.platform.agents.domain.policy import Verdict, decide
+from work_assistant.platform.agents.domain.policy import Verdict, decide, decide_read_only
 
 WS = "/Users/cintia/.work-assistant/worktrees/run_1"
 
@@ -186,3 +186,52 @@ def test_the_guardrail_is_about_jira_not_every_issue_tracker() -> None:
     decision = decide("mcp__linear__add_issue_comment", {}, workspace=WS)
     assert decision.verdict is Verdict.ASK
     assert decision.action != JIRA
+
+
+# ------------------------------------------------------------------ read-only (M3-D7)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git log --oneline -20",
+        "git show HEAD:src/app.py",
+        "rg -n 'manifest' src | head -20",
+        "ls -la && cat README.md",
+        "find . -name '*.py'",
+        "gh pr view 12",
+    ],
+)
+def test_m3_d7_a_read_only_agent_runs_read_commands(command: str) -> None:
+    assert decide_read_only("Bash", {"command": command}).verdict is Verdict.ALLOW
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git commit -m x",
+        "git checkout -b wa/x",
+        "pytest -q",
+        "cat a > b",
+        "echo $(rm -rf .)",
+        "find . -name '*.pyc' -delete",
+        "ls; touch x",
+        "acli jira workitem comment create --key CET-88 --body hi",
+    ],
+)
+def test_m3_d7_anything_else_is_denied_without_asking(command: str) -> None:
+    decision = decide_read_only("Bash", {"command": command})
+    assert decision.verdict is Verdict.DENY
+    assert "only reads" in decision.reason
+
+
+def test_m3_d7_edits_and_mcp_writes_are_denied_reads_allowed() -> None:
+    assert decide_read_only("Read", {"file_path": "/x"}).verdict is Verdict.ALLOW
+    assert decide_read_only("Edit", {"file_path": "/w/x"}).verdict is Verdict.DENY
+    assert decide_read_only("Write", {"file_path": "/w/x"}).verdict is Verdict.DENY
+    assert decide_read_only("mcp__atlassian__getJiraIssue", {}).verdict is Verdict.ALLOW
+    # M3-D11: a Jira change is denied (not even asked) for a read-only agent.
+    jira = decide_read_only("mcp__atlassian__addCommentToJiraIssue", {})
+    assert (jira.verdict, jira.action) == (Verdict.DENY, "Jira change")
+    assert decide_read_only("mcp__github__create_pull_request", {}).verdict is Verdict.DENY
+    assert decide_read_only("SomethingNew", {}).verdict is Verdict.DENY

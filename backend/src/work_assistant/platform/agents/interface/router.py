@@ -57,12 +57,19 @@ class ApprovalResponse(BaseModel):
         return ApprovalResponse(**asdict(approval))
 
 
+class RepoRefResponse(BaseModel):
+    path: str
+    base_branch: str | None
+
+
 class WorkspaceResponse(BaseModel):
     kind: WorkspaceKind
     repo_path: str | None
     base_branch: str | None
     branch: str | None
     path: str | None
+    #: Read-only runs: the other repositories they read (M3-D16).
+    extra_repos: list[RepoRefResponse] = []
 
 
 class RunResponse(BaseModel):
@@ -83,6 +90,8 @@ class RunResponse(BaseModel):
     finished_at: datetime | None
     version: int
     mcp_servers: list[str]
+    #: Structured output (profiles with an output schema, M3-D6).
+    output: dict[str, Any] | None = None
 
     @staticmethod
     def of(view: RunView) -> "RunResponse":
@@ -98,6 +107,9 @@ class RunResponse(BaseModel):
                 base_branch=ws.base_branch,
                 branch=ws.branch,
                 path=ws.path,
+                extra_repos=[
+                    RepoRefResponse(path=r.path, base_branch=r.base_branch) for r in ws.extra_repos
+                ],
             ),
             status=view.status,
             status_reason=view.status_reason,
@@ -111,6 +123,7 @@ class RunResponse(BaseModel):
             finished_at=view.finished_at,
             version=view.version,
             mcp_servers=list(view.mcp_servers),
+            output=view.output,
         )
 
 

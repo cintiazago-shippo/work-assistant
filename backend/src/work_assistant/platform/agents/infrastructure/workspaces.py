@@ -1,6 +1,9 @@
 """Run workspaces (specs/04 §4, M2-D8): code runs work in their own git worktree under
 ``~/.work-assistant/worktrees/<run-id>``, on a new branch ``wa/<title>-<id>`` from the
-repository's default branch — never in my checkout."""
+repository's default branch — never in my checkout.
+
+Read-only runs (planner, M3-D16) get ``~/.work-assistant/worktrees/<run-id>/<repo>``: a
+*detached* worktree of each repo at its base branch — no branch, nothing to push."""
 
 import asyncio
 import os
@@ -12,7 +15,7 @@ import structlog
 
 from work_assistant.platform.agents.application.ports import RunFailure
 from work_assistant.platform.agents.domain.profile import WorkspaceKind
-from work_assistant.platform.agents.domain.run import AgentRun, Workspace
+from work_assistant.platform.agents.domain.run import AgentRun, RepoRef, Workspace, repo_folders
 
 log = structlog.get_logger(__name__)
 
@@ -52,17 +55,59 @@ class LocalWorkspaceManager:
             path = self._home / "tmp" / str(run.id)
             await asyncio.to_thread(path.mkdir, parents=True, exist_ok=True)
             return Workspace(workspace.kind, path=str(path))
+        if workspace.kind is WorkspaceKind.GIT_WORKTREE_READONLY:
+            return await self._read_only(run, workspace)
         return await self._worktree(run, workspace)
 
-    async def _worktree(self, run: AgentRun, workspace: Workspace) -> Workspace:
-        repo_path = await asyncio.to_thread(os.path.expanduser, workspace.repo_path or "")
-        code, top = await _git("rev-parse", "--show-toplevel", cwd=repo_path)
+    async def _read_only(self, run: AgentRun, workspace: Workspace) -> Workspace:
+        root = self._home / "worktrees" / str(run.id)
+        await asyncio.to_thread(root.mkdir, parents=True, exist_ok=True)
+        points = [await self._start_point(r.path, r.base_branch) for r in workspace.repos]
+        resolved = [RepoRef(top, base) for top, _, base in points]
+        made: list[RepoRef] = []
+        for (top, start, base), folder in zip(points, repo_folders(resolved), strict=True):
+            code, output = await _git(
+                "worktree", "add", "--detach", str(root / folder), start, cwd=top
+            )
+            if code != 0:
+                await self._undo(root, made)
+                raise RunFailure(f"could not check out {top} at {base}: {output}")
+            made.append(RepoRef(top, base))
+        log.info("agents.readonly_worktrees_created", run_id=str(run.id), path=str(root))
+        first, *rest = resolved
+        return Workspace(
+            workspace.kind,
+            repo_path=first.path,
+            base_branch=first.base_branch,
+            path=str(root),
+            extra_repos=tuple(rest),
+        )
+
+    async def _undo(self, root: Path, made: list[RepoRef]) -> None:
+        if made:
+            first, *rest = made
+            kind = WorkspaceKind.GIT_WORKTREE_READONLY
+            await self.remove(
+                Workspace(kind, repo_path=first.path, path=str(root), extra_repos=tuple(rest))
+            )
+        else:
+            await asyncio.to_thread(shutil.rmtree, root, ignore_errors=True)
+
+    async def _start_point(self, repo_path: str, base: str | None) -> tuple[str, str, str]:
+        """``(top level, start ref, base branch)``: the latest remote state when it can."""
+        path = await asyncio.to_thread(os.path.expanduser, repo_path)
+        code, top = await _git("rev-parse", "--show-toplevel", cwd=path)
         if code != 0:
-            raise RunFailure(f"{workspace.repo_path} is not a git repository")
-        base = workspace.base_branch or await self._default_branch(top)
-        # Best effort: start from the latest remote state when there is a remote.
-        fetched, _ = await _git("fetch", "origin", base, cwd=top, limit_s=120)
-        start = f"origin/{base}" if fetched == 0 else base
+            raise RunFailure(f"{repo_path} is not a git repository")
+        base = base or await self._default_branch(top)
+        # Best effort: the latest remote state. Offline, the last fetched one still beats a
+        # local branch, which may not exist (the base often lives only on the remote).
+        await _git("fetch", "origin", base, cwd=top, limit_s=120)
+        remote, _ = await _git("rev-parse", "--verify", "--quiet", f"origin/{base}", cwd=top)
+        return top, (f"origin/{base}" if remote == 0 else base), base
+
+    async def _worktree(self, run: AgentRun, workspace: Workspace) -> Workspace:
+        top, start, base = await self._start_point(workspace.repo_path or "", workspace.base_branch)
         branch = branch_name(run.title, str(run.id))
         path = self._home / "worktrees" / str(run.id)
         await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
@@ -82,6 +127,12 @@ class LocalWorkspaceManager:
         )
         if not path.is_relative_to(home):  # only what we created
             raise RunFailure(f"{path} is not a workspace of this app")
+        if workspace.kind is WorkspaceKind.GIT_WORKTREE_READONLY:
+            for repo, folder in zip(workspace.repos, repo_folders(workspace.repos), strict=True):
+                await _git("worktree", "remove", "--force", str(path / folder), cwd=repo.path)
+                await _git("worktree", "prune", cwd=repo.path)
+            await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
+            return
         if workspace.kind is WorkspaceKind.GIT_WORKTREE and workspace.repo_path:
             code, output = await _git(
                 "worktree", "remove", "--force", str(path), cwd=workspace.repo_path

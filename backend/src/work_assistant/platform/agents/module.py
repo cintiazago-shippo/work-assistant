@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
-from work_assistant.platform.agents.api import AGENT_RUNS
+from work_assistant.platform.agents.api import AGENT_RUN, AGENT_RUNS
 from work_assistant.platform.agents.container import AgentsContainer
 from work_assistant.platform.agents.domain.events import RunLogged
 from work_assistant.platform.agents.domain.run import EVENT_TYPES
@@ -51,7 +51,7 @@ class AgentsModule(Module[AgentsContainer]):
         return (*EVENT_TYPES, RunLogged)
 
     def facades(self, container: AgentsContainer) -> Mapping[FacadeKey[Any], object]:
-        return {AGENT_RUNS: container.start_run()}
+        return {AGENT_RUNS: container.start_run(), AGENT_RUN: container.get_run()}
 
     async def on_startup(self, container: AgentsContainer) -> None:
         await container.supervisor().start()

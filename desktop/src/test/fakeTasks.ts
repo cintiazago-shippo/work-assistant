@@ -1,5 +1,5 @@
-/** A fake Tasks backend (S3.1–S3.2 endpoints) for page tests. */
-import type { Task } from '@/modules/tasks/api'
+/** A fake Tasks backend (S3.1–S3.4 endpoints) for page tests. */
+import type { Plan, Task } from '@/modules/tasks/api'
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -20,6 +20,9 @@ export function makeTask(id: string, title: string, extra: Partial<Task> = {}): 
     outcomes: [],
     repos: [],
     active_run_ids: [],
+    plan: null,
+    planner_run_id: null,
+    planning_error: null,
     created_at: '2026-12-14T15:00:00Z',
     updated_at: '2026-12-14T15:00:00Z',
     version: 1,
@@ -38,6 +41,38 @@ export function jira(key: string, extra: Partial<NonNullable<Task['jira']>> = {}
     parent_key: null,
     labels: [],
     components: ['manifests'],
+    ...extra,
+  }
+}
+
+export function makePlan(extra: Partial<Plan> = {}): Plan {
+  return {
+    version: 1,
+    summary: 'Add the endpoint, then show it.',
+    spec_md: '## Approach',
+    acceptance_criteria: ['The tab shows manifests'],
+    risks: ['Slow queries'],
+    steps: [
+      {
+        n: 1,
+        title: 'Add the manifests endpoint',
+        description_md: 'In manifestService.',
+        acceptance_criteria: ['GET /manifests works'],
+        repo_path: `${ROOT}/manifestService`,
+        files: ['src/manifests.py'],
+      },
+      {
+        n: 2,
+        title: 'Show it on the dashboard',
+        description_md: '',
+        acceptance_criteria: [],
+        repo_path: `${ROOT}/rating`,
+        files: [],
+      },
+    ],
+    source: 'r1',
+    created_at: '2026-12-15T12:00:00Z',
+    approved_at: null,
     ...extra,
   }
 }
@@ -131,6 +166,36 @@ export function fakeTasks(initial: Task[] = []) {
         })),
       })
     }
+    if (/^\/api\/v1\/agents\/runs\/[^/]+\/log$/.test(path)) {
+      const line = (seq: number, kind: string, payload: object) => ({
+        seq,
+        kind,
+        payload,
+        at: '2026-12-15T12:00:00Z',
+      })
+      return json({
+        items: [
+          line(1, 'message', { text: 'Instructions: plan it' }),
+          line(2, 'message', { text: 'Reading the manifests code.' }),
+          line(3, 'tool_call', { tool: 'Bash', input: { command: 'git log -5' } }),
+        ],
+      })
+    }
+    const cancelled = /^\/api\/v1\/agents\/runs\/([^/:]+):cancel$/.exec(path)
+    if (cancelled) {
+      state.tasks = state.tasks.map((t) =>
+        t.planner_run_id === cancelled[1]
+          ? {
+              ...t,
+              planner_run_id: null,
+              active_run_ids: [],
+              planning_error: 'cancelled',
+              version: t.version + 1,
+            }
+          : t,
+      )
+      return json({})
+    }
     const run = /^\/api\/v1\/agents\/runs\/([^/]+)$/.exec(path)
     if (run) {
       return json({
@@ -191,6 +256,45 @@ export function fakeTasks(initial: Task[] = []) {
         created_at: new Date().toISOString(),
       }
       return json(save(task, { outcomes: [...task.outcomes, outcome] }), 201)
+    }
+    if (rest === ':plan') {
+      if (task.repos.length === 0)
+        return problem(409, 'TASK_NO_REPOS', 'pick the repositories first')
+      const runId = `r${state.nextId++}`
+      return json(
+        save(task, {
+          planner_run_id: runId,
+          active_run_ids: [runId],
+          planning_error: null,
+          status: task.status === 'backlog' ? 'planning' : task.status,
+        }),
+      )
+    }
+    if (rest === '/plan' && method === 'PUT') {
+      const edit = body as {
+        summary: string
+        spec_md: string
+        acceptance_criteria: string[]
+        risks: string[]
+        steps: {
+          title: string
+          description_md: string
+          acceptance_criteria: string[]
+          repo_path: string
+          files: string[]
+        }[]
+      }
+      const plan = makePlan({
+        ...edit,
+        steps: edit.steps.map((st, i) => ({ n: i + 1, ...st })),
+        version: (task.plan?.version ?? 0) + 1,
+        source: 'me',
+        approved_at: null,
+      })
+      return json(save(task, { plan }))
+    }
+    if (rest === '/plan:approve' && task.plan) {
+      return json(save(task, { plan: { ...task.plan, approved_at: new Date().toISOString() } }))
     }
     const removed = /^\/outcomes\/(.+)$/.exec(rest ?? '')
     if (removed && method === 'DELETE') {

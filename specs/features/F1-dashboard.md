@@ -63,6 +63,12 @@ away.
   latest first, top 5; key, title and status line; "View all" → the board) and the quick
   action **New task ⌘N / Ctrl+N**, which opens the New task dialog on the dashboard
   (M3-D13).
+- M3 (S3.4): modules can add items to **Waiting for you** (`FeatureModule.waitingItems`:
+  components that render their own list items next to the agent approvals). Tasks adds
+  "Plan ready to approve · CET-88" (plans proposed and not approved, task open, no planner
+  working), linking to the task. "Nothing is waiting for you" shows only when no approval
+  and no module item is listed. Active tasks uses the task's line ("Planning · Plan ready:
+  approve").
 
 ## Design notes
 - Dashboard module is a **read-only composition** (BFF): it calls module facades/widget

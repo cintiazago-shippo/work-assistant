@@ -28,6 +28,9 @@ def parse_profile(data: Mapping[str, Any], *, default_run_budget_usd: float) -> 
     limits = dict(data.get("limits") or {})
     limits.setdefault("max_cost_usd", default_run_budget_usd)
     script = data.get("script") or ()
+    schema = data.get("output_schema")
+    if schema is not None and not isinstance(schema, Mapping):
+        raise InvalidValue("output_schema must be a mapping (a JSON Schema object)")
     if not isinstance(script, Sequence) or not all(isinstance(s, Mapping) for s in script):
         raise InvalidValue("script must be a list of steps")
     try:
@@ -44,6 +47,8 @@ def parse_profile(data: Mapping[str, Any], *, default_run_budget_usd: float) -> 
             limits=RunLimits(**limits),
             model=data.get("model"),
             script=tuple(script),
+            output_schema=dict(schema) if schema is not None else None,
+            read_only=bool(data.get("read_only", False)),
         )
     except KeyError as missing:
         raise InvalidValue(f"profile is missing {missing}") from None

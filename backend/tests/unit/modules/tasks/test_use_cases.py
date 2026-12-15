@@ -8,6 +8,7 @@ from typing import Any, Self
 import pytest
 
 from work_assistant.modules.tasks.application.ports import (
+    FinishedRun,
     JiraTicket,
     RepoMemory,
     RepoScan,
@@ -16,21 +17,28 @@ from work_assistant.modules.tasks.application.ports import (
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
+    ApprovePlanHandler,
     ChangeStatus,
     ChangeStatusHandler,
     CreateTask,
     CreateTaskHandler,
+    EditPlan,
+    EditPlanHandler,
     EditTask,
     EditTaskHandler,
     GetTaskHandler,
     ListReposHandler,
     ListTasksHandler,
+    PlanTask,
+    PlanTaskHandler,
     RemoveOutcomeHandler,
     RepoChoice,
+    RunFinishedHandler,
     SetTaskRepos,
     SetTaskReposHandler,
 )
-from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse
+from work_assistant.modules.tasks.domain.plan import PlanDraft, StepDraft
+from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import (
@@ -142,6 +150,24 @@ class FakeScanner:
         return RepoScan(ROOT, True, NOW, tuple(self.repos))
 
 
+class FakeAgentRuns:
+    def __init__(self) -> None:
+        self.started: list[dict[str, object]] = []
+        self.results: dict[str, FinishedRun] = {}
+
+    async def start_planner(
+        self, *, task_id: str, title: str, instructions: str, repos: Sequence[TaskRepo]
+    ) -> str:
+        run_id = f"run_{len(self.started) + 1}"
+        self.started.append(
+            {"task_id": task_id, "title": title, "instructions": instructions, "repos": repos}
+        )
+        return run_id
+
+    async def finished(self, run_id: str) -> FinishedRun:
+        return self.results[run_id]
+
+
 class FakeUow:
     def __init__(self) -> None:
         self.store: dict[TaskId, Task] = {}
@@ -188,6 +214,7 @@ class World:
         self.uow = FakeUow()
         self.jira = FakeJira()
         self.scanner = FakeScanner()
+        self.runs = FakeAgentRuns()
         clock = FixedClock(NOW)
         deps = (lambda: self.uow, clock)
         self.create = CreateTaskHandler(*deps, jira=self.jira)
@@ -199,6 +226,10 @@ class World:
         self.remove_outcome = RemoveOutcomeHandler(*deps)
         self.set_repos = SetTaskReposHandler(*deps, scanner=self.scanner)
         self.repos = ListReposHandler(*deps, scanner=self.scanner)
+        self.plan = PlanTaskHandler(*deps, runs=self.runs)
+        self.run_finished = RunFinishedHandler(*deps, runs=self.runs)
+        self.edit_plan = EditPlanHandler(*deps)
+        self.approve_plan = ApprovePlanHandler(*deps)
 
 
 @pytest.fixture
@@ -342,3 +373,92 @@ async def test_without_a_task_the_repos_are_listed_by_name(world: World) -> None
     assert [r.name for r in listed.repos] == ["api", "manifest-service", "rating"]
     assert all(r.score == 0 and not r.chosen for r in listed.repos)
     assert world.scanner.refreshes == 1
+
+
+PLAN_OUTPUT: dict[str, object] = {
+    "summary": "One step",
+    "spec_md": "",
+    "acceptance_criteria": ["Tab shows manifests"],
+    "risks": [],
+    "steps": [{"title": "Add the tab", "description_md": "", "repo": "rating"}],
+}
+
+
+async def test_tsk_fr_03_plan_runs_the_planner_and_its_output_becomes_the_plan(
+    world: World,
+) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/rating"),)))
+
+    planning = await world.plan(PlanTask(task.id))
+
+    [started] = world.runs.started
+    assert started["title"] == "CET-88"
+    assert [r.name for r in started["repos"]] == ["rating"]  # type: ignore[attr-defined]
+    instructions = str(started["instructions"])
+    assert "Jira ticket CET-88" in instructions
+    assert "Components: manifests" in instructions
+    assert "Add new manifests tab" in instructions
+    assert "one of these folder names: rating." in instructions
+    assert (planning.status, planning.planner_run_id) == (TaskStatus.PLANNING, "run_1")
+
+    world.runs.results["run_1"] = FinishedRun(succeeded=True, output=PLAN_OUTPUT)
+    await world.run_finished(task.id, "run_1")
+    await world.run_finished(task.id, "run_1")  # at-least-once delivery
+
+    planned = await world.get(task.id)
+    assert planned.plan is not None
+    assert [s.title for s in planned.plan.steps] == ["Add the tab"]
+    assert (planned.planner_run_id, planned.active_run_ids) == (None, ())
+    types = [e.event_type for e in world.uow.committed_events]
+    assert types.count("Tasks.PlanProposed") == 1
+
+
+async def test_m3_d17_re_plan_sends_the_current_plan_and_my_notes(world: World) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/rating"),)))
+    await world.plan(PlanTask(task.id))
+    world.runs.results["run_1"] = FinishedRun(succeeded=True, output=PLAN_OUTPUT)
+    await world.run_finished(task.id, "run_1")
+
+    await world.plan(PlanTask(task.id, notes="Split the tab into two steps"))
+
+    instructions = str(world.runs.started[1]["instructions"])
+    assert "## The current plan (version 1)" in instructions
+    assert "1. [rating] Add the tab" in instructions
+    assert "Split the tab into two steps" in instructions
+
+
+async def test_a_failed_planner_run_is_reported_and_planning_can_start_again(
+    world: World,
+) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/rating"),)))
+    await world.plan(PlanTask(task.id))
+    world.runs.results["run_1"] = FinishedRun(succeeded=False, reason="cancelled")
+    await world.run_finished(task.id, "run_1")
+
+    assert world.uow.committed_events[-1].event_type == "Tasks.PlanningFailed"
+    again = await world.plan(PlanTask(task.id))
+    assert again.planner_run_id == "run_2"
+
+
+async def test_edit_and_approve_with_versions(world: World) -> None:
+    task = await world.create(CreateTask(jira_key="CET-88"))
+    await world.set_repos(SetTaskRepos(task.id, (RepoChoice(f"{ROOT}/rating"),)))
+    await world.plan(PlanTask(task.id))
+    world.runs.results["run_1"] = FinishedRun(succeeded=True, output=PLAN_OUTPUT)
+    await world.run_finished(task.id, "run_1")
+    current = await world.get(task.id)
+
+    draft = PlanDraft(steps=[StepDraft("Add the tab", repo=f"{ROOT}/rating"), StepDraft("Test it")])
+    with pytest.raises(ConcurrencyConflict):
+        await world.edit_plan(EditPlan(task.id, draft, expected_version=current.version - 1))
+    edited = await world.edit_plan(EditPlan(task.id, draft, expected_version=current.version))
+    assert edited.plan is not None
+    assert [s.n for s in edited.plan.steps] == [1, 2]
+
+    approved = await world.approve_plan(task.id, edited.version)
+    assert approved.plan is not None
+    assert approved.plan.approved_at == NOW
+    assert approved.status is TaskStatus.PLANNING  # M3-D19

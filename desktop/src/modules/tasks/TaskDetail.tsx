@@ -9,7 +9,8 @@ import { type Task, useChangeStatus, useEditTask, useTask } from './api'
 import { ago } from './format'
 import { MoveMenu } from './MoveMenu'
 import { RepoPicker } from './RepoPicker'
-import { AgentsTab, NotesTab, OutcomesTab, PlanTab, ProgressTab } from './TaskTabs'
+import { PlanTab } from './PlanTab'
+import { AgentsTab, NotesTab, OutcomesTab, ProgressTab } from './TaskTabs'
 
 type TabId = 'plan' | 'progress' | 'agents' | 'outcomes' | 'notes'
 const TAB_IDS: TabId[] = ['plan', 'progress', 'agents', 'outcomes', 'notes']

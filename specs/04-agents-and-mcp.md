@@ -77,6 +77,42 @@ Profiles are data (YAML in `backend/agent_profiles/`, user-overridable in
 Agents can spawn **sub-agents** (e.g. `researcher` fans out one sub-agent per source);
 the runtime tracks the tree (`parent_run_id`).
 
+### Structured output and read-only profiles (S3.4, M3-D6/D7/D16/D18)
+- **`output_schema`** (profile YAML): a JSON Schema *object*, checked when the profile loads
+  (a non-object schema skips the profile with a warning). The Claude runtime passes it as
+  `output_format={"type": "json_schema", …}`; the SDK validates and re-asks the model, and
+  the final `ResultMessage.structured_output` becomes `RunResult.output`. A profile with a
+  schema that ends without output **fails** the run ("didn't return output matching the
+  schema"; the SDK's `error_max_structured_output_retries` errors are quoted). The scripted
+  runtime has an `output:` step. Output is stored on the run (`agents.runs.output`, JSONB,
+  ≤ 200 KB, larger fails the run), returned by `GET /agents/runs/{id}` as `output` and shown
+  collapsed as "Output (JSON)" in the run view.
+- **`read_only: true`**: the policy for the run is `decide_read_only` — reads (Read, Grep,
+  Glob, WebSearch…, MCP tools the policy reads as reads or the server marks read-only) are
+  allowed; **everything else is denied without asking** (edits, writes, MCP writes, Jira
+  changes, unknown tools). Shell: only read-only prefixes (`ls`, `cat`, `rg`, `find` without
+  `-delete`/`-exec`, `git log/show/diff/status/blame/ls-files/grep…`, `gh pr view…`); a
+  redirect (`>`), backticks or `$(` deny the whole command. The Claude runtime also leaves
+  Write/Edit/MultiEdit/NotebookEdit out of the tools offered (`disallowed_tools`).
+- **`workspace: git_worktree_readonly`** (M3-D16): `~/.work-assistant/worktrees/<run-id>/`
+  holds a **detached** worktree of each repo (`<repo-folder>`, `-2`… for a clashing name) at
+  its base branch: no branch, nothing to push. `StartRun.extra_repos` adds repos after
+  `repo_path` (≤ 5 in all). The prompt template gets `repos` (`name`, `path`, `repo_path`,
+  `base_branch`). The worktrees are removed (and pruned) right after the run ends, however
+  it ended; the run keeps the list of repos it read (`workspace.extra_repos`).
+- **Start point** (all git worktrees): `git fetch origin <base>`, then `origin/<base>` if
+  that ref exists (also offline, the last fetched state), else the local branch — the base
+  often exists only on the remote (fixed in S3.4).
+- **Owners**: `Agents.RunFinished` carries `owner` (the `WorkItemRef` the run works for);
+  modules subscribe and read the run through the **`AGENT_RUN`** facade (`RunView` with
+  `status`, `status_reason`, `output`). `AGENT_RUNS` starts runs.
+- **`planner`** profile (built in): runtime `claude`, model `opus`, cap **$5**, 60 turns,
+  30 min, `read_only`, `git_worktree_readonly`, MCP `atlassian` + `github` (both read-only
+  for runs), output schema `{summary, spec_md, acceptance_criteria[], risks[], steps[1-10]
+  {title, description_md, acceptance_criteria[], repo, files[]}}` (`repo` = the repo's folder
+  name in the workspace). Its prompt lists the repos and asks for small, stacked,
+  independently mergeable steps (M3-D1, D2).
+
 ## 4. Execution model
 
 - Runs are executed in the background by the **RunSupervisor** (asyncio tasks in the

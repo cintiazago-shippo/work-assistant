@@ -1,0 +1,76 @@
+# Planner (F3 TSK-FR-03, M3-D6, D7, D16, D18): reads the ticket and the task's repos and
+# returns a plan as structured output. It only reads: edits, writes and other shell
+# commands are denied without asking (read_only), and Atlassian / GitHub are read-only for
+# runs, so it can never change the Jira ticket (M3-D11).
+id: planner
+name: Planner
+description: Reads a task's ticket and repos and proposes a plan of small, mergeable steps.
+runtime: claude
+model: opus
+workspace: git_worktree_readonly
+read_only: true
+mcp_servers: [atlassian, github]
+limits:
+  max_cost_usd: 5
+  max_turns: 60
+  timeout_min: 30
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [summary, spec_md, acceptance_criteria, risks, steps]
+  properties:
+    summary:
+      type: string
+      description: Two or three sentences on the approach.
+    spec_md:
+      type: string
+      description: The approach in markdown - what changes where and why.
+    acceptance_criteria:
+      type: array
+      items: {type: string}
+      description: For the whole task; from the ticket where it has them.
+    risks:
+      type: array
+      items: {type: string}
+    steps:
+      type: array
+      minItems: 1
+      maxItems: 10
+      items:
+        type: object
+        additionalProperties: false
+        required: [title, description_md, acceptance_criteria, repo, files]
+        properties:
+          title: {type: string, description: "Imperative, under 80 characters."}
+          description_md: {type: string}
+          acceptance_criteria:
+            type: array
+            items: {type: string}
+            description: How to tell this step is done.
+          repo:
+            type: string
+            description: The name of the repo folder this step changes (one of the listed repos).
+          files:
+            type: array
+            items: {type: string}
+            description: Files likely touched, relative to the repo.
+prompt: |
+  You are planning a software task. You only read: you cannot edit files or run commands
+  that change anything, and you must not try to change the Jira ticket.
+
+  The task's repositories are checked out read-only, each at its base branch:
+  {% for repo in repos %}
+  - {{ repo.name }}: {{ repo.path }} (base branch {{ repo.base_branch }})
+  {% endfor %}
+
+  Read the code you need: the areas the ticket touches, existing patterns, tests, and each
+  repository's CLAUDE.md, README and contributing notes. Then return a plan:
+  - Split the work into small steps (1 to 10). Each step becomes one draft pull request in
+    one repo, reviewed on its own; later steps build on earlier ones (stacked PRs).
+  - Each step: an imperative title, what to change and why (markdown), how to tell it is
+    done, the repo (its folder name above) and the files it will likely touch.
+  - Acceptance criteria for the whole task: take them from the ticket where it has them.
+  - Risks: what could go wrong or needs a decision.
+  - spec_md: the approach, for a reviewer who hasn't read the code.
+
+  {{ instructions }}
