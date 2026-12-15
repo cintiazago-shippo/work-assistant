@@ -250,8 +250,56 @@ class Check:
     url: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class GitHubFile:
+    owner: str
+    repo: str
+    path: str
+    ref: str | None
+    text: str
+    url: str
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubIssue:
+    """An issue or a pull request's conversation (title, body, first comments)."""
+
+    owner: str
+    repo: str
+    number: int
+    title: str
+    state: str
+    author: str
+    url: str
+    body: str
+    is_pull_request: bool
+    #: ``"login: text"``, oldest first, at most 30.
+    comments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ChangedFile:
+    path: str
+    status: str
+    additions: int
+    deletions: int
+
+
 class GitHubGateway(Protocol):
     """GitHub's REST API with the ``gh`` token (for M3 reviews and M5)."""
+
+    async def file(self, owner: str, repo: str, path: str, ref: str | None = None) -> GitHubFile:
+        """A text file's content (at most 1 MB). Raises ``NotFound``, ``InvalidValue``
+        (binary or too large) (S3.4b)."""
+        ...
+
+    async def issue(self, owner: str, repo: str, number: int) -> GitHubIssue:
+        """An issue or PR: title, body and the first 30 comments (S3.4b)."""
+        ...
+
+    async def pull_request_files(self, owner: str, repo: str, number: int) -> list[ChangedFile]:
+        """The PR's changed files, at most 300 (S3.4b)."""
+        ...
 
     async def whoami(self) -> GitHubUser: ...
 
@@ -313,6 +361,40 @@ class JiraIssue:
     description_md: str | None = None
     components: tuple[str, ...] = ()
     parent_key: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ConfluencePage:
+    title: str
+    url: str
+    markdown: str
+
+
+class ConfluenceGateway(Protocol):
+    """Confluence through Atlassian's MCP server and the app's sign-in, read-only (S3.4b)."""
+
+    async def page(self, url: str) -> ConfluencePage:
+        """Raises ``NotFound``, ``InvalidValue`` (not a Confluence URL) or
+        ``JiraNotConnected``."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class WebPage:
+    url: str
+    title: str | None
+    #: Plain text (headings and lists kept as markdown).
+    text: str
+    content_type: str
+
+
+class WebPages(Protocol):
+    """Public web pages, fetched without signing in (S3.4b)."""
+
+    async def fetch(self, url: str) -> WebPage:
+        """Raises ``InvalidValue`` with the reason (not http(s), not text, too big, an HTTP
+        error, unreachable)."""
+        ...
 
 
 class JiraGateway(Protocol):

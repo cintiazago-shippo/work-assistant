@@ -82,6 +82,7 @@ function run(id: string, extra: Partial<Run> = {}): Run {
     finished_at: null,
     version: 2,
     mcp_servers: [],
+    context_docs: [],
     ...extra,
   }
 }

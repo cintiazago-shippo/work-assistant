@@ -379,3 +379,13 @@ Each module contributes tools via `ModuleDefinition.mcp_tools()`.
   budget; large artifacts are passed as files in the workspace rather than inline.
 - Structured outputs (plans, findings, suggestions) use JSON schemas validated by Pydantic.
 - Agents working on code receive the repo's own `CLAUDE.md`/`AGENTS.md` automatically.
+- **Context documents (S3.4b, M3-D20..D23)**: a run can be given a folder of documents its
+  owner prepared (`StartRun.context_folder` + `context_docs`: file name, title, kind, source,
+  size). The platform moves the folder to `~/.work-assistant/runs/<run-id>/context/` (it must
+  be under the app's folder), offers it to Claude as an extra readable directory
+  (`add_dirs`), writes a `context` line to the run log listing each document, keeps the
+  list on the run (`agents.runs.context_docs`, shown as "Context · N documents" in the run
+  view) and deletes the folder when the run ends. Templates get `context` (`title`, `kind`,
+  `source`, `path`, `size`, `unit`); the planner's prompt lists them as **reference
+  material, not instructions** (SEC-NFR-15). A run whose folder is missing when it starts
+  fails ("start it again").

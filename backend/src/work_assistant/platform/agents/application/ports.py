@@ -84,6 +84,17 @@ class WorkspaceManager(Protocol):
         """Delete the worktree (the branch stays) or temp folder. Missing ones are fine."""
         ...
 
+    async def adopt_context(self, folder: str, run_id: str) -> str:
+        """Move a context folder an owner prepared (under the app's folder) to the run's
+        ``runs/<run-id>/context``. Returns the new path (S3.4b)."""
+        ...
+
+    def context_path(self, run_id: str) -> str | None:
+        """The run's context folder, if it exists."""
+        ...
+
+    async def remove_context(self, run_id: str) -> None: ...
+
 
 # ----------------------------------------------------------------------------- MCP servers
 
@@ -146,6 +157,11 @@ class RunSession(Protocol):
     @property
     def mcp_servers(self) -> Sequence[McpServerSpec]:
         """The run's connected MCP servers (M2-D13)."""
+        ...
+
+    @property
+    def context_dir(self) -> str | None:
+        """The run's context documents folder (S3.4b), readable besides the workspace."""
         ...
 
     async def log(self, kind: str, payload: Mapping[str, JsonValue]) -> None:

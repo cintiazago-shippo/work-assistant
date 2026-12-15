@@ -1,14 +1,16 @@
 """Use cases (commands and queries). Depend only on ports and the domain."""
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from work_assistant.modules.tasks.application.context import ContextView
 from work_assistant.modules.tasks.application.ports import (
     AgentRuns,
     JiraTickets,
     RepoScan,
     RepoScanner,
+    RunContext,
     TasksUnitOfWork,
 )
 from work_assistant.modules.tasks.domain.plan import (
@@ -113,6 +115,7 @@ class TaskView:
     plan: Plan | None = None
     planner_run_id: str | None = None
     planning_error: str | None = None
+    context: tuple[ContextView, ...] = ()
 
     @staticmethod
     def of(task: Task) -> "TaskView":
@@ -132,6 +135,7 @@ class TaskView:
             plan=task.plan,
             planner_run_id=task.planner_run_id,
             planning_error=task.planning_error,
+            context=tuple(ContextView.of(d) for d in task.context),
         )
 
 
@@ -422,19 +426,28 @@ class ListTasksHandler(_Handler):
 @dataclass(frozen=True)
 class PlanTask:
     """Start the planner (TSK-FR-03). With ``notes`` and a plan: *Re-plan with my notes*
-    (M3-D17)."""
+    (M3-D17). ``context_ids``: the task's context documents for this run, ``None`` = all
+    (M3-D20)."""
 
     task_id: str
     notes: str | None = None
+    context_ids: tuple[str, ...] | None = None
 
 
 MAX_PLAN_NOTES = 10_000
 
 
 class PlanTaskHandler(_Handler):
-    def __init__(self, uow: UowFactory, clock: Clock, runs: AgentRuns) -> None:
+    def __init__(
+        self,
+        uow: UowFactory,
+        clock: Clock,
+        runs: AgentRuns,
+        context: Callable[[Task, Sequence[str] | None], Awaitable[RunContext | None]],
+    ) -> None:
         super().__init__(uow, clock)
         self._runs = runs
+        self._context = context
 
     async def __call__(self, cmd: PlanTask) -> TaskView:
         notes = (cmd.notes or "").strip()
@@ -444,11 +457,13 @@ class PlanTaskHandler(_Handler):
         async with self._uow() as uow:
             task = await uow.tasks.get(task_id)
         task.check_can_plan()
+        context = await self._context(task, cmd.context_ids)
         run_id = await self._runs.start_planner(
             task_id=str(task.id),
             title=task.jira_key or task.title,
             instructions=planner_instructions(task, notes),
             repos=task.repos,
+            context=context,
         )
         async with self._uow() as uow:
             task = await uow.tasks.get(task_id)

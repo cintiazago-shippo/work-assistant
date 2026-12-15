@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from work_assistant.modules.tasks.domain.context import ContextKind
 from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.application.ports import UnitOfWork
@@ -110,13 +111,78 @@ class FinishedRun:
     reason: str | None = None
 
 
+@dataclass(frozen=True)
+class RunDocument:
+    """One file in a run's context folder (S3.4b)."""
+
+    file_name: str
+    title: str
+    kind: str
+    source: str | None
+    #: Characters for text, bytes for PDFs and images.
+    size: int
+    unit: str
+
+
+@dataclass(frozen=True)
+class RunContext:
+    """A folder of documents prepared for one run; the agents platform takes it over."""
+
+    folder: str
+    documents: tuple[RunDocument, ...]
+
+
 class AgentRuns(Protocol):
     """The agents platform as Tasks needs it (through ``agents/api.py``)."""
 
     async def start_planner(
-        self, *, task_id: str, title: str, instructions: str, repos: Sequence[TaskRepo]
+        self,
+        *,
+        task_id: str,
+        title: str,
+        instructions: str,
+        repos: Sequence[TaskRepo],
+        context: RunContext | None = None,
     ) -> str:
-        """Queue a planner run that reads ``repos`` (M3-D16). Returns the run's id."""
+        """Queue a planner run that reads ``repos`` (M3-D16) and the ``context`` documents
+        (M3-D20). Returns the run's id."""
         ...
 
     async def finished(self, run_id: str) -> FinishedRun: ...
+
+
+# ----------------------------------------------------------------------------- context (S3.4b)
+
+
+@dataclass(frozen=True)
+class ReadLink:
+    title: str
+    #: Markdown or plain text, as the source gives it.
+    text: str
+
+
+class LinkReader(Protocol):
+    """Reads a context link through the integrations, read-only (M3-D21, M3-D22)."""
+
+    async def read(self, url: str, kind: ContextKind) -> ReadLink:
+        """Raises ``InvalidValue`` with why it can't be read (not found, needs a login,
+        not connected, too little text...)."""
+        ...
+
+
+class ContextStore(Protocol):
+    """Where a task's context files and the latest text of its links are kept
+    (``~/.work-assistant/context/<task-id>/``)."""
+
+    async def save(self, task_id: str, name: str, data: bytes) -> None: ...
+
+    async def load(self, task_id: str, name: str) -> bytes:
+        """Raises ``NotFound``."""
+        ...
+
+    async def delete(self, task_id: str, name: str) -> None: ...
+
+    async def stage(self, files: Sequence[tuple[str, bytes | str]]) -> str:
+        """A new folder with these ``(file name, content)``: copies of stored files (by
+        stored name, ``str``) or new text (``bytes``). Returns its absolute path."""
+        ...

@@ -12,6 +12,7 @@ from work_assistant.modules.tasks.application.ports import (
     JiraTicket,
     RepoMemory,
     RepoScan,
+    RunContext,
     TaskRepository,
 )
 from work_assistant.modules.tasks.application.use_cases import (
@@ -156,11 +157,23 @@ class FakeAgentRuns:
         self.results: dict[str, FinishedRun] = {}
 
     async def start_planner(
-        self, *, task_id: str, title: str, instructions: str, repos: Sequence[TaskRepo]
+        self,
+        *,
+        task_id: str,
+        title: str,
+        instructions: str,
+        repos: Sequence[TaskRepo],
+        context: RunContext | None = None,
     ) -> str:
         run_id = f"run_{len(self.started) + 1}"
         self.started.append(
-            {"task_id": task_id, "title": title, "instructions": instructions, "repos": repos}
+            {
+                "task_id": task_id,
+                "title": title,
+                "instructions": instructions,
+                "repos": repos,
+                "context": context,
+            }
         )
         return run_id
 
@@ -226,7 +239,12 @@ class World:
         self.remove_outcome = RemoveOutcomeHandler(*deps)
         self.set_repos = SetTaskReposHandler(*deps, scanner=self.scanner)
         self.repos = ListReposHandler(*deps, scanner=self.scanner)
-        self.plan = PlanTaskHandler(*deps, runs=self.runs)
+        self.contexts: list[tuple[str, object]] = []
+
+        async def no_context(task: Task, chosen: object) -> None:
+            self.contexts.append((str(task.id), chosen))
+
+        self.plan = PlanTaskHandler(*deps, runs=self.runs, context=no_context)
         self.run_finished = RunFinishedHandler(*deps, runs=self.runs)
         self.edit_plan = EditPlanHandler(*deps)
         self.approve_plan = ApprovePlanHandler(*deps)

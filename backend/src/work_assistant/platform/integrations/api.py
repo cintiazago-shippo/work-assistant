@@ -8,8 +8,13 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from work_assistant.platform.integrations.application.ports import (
+    ChangedFile,
     Check,
+    ConfluenceGateway,
+    ConfluencePage,
+    GitHubFile,
     GitHubGateway,
+    GitHubIssue,
     GitHubNotConnected,
     GitHubRateLimited,
     GitHubUser,
@@ -18,6 +23,8 @@ from work_assistant.platform.integrations.application.ports import (
     JiraNotConnected,
     PullRequest,
     PullRequestSummary,
+    WebPage,
+    WebPages,
 )
 from work_assistant.platform.integrations.application.use_cases import (
     ResolvedServer,
@@ -31,13 +38,20 @@ from work_assistant.platform.integrations.domain.connection import (
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
+    "CONFLUENCE",
     "GITHUB",
     "JIRA",
     "MCP_SERVERS",
+    "WEB",
+    "ChangedFile",
     "Check",
+    "ConfluenceGateway",
+    "ConfluencePage",
     "ConnectionChecked",
     "ConnectionRemoved",
+    "GitHubFile",
     "GitHubGateway",
+    "GitHubIssue",
     "GitHubNotConnected",
     "GitHubRateLimited",
     "GitHubUser",
@@ -50,6 +64,8 @@ __all__ = [
     "ResolvedServer",
     "ResolvedServers",
     "ServerSummary",
+    "WebPage",
+    "WebPages",
 ]
 
 
@@ -76,3 +92,9 @@ JIRA = FacadeKey[JiraGateway]("integrations.jira")
 
 #: GitHub's REST API with the gh login (S2.6): who I am, PRs, my review requests, checks.
 GITHUB = FacadeKey[GitHubGateway]("integrations.github")
+
+#: Confluence pages as markdown through the same Atlassian sign-in, read-only (S3.4b).
+CONFLUENCE = FacadeKey[ConfluenceGateway]("integrations.confluence")
+
+#: Public web pages as text, no sign-in (S3.4b).
+WEB = FacadeKey[WebPages]("integrations.web")

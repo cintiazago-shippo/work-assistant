@@ -2,6 +2,7 @@
 GitHub's hosted one. Both require ``Authorization: Bearer <TOKEN>``; the MCP side records
 the headers it got (to check ``X-MCP-Readonly``)."""
 
+import base64
 import threading
 import time
 from collections.abc import Iterator
@@ -15,7 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from tests.support.fake_oauth_mcp import free_port
@@ -49,15 +50,78 @@ def build_app(state: FakeGitHubState) -> Any:
     async def user(request: Request) -> Response:
         return JSONResponse({"login": "cintiazago-shippo", "name": "Cintia Zago"})
 
+    # S3.4b: what context links read (a PR's conversation and files, a file, a web page).
+    async def issue(request: Request) -> Response:
+        if request.path_params["number"] != "412":
+            return JSONResponse({"message": "Not Found"}, status_code=404)
+        return JSONResponse(
+            {
+                "number": 412,
+                "title": "Paginate manifest queries",
+                "state": "open",
+                "user": {"login": "ana"},
+                "html_url": "https://github.com/goshippo/manifestService/pull/412",
+                "body": "Adds cursor paging to `GET /manifests`.",
+                "pull_request": {"merged_at": None},
+            }
+        )
+
+    async def comments(request: Request) -> Response:
+        return JSONResponse([{"user": {"login": "bob"}, "body": "Looks good, one nit."}])
+
+    async def pull_files(request: Request) -> Response:
+        return JSONResponse(
+            [
+                {
+                    "filename": "src/manifests/api.py",
+                    "status": "modified",
+                    "additions": 40,
+                    "deletions": 3,
+                }
+            ]
+        )
+
+    async def contents(request: Request) -> Response:
+        path = request.path_params["path"]
+        if path != "docs/manifests.md":
+            return JSONResponse({"message": "Not Found"}, status_code=404)
+        text = base64.b64encode(b"# Manifests\n\nHow paging works.\n").decode()
+        return JSONResponse(
+            {
+                "type": "file",
+                "size": 30,
+                "content": text,
+                "html_url": "https://github.com/goshippo/manifestService/blob/main/docs/manifests.md",
+            }
+        )
+
+    async def page(request: Request) -> Response:
+        name = request.path_params["name"]
+        if name == "login.html":
+            return HTMLResponse("<html><body><form>Sign in</form></body></html>")
+        return HTMLResponse(
+            "<html><head><title>Carrier manifests guide</title><script>x()</script></head>"
+            "<body><nav>Menu</nav><h1>Carrier manifests</h1><p>"
+            + "A manifest lists the shipments a carrier picks up. " * 10
+            + "</p><ul><li>USPS: SCAN form</li><li>UPS: end of day</li></ul></body></html>"
+        )
+
     class RequireToken(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next: Any) -> Response:
             if request.url.path.startswith("/mcp"):
                 state.mcp_headers.append(dict(request.headers))
+            if request.url.path.startswith("/pages/"):  # a public web page (S3.4b)
+                return await call_next(request)  # type: ignore[no-any-return]
             if request.headers.get("authorization") != f"Bearer {state.token}":
                 return JSONResponse({"message": "Bad credentials"}, status_code=401)
             return await call_next(request)  # type: ignore[no-any-return]
 
     app.router.routes.append(Route("/user", user))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}", issue))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}/comments", comments))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/files", pull_files))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/contents/{path:path}", contents))
+    app.router.routes.append(Route("/pages/{name}", page))
     app.add_middleware(RequireToken)
     return app
 

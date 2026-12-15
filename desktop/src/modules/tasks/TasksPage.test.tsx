@@ -277,7 +277,7 @@ describe('task detail (F3 UI, M3-D14)', () => {
     active_run_ids: ['r1'],
   })
 
-  it('shows the header, the ticket and the five tabs', async () => {
+  it('shows the header, the ticket and the six tabs', async () => {
     start([task], '/tasks/5')
     expect(await screen.findByRole('heading', { name: task.title })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /CET-88 in Jira/ })).toHaveAttribute(
@@ -288,7 +288,7 @@ describe('task detail (F3 UI, M3-D14)', () => {
     expect(screen.getByText(/Add the manifests tab/)).toBeInTheDocument()
     expect(screen.getByText('whatnot')).toBeInTheDocument()
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(tabs).toEqual(['Plan', 'Progress', 'Agents1', 'Outcomes', 'Notes'])
+    expect(tabs).toEqual(['Plan', 'Progress', 'Agents1', 'Outcomes', 'Context', 'Notes'])
 
     await userEvent.click(screen.getByRole('tab', { name: 'Plan' }))
     await userEvent.keyboard('{ArrowRight}')

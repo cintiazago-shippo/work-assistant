@@ -42,6 +42,11 @@ class TasksModule(Module[TasksContainer]):
                 plan=container.plan_task(),
                 edit_plan=container.edit_plan(),
                 approve_plan=container.approve_plan(),
+                add_context_link=container.add_context_link(),
+                add_context_file=container.add_context_file(),
+                remove_context=container.remove_context(),
+                read_context_again=container.read_context_again(),
+                preview_context=container.preview_context(),
             )
         ]
 

@@ -20,6 +20,7 @@ from work_assistant.platform.agents.domain.run import (
     Approval,
     ApprovalDecision,
     RepoRef,
+    RunDocument,
     RunStatus,
     Workspace,
 )
@@ -188,6 +189,17 @@ def _columns(run: AgentRun) -> dict[str, Any]:
         "finished_at": run.finished_at,
         "mcp_servers": list(run.mcp_servers),
         "output": run.output,
+        "context_docs": [
+            {
+                "file_name": d.file_name,
+                "title": d.title,
+                "kind": d.kind,
+                "source": d.source,
+                "size": d.size,
+                "unit": d.unit,
+            }
+            for d in run.context_docs
+        ],
         "version": run.version,
     }
 
@@ -237,6 +249,7 @@ def _to_domain(row: RowMapping) -> AgentRun:
         finished_at=row["finished_at"],
         mcp_servers=tuple(row["mcp_servers"]),
         output=row["output"],
+        context_docs=tuple(RunDocument(**d) for d in row["context_docs"]),
         version=row["version"],
     )
 

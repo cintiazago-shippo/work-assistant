@@ -115,6 +115,8 @@ class ClaudeSdkRunner:
                 if profile.output_schema is not None
                 else None
             ),
+            # The context documents (S3.4b) are readable next to the workspace.
+            add_dirs=[session.context_dir] if session.context_dir else [],
             # A read-only profile (M3-D7) isn't offered tools that write at all.
             disallowed_tools=list(WRITE_TOOLS) if profile.read_only else [],
         )

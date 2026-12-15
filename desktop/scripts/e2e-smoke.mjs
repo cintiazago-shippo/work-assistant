@@ -539,13 +539,45 @@ try {
     await window.getByText('manifestService', { exact: true }).waitFor()
     check(true, 'the repo is saved and the task opens')
 
+    // Context documents (S3.4b): a Confluence page (fake Atlassian) and a markdown file.
+    await window.getByRole('tab', { name: /Context/ }).click()
+    await window
+      .getByRole('textbox', { name: 'Link' })
+      .fill('https://shippo.atlassian.net/wiki/spaces/ENG/pages/2190/Manifests+API')
+    await window.getByRole('textbox', { name: 'Link' }).press('Enter')
+    const confDoc = window.getByRole('listitem', { name: 'Manifests API — design' })
+    await confDoc.getByText(/characters/).waitFor({ timeout: 30_000 })
+    await window.getByLabel('Files').setInputFiles({
+      name: 'manifest-notes.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('# Notes\n\nUSPS needs a SCAN form before pickup.\n'),
+    })
+    await window.getByRole('listitem', { name: 'manifest-notes.md' }).waitFor()
+    check(true, 'a Confluence page and a file are added to the task as context')
+    await screenshot(window, 'tasks-context.png')
+    await confDoc.getByRole('button', { name: 'Preview' }).click()
+    await window.getByText(/List a partner's manifests/).waitFor()
+    check(true, 'the preview shows the page as the agent gets it')
+    await screenshot(window, 'tasks-context-preview.png')
+    await window.keyboard.press('Escape')
+
     // The planner (S3.4): plan, follow it live, find it waiting on the dashboard, edit and
     // approve. The task moves to Planning and stays there once approved (M3-D19).
+    await window.getByRole('tab', { name: 'Plan' }).click()
+    await window.getByRole('button', { name: /Context: 2 of 2 documents/ }).click()
+    await screenshot(window, 'tasks-plan-context.png')
+    await window.keyboard.press('Escape')
     await window.getByRole('button', { name: 'Plan this task' }).click()
     const planner = window.getByRole('region', { name: 'Planner' })
     await planner.getByText('Reading the manifests code.').waitFor({ timeout: 15_000 })
     check(true, 'the planner runs and its log shows live in the Plan tab')
     await screenshot(window, 'tasks-planning.png')
+    await planner.getByRole('link', { name: 'Open the run' }).click()
+    const runContext = window.getByRole('list', { name: 'Context documents' })
+    await runContext.getByText(/01-manifests-api-design\.md · confluence/).waitFor()
+    await runContext.getByText(/02-manifest-notes\.md · text/).waitFor()
+    check(true, "the planner's run lists the two context documents it was given")
+    await window.goBack()
     const steps = window.getByRole('list', { name: 'Plan steps' })
     await steps.getByText('Add the manifests endpoint').waitFor({ timeout: 30_000 })
     check(true, 'the plan arrives with its steps')

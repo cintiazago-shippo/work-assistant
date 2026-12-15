@@ -752,6 +752,104 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/tasks/{task_id}/context/{doc_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Context Route */
+    delete: operations['removeContext']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/context/{doc_id}:read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Read Context Route
+     * @description *Read again*: a link's text now.
+     */
+    post: operations['readContext']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/context/{doc_id}/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Preview Context Route
+     * @description What the agent gets.
+     */
+    get: operations['previewContext']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/context/files': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Add File Route
+     * @description Text, markdown, code, PDF or an image, up to 20 MB.
+     */
+    post: operations['addContextFile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/context/links': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Add Link Route
+     * @description Read the link now (Confluence, GitHub, Jira or a web page) and keep it; one that
+     *     can't be read is refused with why (422).
+     */
+    post: operations['addContextLink']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks/{task_id}/outcomes': {
     parameters: {
       query?: never
@@ -1083,6 +1181,13 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null
     }
+    /** AddLinkRequest */
+    AddLinkRequest: {
+      /** Title */
+      title?: string | null
+      /** Url */
+      url: string
+    }
     /** AddOutcomeRequest */
     AddOutcomeRequest: {
       /** Content Md */
@@ -1190,6 +1295,14 @@ export interface components {
        */
       site_url: string | null
     }
+    /** Body_addContextFile */
+    Body_addContextFile: {
+      /**
+       * File
+       * Format: binary
+       */
+      file: string
+    }
     /** ChangeStatusRequest */
     ChangeStatusRequest: {
       status: components['schemas']['TaskStatus']
@@ -1236,6 +1349,48 @@ export interface components {
        * @description From `claude setup-token`
        */
       token: string
+    }
+    /** ContextDocResponse */
+    ContextDocResponse: {
+      /**
+       * Added At
+       * Format: date-time
+       */
+      added_at: string
+      file: components['schemas']['ContextFileResponse'] | null
+      /** Id */
+      id: string
+      kind: components['schemas']['ContextKind']
+      last_read: components['schemas']['LastReadResponse'] | null
+      /** Title */
+      title: string
+      /** Url */
+      url: string | null
+    }
+    /** ContextFileResponse */
+    ContextFileResponse: {
+      /** Media Type */
+      media_type: string
+      /** Name */
+      name: string
+      /** Size */
+      size: number
+      type: components['schemas']['FileType']
+    }
+    /**
+     * ContextKind
+     * @enum {string}
+     */
+    ContextKind: 'confluence' | 'github' | 'jira' | 'web' | 'file'
+    /** ContextPreviewResponse */
+    ContextPreviewResponse: {
+      doc: components['schemas']['ContextDocResponse']
+      /** Pages */
+      pages: number | null
+      /** Text */
+      text: string | null
+      /** Truncated */
+      truncated: boolean
     }
     /** CreateGoalRequest */
     CreateGoalRequest: {
@@ -1343,6 +1498,11 @@ export interface components {
      * @enum {string}
      */
     ExternalSystem: 'jira' | 'github' | 'slack' | 'newrelic' | 'incidentio' | 'confluence' | 'url'
+    /**
+     * FileType
+     * @enum {string}
+     */
+    FileType: 'text' | 'pdf' | 'image'
     /** GitHubStatusResponse */
     GitHubStatusResponse: {
       /**
@@ -1497,6 +1657,16 @@ export interface components {
       status: string | null
       /** Url */
       url: string
+    }
+    /** LastReadResponse */
+    LastReadResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Chars */
+      chars: number
     }
     /** LinkResponse */
     LinkResponse: {
@@ -1663,6 +1833,8 @@ export interface components {
     }
     /** PlanRequest */
     PlanRequest: {
+      /** Context Ids */
+      context_ids?: string[] | null
       /** Notes */
       notes?: string | null
     }
@@ -1827,6 +1999,21 @@ export interface components {
       /** Score */
       score: number
     }
+    /** RunDocumentResponse */
+    RunDocumentResponse: {
+      /** File Name */
+      file_name: string
+      /** Kind */
+      kind: string
+      /** Size */
+      size: number
+      /** Source */
+      source: string | null
+      /** Title */
+      title: string
+      /** Unit */
+      unit: string
+    }
     /** RunEventResponse */
     RunEventResponse: {
       /**
@@ -1859,6 +2046,11 @@ export interface components {
     RunResponse: {
       /** Approvals */
       approvals: components['schemas']['ApprovalResponse'][]
+      /**
+       * Context Docs
+       * @default []
+       */
+      context_docs: components['schemas']['RunDocumentResponse'][]
       /** Cost Usd */
       cost_usd: number
       /**
@@ -1991,6 +2183,11 @@ export interface components {
     TaskResponse: {
       /** Active Run Ids */
       active_run_ids: string[]
+      /**
+       * Context
+       * @default []
+       */
+      context: components['schemas']['ContextDocResponse'][]
       /**
        * Created At
        * Format: date-time
@@ -2175,6 +2372,7 @@ export interface components {
 }
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaAddLinkRequest = components['schemas']['AddLinkRequest']
 export type SchemaAddOutcomeRequest = components['schemas']['AddOutcomeRequest']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
@@ -2183,11 +2381,16 @@ export type SchemaAppMcpToolResponse = components['schemas']['AppMcpToolResponse
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
 export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
 export type SchemaAtlassianStatusResponse = components['schemas']['AtlassianStatusResponse']
+export type SchemaBodyAddContextFile = components['schemas']['Body_addContextFile']
 export type SchemaChangeStatusRequest = components['schemas']['ChangeStatusRequest']
 export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCodeCommandsResponse']
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
+export type SchemaContextDocResponse = components['schemas']['ContextDocResponse']
+export type SchemaContextFileResponse = components['schemas']['ContextFileResponse']
+export type SchemaContextKind = components['schemas']['ContextKind']
+export type SchemaContextPreviewResponse = components['schemas']['ContextPreviewResponse']
 export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
 export type SchemaCreateTaskRequest = components['schemas']['CreateTaskRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
@@ -2195,6 +2398,7 @@ export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
+export type SchemaFileType = components['schemas']['FileType']
 export type SchemaGitHubStatusResponse = components['schemas']['GitHubStatusResponse']
 export type SchemaGoalKind = components['schemas']['GoalKind']
 export type SchemaGoalResponse = components['schemas']['GoalResponse']
@@ -2206,6 +2410,7 @@ export type SchemaImportCandidateResponse = components['schemas']['ImportCandida
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
 export type SchemaJiraResponse = components['schemas']['JiraResponse']
+export type SchemaLastReadResponse = components['schemas']['LastReadResponse']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
 export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
@@ -2230,6 +2435,7 @@ export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
+export type SchemaRunDocumentResponse = components['schemas']['RunDocumentResponse']
 export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
 export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
 export type SchemaRunPage = components['schemas']['RunPage']
@@ -3819,6 +4025,177 @@ export interface operations {
     responses: {
       /** @description Successful Response */
       200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeContext: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  readContext: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  previewContext: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        doc_id: string
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ContextPreviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addContextFile: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': components['schemas']['Body_addContextFile']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addContextLink: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddLinkRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
         headers: {
           [name: string]: unknown
         }

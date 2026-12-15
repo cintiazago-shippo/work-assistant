@@ -9,6 +9,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.tasks.application.ports import RepoMemory, TaskRepository
+from work_assistant.modules.tasks.domain.context import (
+    ContextDoc,
+    ContextFile,
+    ContextKind,
+    FileType,
+    LastRead,
+)
 from work_assistant.modules.tasks.domain.plan import Plan, PlanStep
 from work_assistant.modules.tasks.domain.repos import RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.task import (
@@ -104,9 +111,45 @@ def _columns(task: Task) -> dict[str, Any]:
         "plan": _plan_json(task.plan),
         "planner_run_id": task.planner_run_id,
         "planning_error": task.planning_error,
+        "context": [_doc_json(d) for d in task.context],
         "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
+
+
+def _doc_json(doc: ContextDoc) -> dict[str, Any]:
+    file, read = doc.file, doc.last_read
+    return {
+        "id": doc.id,
+        "kind": doc.kind.value,
+        "title": doc.title,
+        "url": doc.url,
+        "file": {
+            "name": file.name,
+            "size": file.size,
+            "media_type": file.media_type,
+            "type": file.type.value,
+        }
+        if file
+        else None,
+        "added_at": doc.added_at.isoformat(),
+        "last_read": {"at": read.at.isoformat(), "chars": read.chars} if read else None,
+    }
+
+
+def _doc(data: dict[str, Any]) -> ContextDoc:
+    file, read = data.get("file"), data.get("last_read")
+    return ContextDoc(
+        id=data["id"],
+        kind=ContextKind(data["kind"]),
+        title=data["title"],
+        url=data.get("url"),
+        file=ContextFile(file["name"], file["size"], file["media_type"], FileType(file["type"]))
+        if file
+        else None,
+        added_at=datetime.fromisoformat(data["added_at"]),
+        last_read=LastRead(datetime.fromisoformat(read["at"]), read["chars"]) if read else None,
+    )
 
 
 def _plan_json(plan: Plan | None) -> dict[str, Any] | None:
@@ -237,6 +280,7 @@ def _to_domain(row: Any) -> Task:
         plan=_plan(row["plan"]),
         planner_run_id=row["planner_run_id"],
         planning_error=row["planning_error"],
+        context=tuple(_doc(d) for d in row["context"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         version=row["version"],

@@ -61,6 +61,20 @@ class RepoRef:
     base_branch: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class RunDocument:
+    """A context document a run was given (S3.4b): kept on the run as its audit."""
+
+    file_name: str
+    title: str
+    kind: str
+    source: str | None
+    size: int
+    #: "characters" or "bytes"
+    unit: str
+
+
+MAX_RUN_DOCUMENTS = 20
 MAX_RUN_REPOS = 5
 MAX_OUTPUT_BYTES = 200_000
 
@@ -240,6 +254,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
         finished_at: datetime | None = None,
         mcp_servers: tuple[str, ...] = (),
         output: dict[str, object] | None = None,
+        context_docs: tuple[RunDocument, ...] = (),
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -264,6 +279,8 @@ class AgentRun(AggregateRoot[AgentRunId]):
         self.mcp_servers = mcp_servers
         #: What the run returned when its profile has an output schema (M3-D6).
         self.output = output
+        #: The context documents it was given (S3.4b), in its context folder.
+        self.context_docs = context_docs
 
     @classmethod
     def queue(
@@ -278,12 +295,15 @@ class AgentRun(AggregateRoot[AgentRunId]):
         owner: WorkItemRef | None = None,
         parent_id: AgentRunId | None = None,
         mcp_servers: Sequence[str] = (),
+        context_docs: Sequence[RunDocument] = (),
     ) -> "AgentRun":
         title = " ".join(title.split())
         if not title or len(title) > MAX_TITLE:
             raise InvalidValue(f"title must be 1-{MAX_TITLE} characters")
         if not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS:
             raise InvalidValue(f"instructions must be 1-{MAX_INSTRUCTIONS} characters")
+        if len(context_docs) > MAX_RUN_DOCUMENTS:
+            raise InvalidValue(f"at most {MAX_RUN_DOCUMENTS} context documents per run")
         run = cls(
             AgentRunId.new(),
             profile=profile,
@@ -296,6 +316,7 @@ class AgentRun(AggregateRoot[AgentRunId]):
             created_at=at,
             parent_id=parent_id,
             mcp_servers=_server_names(mcp_servers),
+            context_docs=tuple(context_docs),
         )
         run._record(
             RunQueued(aggregate_id=str(run.id), occurred_at=at, profile=profile, title=title)
@@ -451,6 +472,8 @@ class RunEventKind:
     THINKING: ClassVar[str] = "thinking_summary"
     TOOL_CALL: ClassVar[str] = "tool_call"
     TOOL_RESULT: ClassVar[str] = "tool_result"
+    #: The context documents the run was given (S3.4b).
+    CONTEXT: ClassVar[str] = "context"
     APPROVAL_REQUESTED: ClassVar[str] = "approval_requested"
     APPROVAL_RESOLVED: ClassVar[str] = "approval_resolved"
     USER_MESSAGE: ClassVar[str] = "user_message"
@@ -464,6 +487,7 @@ class RunEventKind:
         {
             "message", "thinking_summary", "tool_call", "tool_result", "approval_requested",
             "approval_resolved", "user_message", "cost_update", "status_changed", "outcome",
+            "context",
             "error", "warning",
         }
     )  # fmt: skip

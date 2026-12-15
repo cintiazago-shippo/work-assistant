@@ -24,6 +24,7 @@ from work_assistant.platform.agents.domain.run import (
     AgentRunId,
     Approval,
     RepoRef,
+    RunDocument,
     RunEventKind,
     RunStatus,
     Workspace,
@@ -58,6 +59,7 @@ class RunView:
     mcp_servers: tuple[str, ...] = ()
     #: Structured output (profiles with an output schema, M3-D6).
     output: dict[str, object] | None = None
+    context_docs: tuple[RunDocument, ...] = ()
 
     @staticmethod
     def of(run: AgentRun) -> "RunView":
@@ -81,6 +83,7 @@ class RunView:
             version=run.version,
             mcp_servers=run.mcp_servers,
             output=run.output,
+            context_docs=run.context_docs,
         )
 
 
@@ -116,10 +119,20 @@ class StartRun:
     mcp_servers: Sequence[str] | None = None
     #: Read-only profiles: more repositories after ``repo_path`` (M3-D16).
     extra_repos: Sequence[RepoRef] = ()
+    #: Context documents (S3.4b): a folder the owner prepared under the app's folder and
+    #: what is in it. The run takes the folder over and deletes it when it ends.
+    context_folder: str | None = None
+    context_docs: Sequence[RunDocument] = ()
 
 
 class StartRunHandler(_Handler):
+    def __init__(self, *, workspaces: WorkspaceManager, **deps: Any) -> None:
+        super().__init__(**deps)
+        self._workspaces = workspaces
+
     async def __call__(self, cmd: StartRun) -> RunView:
+        if bool(cmd.context_docs) != bool(cmd.context_folder):
+            raise InvalidValue("context documents come with their folder")
         profile = self._profiles.get(cmd.profile)
         run = AgentRun.queue(
             profile=profile.id,
@@ -130,10 +143,17 @@ class StartRunHandler(_Handler):
             at=self._clock.now(),
             owner=cmd.owner,
             mcp_servers=profile.mcp_servers if cmd.mcp_servers is None else cmd.mcp_servers,
+            context_docs=cmd.context_docs,
         )
-        async with self._uow() as uow:
-            await uow.runs.add(run)
-            await uow.commit()
+        if cmd.context_folder:
+            await self._workspaces.adopt_context(cmd.context_folder, str(run.id))
+        try:
+            async with self._uow() as uow:
+                await uow.runs.add(run)
+                await uow.commit()
+        except Exception:
+            await self._workspaces.remove_context(str(run.id))
+            raise
         self._supervisor.submit(str(run.id))
         return RunView.of(run)
 

@@ -2,12 +2,13 @@
 
 from collections.abc import Sequence
 
-from work_assistant.modules.tasks.application.ports import FinishedRun
+from work_assistant.modules.tasks.application.ports import FinishedRun, RunContext
 from work_assistant.modules.tasks.domain.repos import TaskRepo
 from work_assistant.platform.agents.api import (
     AGENT_RUN,
     AGENT_RUNS,
     RepoRef,
+    RunDocument,
     RunStatus,
     StartRun,
 )
@@ -26,7 +27,13 @@ class PlatformAgentRuns:
         self._planner = planner_profile
 
     async def start_planner(
-        self, *, task_id: str, title: str, instructions: str, repos: Sequence[TaskRepo]
+        self,
+        *,
+        task_id: str,
+        title: str,
+        instructions: str,
+        repos: Sequence[TaskRepo],
+        context: RunContext | None = None,
     ) -> str:
         try:
             start = self._facades.get(AGENT_RUNS)
@@ -42,6 +49,11 @@ class PlatformAgentRuns:
                 base_branch=first.base_branch,
                 extra_repos=tuple(RepoRef(r.path, r.base_branch) for r in rest),
                 owner=WorkItemRef("tasks", "task", task_id),
+                context_folder=context.folder if context else None,
+                context_docs=tuple(
+                    RunDocument(d.file_name, d.title, d.kind, d.source, d.size, d.unit)
+                    for d in (context.documents if context else ())
+                ),
             )
         )
         return run.id

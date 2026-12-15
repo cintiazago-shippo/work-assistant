@@ -9,11 +9,12 @@ import { type Task, useChangeStatus, useEditTask, useTask } from './api'
 import { ago } from './format'
 import { MoveMenu } from './MoveMenu'
 import { RepoPicker } from './RepoPicker'
+import { ContextTab } from './ContextTab'
 import { PlanTab } from './PlanTab'
 import { AgentsTab, NotesTab, OutcomesTab, ProgressTab } from './TaskTabs'
 
-type TabId = 'plan' | 'progress' | 'agents' | 'outcomes' | 'notes'
-const TAB_IDS: TabId[] = ['plan', 'progress', 'agents', 'outcomes', 'notes']
+type TabId = 'plan' | 'progress' | 'agents' | 'outcomes' | 'context' | 'notes'
+const TAB_IDS: TabId[] = ['plan', 'progress', 'agents', 'outcomes', 'context', 'notes']
 
 /** A task (F3 UI): header, then Plan · Progress · Agents · Outcomes · Notes (M3-D14). */
 export function TaskDetail() {
@@ -63,6 +64,7 @@ function Loaded({ task }: { task: Task }) {
       badge: task.active_run_ids.length || undefined,
     },
     { id: 'outcomes', label: 'Outcomes', badge: task.outcomes.length || undefined },
+    { id: 'context', label: 'Context', badge: task.context?.length || undefined },
     { id: 'notes', label: 'Notes' },
   ]
 
@@ -138,6 +140,7 @@ function Loaded({ task }: { task: Task }) {
         {tab === 'progress' && <ProgressTab />}
         {tab === 'agents' && <AgentsTab task={task} />}
         {tab === 'outcomes' && <OutcomesTab task={task} />}
+        {tab === 'context' && <ContextTab task={task} />}
         {tab === 'notes' && <NotesTab key={task.id} task={task} />}
       </Tabs>
 

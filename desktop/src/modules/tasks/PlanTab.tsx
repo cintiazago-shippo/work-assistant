@@ -7,6 +7,7 @@ import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 
 import {
+  type ContextDoc,
   type Plan,
   type Task,
   useApprovePlan,
@@ -15,6 +16,7 @@ import {
   useRunLog,
   useTaskRuns,
 } from './api'
+import { chosenIds, ContextPicker } from './ContextPicker'
 import { ago } from './format'
 import { PlanEditor } from './PlanEditor'
 import { Ticket } from './TaskTabs'
@@ -32,6 +34,9 @@ function errorText(error: Error | null): string | null {
 /** The Plan tab (TSK-FR-03): plan the task, follow the planner, then read, edit, approve. */
 export function PlanTab({ task }: { task: Task }) {
   const [params, setParams] = useSearchParams()
+  // Context documents left out of the next run (M3-D20); the rest are ticked.
+  const [unticked, setUnticked] = useState<Set<string>>(() => new Set())
+  const picker = { unticked, setUnticked }
   const editing = params.has('edit') && !!task.plan && !task.planner_run_id
   const setEditing = (on: boolean) =>
     setParams(
@@ -55,12 +60,12 @@ export function PlanTab({ task }: { task: Task }) {
           The last planner run gave no plan: {task.planning_error}
         </p>
       )}
-      {!task.plan && !task.planner_run_id && <StartPlanning task={task} />}
+      {!task.plan && !task.planner_run_id && <StartPlanning task={task} picker={picker} />}
       {task.plan &&
         (editing ? (
           <PlanEditor task={task} plan={task.plan} onDone={() => setEditing(false)} />
         ) : (
-          <PlanView task={task} plan={task.plan} onEdit={() => setEditing(true)} />
+          <PlanView task={task} plan={task.plan} onEdit={() => setEditing(true)} picker={picker} />
         ))}
       {task.plan ? (
         <details className="group">
@@ -79,25 +84,84 @@ export function PlanTab({ task }: { task: Task }) {
   )
 }
 
-function StartPlanning({ task }: { task: Task }) {
+interface Picker {
+  unticked: Set<string>
+  setUnticked: (unticked: Set<string>) => void
+}
+
+/** A link that couldn't be read when the run started (M3-D22): which of mine it names. */
+function unreadable(task: Task, error: Error | null): ContextDoc[] {
+  if (!(error instanceof ApiError) || error.problem.code !== 'CONTEXT_UNREADABLE') return []
+  const detail = error.problem.detail ?? ''
+  return (task.context ?? []).filter((d) => detail.includes(d.title))
+}
+
+/** "The planner didn't start: 1 ticked document can't be read now" + Untick and plan. */
+function UnreadableAlert({
+  task,
+  error,
+  onRetry,
+  onUntick,
+}: {
+  task: Task
+  error: Error | null
+  onRetry: () => void
+  onUntick: (docs: ContextDoc[]) => void
+}) {
+  const docs = unreadable(task, error)
+  if (!(error instanceof ApiError) || error.problem.code !== 'CONTEXT_UNREADABLE') return null
+  return (
+    <div
+      role="alert"
+      className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-[13px] dark:border-red-900 dark:bg-red-950"
+    >
+      <p className="font-semibold text-red-800 dark:text-red-300">
+        The planner didn't start: {docs.length || 'a'} ticked document
+        {docs.length === 1 || !docs.length ? '' : 's'} can't be read now
+      </p>
+      <p className="text-red-700 dark:text-red-300">{error.problem.detail}</p>
+      <div className="flex gap-2">
+        {docs.length > 0 && <Button onClick={() => onUntick(docs)}>Untick and plan</Button>}
+        <Button variant="ghost" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function StartPlanning({ task, picker }: { task: Task; picker: Picker }) {
   const plan = usePlanTask()
   const noRepos = task.repos.length === 0
+  const docs = task.context ?? []
+  const start = (unticked: Set<string>) =>
+    plan.mutate({ task, contextIds: chosenIds(docs, unticked) })
+  const contextError =
+    unreadable(task, plan.error).length > 0 ||
+    (plan.error instanceof ApiError && plan.error.problem.code === 'CONTEXT_UNREADABLE')
   return (
-    <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-zinc-300 p-4 dark:border-zinc-700">
+    <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-zinc-300 p-4 dark:border-zinc-700">
       <p className="text-zinc-600 dark:text-zinc-300">
-        The planner reads the ticket and{' '}
-        {noRepos ? 'the repos' : task.repos.map((r) => r.name).join(', ')} (read-only) and proposes
-        small steps, one draft PR each. You edit and approve the plan.
+        The planner reads the ticket,{' '}
+        {noRepos ? 'the repos' : task.repos.map((r) => r.name).join(', ')} (read-only) and the
+        context you choose, then proposes small steps, one draft PR each. You edit and approve the
+        plan.
       </p>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
           disabled={noRepos || plan.isPending}
-          onClick={() => plan.mutate({ task })}
+          onClick={() => start(picker.unticked)}
         >
           <Sparkles className="size-3.5" aria-hidden />
-          Plan this task
+          {plan.isPending && docs.length ? 'Reading the context…' : 'Plan this task'}
         </Button>
+        <ContextPicker
+          taskId={task.id}
+          docs={docs}
+          unticked={picker.unticked}
+          onChange={picker.setUnticked}
+        />
         {noRepos && (
           <Link
             to="?repos=1"
@@ -107,7 +171,17 @@ function StartPlanning({ task }: { task: Task }) {
           </Link>
         )}
       </div>
-      {plan.isError && (
+      <UnreadableAlert
+        task={task}
+        error={plan.error}
+        onRetry={() => start(picker.unticked)}
+        onUntick={(bad) => {
+          const next = new Set([...picker.unticked, ...bad.map((d) => d.id)])
+          picker.setUnticked(next)
+          start(next)
+        }}
+      />
+      {plan.isError && !contextError && (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">
           {plan.error.message}
         </p>
@@ -176,7 +250,17 @@ function PlannerRunning({ task, runId }: { task: Task; runId: string }) {
   )
 }
 
-function PlanView({ task, plan, onEdit }: { task: Task; plan: Plan; onEdit: () => void }) {
+function PlanView({
+  task,
+  plan,
+  onEdit,
+  picker,
+}: {
+  task: Task
+  plan: Plan
+  onEdit: () => void
+  picker: Picker
+}) {
   const approve = useApprovePlan()
   const replan = usePlanTask()
   const [notes, setNotes] = useState<string | null>(null)
@@ -229,7 +313,10 @@ function PlanView({ task, plan, onEdit }: { task: Task; plan: Plan; onEdit: () =
           onSubmit={(event) => {
             event.preventDefault()
             if (!notes.trim()) return
-            replan.mutate({ task, notes }, { onSuccess: () => setNotes(null) })
+            replan.mutate(
+              { task, notes, contextIds: chosenIds(task.context ?? [], picker.unticked) },
+              { onSuccess: () => setNotes(null) },
+            )
           }}
           className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
         >
@@ -245,11 +332,36 @@ function PlanView({ task, plan, onEdit }: { task: Task; plan: Plan; onEdit: () =
               className="w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 outline-none focus:border-indigo-500 dark:border-zinc-700"
             />
           </label>
-          {replan.isError && (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-              {replan.error.message}
-            </p>
-          )}
+          <ContextPicker
+            taskId={task.id}
+            docs={task.context ?? []}
+            unticked={picker.unticked}
+            onChange={picker.setUnticked}
+          />
+          <UnreadableAlert
+            task={task}
+            error={replan.error}
+            onRetry={() =>
+              replan.mutate({
+                task,
+                notes,
+                contextIds: chosenIds(task.context ?? [], picker.unticked),
+              })
+            }
+            onUntick={(bad) => {
+              const next = new Set([...picker.unticked, ...bad.map((d) => d.id)])
+              picker.setUnticked(next)
+              replan.mutate({ task, notes, contextIds: chosenIds(task.context ?? [], next) })
+            }}
+          />
+          {replan.isError &&
+            !(
+              replan.error instanceof ApiError && replan.error.problem.code === 'CONTEXT_UNREADABLE'
+            ) && (
+              <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                {replan.error.message}
+              </p>
+            )}
           <div className="flex gap-2">
             <Button type="submit" variant="primary" disabled={!notes.trim() || replan.isPending}>
               Re-plan

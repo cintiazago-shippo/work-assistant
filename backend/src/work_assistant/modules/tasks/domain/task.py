@@ -7,11 +7,17 @@ S3.4 the plan the planner proposes and I edit and approve. Agent runs per step: 
 
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from work_assistant.modules.tasks.domain.context import (
+    MAX_CONTEXT_DOCS,
+    ContextDoc,
+    ContextKind,
+    LastRead,
+)
 from work_assistant.modules.tasks.domain.plan import ME, Plan, PlanDraft, build_plan
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK, TaskRepo
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
@@ -235,6 +241,22 @@ class PlanApproved(ActivityEvent):
         )
 
 
+@dataclass(frozen=True, kw_only=True)
+class ContextAdded(DomainEvent):
+    """A link or file the task's agents can read (TSK-FR-15)."""
+
+    event_type: ClassVar[str] = "Tasks.ContextAdded"
+    doc_id: str
+    kind: ContextKind
+    title: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ContextRemoved(DomainEvent):
+    event_type: ClassVar[str] = "Tasks.ContextRemoved"
+    doc_id: str
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TaskCreated,
     TaskEdited,
@@ -247,6 +269,8 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     PlanningFailed,
     PlanEdited,
     PlanApproved,
+    ContextAdded,
+    ContextRemoved,
 )
 
 
@@ -307,6 +331,7 @@ class Task(AggregateRoot[TaskId]):
         plan: Plan | None = None,
         planner_run_id: str | None = None,
         planning_error: str | None = None,
+        context: tuple[ContextDoc, ...] = (),
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -327,6 +352,8 @@ class Task(AggregateRoot[TaskId]):
         self.planner_run_id = planner_run_id
         #: Why the last planner run gave no plan (cleared by the next run or plan).
         self.planning_error = planning_error
+        #: Links and files its agent runs can read (S3.4b).
+        self.context = context
 
     @classmethod
     def create(
@@ -551,6 +578,52 @@ class Task(AggregateRoot[TaskId]):
     def _check_plan_open(self) -> None:
         """Once a step has started (S3.5) the plan is fixed. Nothing starts steps yet."""
 
+    # ------------------------------------------------------------------ context (S3.4b)
+
+    def check_context_room(self) -> None:
+        if len(self.context) >= MAX_CONTEXT_DOCS:
+            raise InvariantViolation(
+                f"a task has at most {MAX_CONTEXT_DOCS} context documents", code="CONTEXT_FULL"
+            )
+
+    def add_context(self, doc: ContextDoc, at: datetime) -> None:
+        """At most 20 documents; a link once (M3-D20)."""
+        self.check_context_room()
+        if doc.url and any(d.url == doc.url for d in self.context):
+            raise InvariantViolation(
+                f"{doc.url} is already in this task's context", code="CONTEXT_EXISTS"
+            )
+        self.context = (*self.context, doc)
+        self.updated_at = at
+        self._record(
+            ContextAdded(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                doc_id=doc.id,
+                kind=doc.kind,
+                title=doc.title,
+            )
+        )
+
+    def remove_context(self, doc_id: str, at: datetime) -> ContextDoc:
+        doc = self.context_doc(doc_id)
+        self.context = tuple(d for d in self.context if d.id != doc_id)
+        self.updated_at = at
+        self._record(ContextRemoved(aggregate_id=str(self.id), occurred_at=at, doc_id=doc_id))
+        return doc
+
+    def context_doc(self, doc_id: str) -> ContextDoc:
+        for doc in self.context:
+            if doc.id == doc_id:
+                return doc
+        raise NotFound(f"context document {doc_id} not found on this task")
+
+    def context_read(self, doc_id: str, read: LastRead) -> None:
+        """A link was read again (when a run starts): what the agent got."""
+        self.context = tuple(
+            replace(d, last_read=read) if d.id == doc_id else d for d in self.context
+        )
+
     # ------------------------------------------------------------------ outcomes
 
     def add_outcome(
@@ -610,6 +683,8 @@ class Task(AggregateRoot[TaskId]):
 
 __all__ = [
     "EVENT_TYPES",
+    "ContextAdded",
+    "ContextRemoved",
     "JiraSnapshot",
     "OutcomeAdded",
     "OutcomeRemoved",

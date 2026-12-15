@@ -79,6 +79,11 @@ Status: Draft
   new content makes a new, unapproved version; approving doesn't move the task (M3-D19).
   Events `Tasks.PlanningStarted`, `PlanProposed` (activity "Plan ready for CET-88 (2
   steps)"), `PlanningFailed` (activity), `PlanEdited`, `PlanApproved` (activity).
+- As built in S3.4b: `Task.context: [ContextDoc]` (≤ 20, a link once, JSONB).
+  **ContextDoc** (VO): `id, kind (confluence|github|jira|web|file), title, url?, file?
+  {name, size, media_type, type: text|pdf|image}, added_at, last_read? {at, chars}`. Events
+  `Tasks.ContextAdded{doc_id, kind, title}`, `Tasks.ContextRemoved{doc_id}` (no activity).
+  `AgentRun.context_docs: [RunDocument{file_name, title, kind, source, size, unit}]`.
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)

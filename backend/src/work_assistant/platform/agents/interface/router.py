@@ -62,6 +62,15 @@ class RepoRefResponse(BaseModel):
     base_branch: str | None
 
 
+class RunDocumentResponse(BaseModel):
+    file_name: str
+    title: str
+    kind: str
+    source: str | None
+    size: int
+    unit: str
+
+
 class WorkspaceResponse(BaseModel):
     kind: WorkspaceKind
     repo_path: str | None
@@ -92,6 +101,8 @@ class RunResponse(BaseModel):
     mcp_servers: list[str]
     #: Structured output (profiles with an output schema, M3-D6).
     output: dict[str, Any] | None = None
+    #: The context documents the run was given (S3.4b).
+    context_docs: list[RunDocumentResponse] = []
 
     @staticmethod
     def of(view: RunView) -> "RunResponse":
@@ -124,6 +135,17 @@ class RunResponse(BaseModel):
             version=view.version,
             mcp_servers=list(view.mcp_servers),
             output=view.output,
+            context_docs=[
+                RunDocumentResponse(
+                    file_name=d.file_name,
+                    title=d.title,
+                    kind=d.kind,
+                    source=d.source,
+                    size=d.size,
+                    unit=d.unit,
+                )
+                for d in view.context_docs
+            ],
         )
 
 

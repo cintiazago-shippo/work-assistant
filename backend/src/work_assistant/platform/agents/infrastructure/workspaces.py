@@ -143,6 +143,29 @@ class LocalWorkspaceManager:
             log.warning("agents.worktree_remove_failed", path=str(path), output=output)
         await asyncio.to_thread(shutil.rmtree, path, ignore_errors=True)
 
+    # ------------------------------------------------------------------ context (S3.4b)
+
+    def _context(self, run_id: str) -> Path:
+        return self._home / "runs" / run_id / "context"
+
+    async def adopt_context(self, folder: str, run_id: str) -> str:
+        source, home = await asyncio.to_thread(
+            lambda: (Path(folder).resolve(), self._home.resolve())
+        )
+        if not source.is_relative_to(home) or not await asyncio.to_thread(source.is_dir):
+            raise RunFailure(f"{folder} is not a context folder of this app")
+        target = self._context(run_id)
+        await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
+        await asyncio.to_thread(shutil.move, str(source), str(target))
+        return str(target)
+
+    def context_path(self, run_id: str) -> str | None:
+        path = self._context(run_id)
+        return str(path) if path.is_dir() else None
+
+    async def remove_context(self, run_id: str) -> None:
+        await asyncio.to_thread(shutil.rmtree, self._home / "runs" / run_id, ignore_errors=True)
+
     @staticmethod
     async def _default_branch(repo: str) -> str:
         code, ref = await _git("symbolic-ref", "--short", "refs/remotes/origin/HEAD", cwd=repo)

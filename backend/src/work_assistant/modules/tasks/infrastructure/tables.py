@@ -38,6 +38,9 @@ tasks = Table(
     Column("plan", JSONB, nullable=True),
     Column("planner_run_id", String(64), nullable=True),
     Column("planning_error", Text, nullable=True),
+    # [{"id", "kind", "title", "url", "file": {"name", "size", "media_type", "type"},
+    #   "added_at", "last_read": {"at", "chars"}}] (TSK-FR-15)
+    Column("context", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

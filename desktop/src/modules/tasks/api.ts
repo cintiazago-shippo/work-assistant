@@ -15,6 +15,8 @@ export type Plan = components['schemas']['PlanResponse']
 export type PlanStep = components['schemas']['PlanStepResponse']
 export type PlanEdit = components['schemas']['EditPlanRequest']
 export type RunLine = components['schemas']['RunEventResponse']
+export type ContextDoc = components['schemas']['ContextDocResponse']
+export type ContextPreview = components['schemas']['ContextPreviewResponse']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
 export const taskKeys = {
@@ -24,6 +26,7 @@ export const taskKeys = {
   repos: (taskId: string | null, refresh: boolean) => ['tasks', 'repos', taskId, refresh] as const,
   runs: (ids: string[]) => ['tasks', 'runs', ...ids] as const,
   runLog: (id: string) => ['tasks', 'run-log', id] as const,
+  preview: (taskId: string, docId: string) => ['tasks', 'context-preview', taskId, docId] as const,
 }
 
 export function useTasks() {
@@ -187,15 +190,20 @@ export function useRemoveOutcome() {
 
 // ----------------------------------------------------------------------------- plan (S3.4)
 
-/** *Plan this task*, or *Re-plan with my notes* (M3-D17). */
+/** *Plan this task*, or *Re-plan with my notes* (M3-D17), with the context documents
+ *  ticked for this run (M3-D20; `undefined` = all). */
 export function usePlanTask() {
-  return useTaskMutation(({ task, notes }: { task: Task; notes?: string }) =>
-    unwrap(
-      api().POST('/api/v1/tasks/{task_id}:plan', {
-        params: { path: { task_id: task.id } },
-        body: notes ? { notes } : {},
-      }),
-    ),
+  return useTaskMutation(
+    ({ task, notes, contextIds }: { task: Task; notes?: string; contextIds?: string[] }) =>
+      unwrap(
+        api().POST('/api/v1/tasks/{task_id}:plan', {
+          params: { path: { task_id: task.id } },
+          body: {
+            ...(notes ? { notes } : {}),
+            ...(contextIds ? { context_ids: contextIds } : {}),
+          },
+        }),
+      ),
   )
 }
 
@@ -244,5 +252,75 @@ export function useRunLog(runId: string | null) {
       ),
     enabled: runId !== null,
     refetchInterval: 2_000,
+  })
+}
+
+// ----------------------------------------------------------------------------- context (S3.4b)
+
+/** Reads the link now; one that can't be read comes back as an error with why. */
+export function useAddContextLink() {
+  return useTaskMutation(({ taskId, url }: { taskId: string; url: string }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/context/links', {
+        params: { path: { task_id: taskId } },
+        body: { url },
+      }),
+    ),
+  )
+}
+
+export function useAddContextFile() {
+  return useTaskMutation(({ taskId, file }: { taskId: string; file: File }) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return unwrap(
+      api().POST('/api/v1/tasks/{task_id}/context/files', {
+        params: { path: { task_id: taskId } },
+        body: form as unknown as { file: string },
+        bodySerializer: () => form,
+      }),
+    )
+  })
+}
+
+export function useRemoveContext() {
+  return useTaskMutation(({ taskId, docId }: { taskId: string; docId: string }) =>
+    unwrap(
+      api().DELETE('/api/v1/tasks/{task_id}/context/{doc_id}', {
+        params: { path: { task_id: taskId, doc_id: docId } },
+      }),
+    ),
+  )
+}
+
+export function useReadContextAgain() {
+  const queryClient = useQueryClient()
+  const mutation = useTaskMutation(({ taskId, docId }: { taskId: string; docId: string }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/context/{doc_id}:read', {
+        params: { path: { task_id: taskId, doc_id: docId } },
+      }),
+    ),
+  )
+  return {
+    ...mutation,
+    mutate: (vars: { taskId: string; docId: string }) =>
+      mutation.mutate(vars, {
+        onSuccess: () =>
+          queryClient.invalidateQueries({ queryKey: taskKeys.preview(vars.taskId, vars.docId) }),
+      }),
+  }
+}
+
+/** What the agent gets for a document. */
+export function useContextPreview(taskId: string, docId: string) {
+  return useQuery({
+    queryKey: taskKeys.preview(taskId, docId),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/tasks/{task_id}/context/{doc_id}/preview', {
+          params: { path: { task_id: taskId, doc_id: docId } },
+        }),
+      ),
   })
 }

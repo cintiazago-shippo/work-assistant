@@ -10,6 +10,7 @@ from work_assistant.platform.agents.application.use_cases import RunView, StartR
 from work_assistant.platform.agents.domain.run import (
     ApprovalRequested,
     RepoRef,
+    RunDocument,
     RunFinished,
     RunStatus,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "AgentRuns",
     "ApprovalRequested",
     "RepoRef",
+    "RunDocument",
     "RunFinished",
     "RunStatus",
     "RunView",

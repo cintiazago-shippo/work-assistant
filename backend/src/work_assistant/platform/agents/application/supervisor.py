@@ -194,7 +194,8 @@ class RunSupervisor:
             if runner is None:
                 raise RunFailure(f"the {profile.runtime} runtime is not available yet")
             servers = await self._mcp_servers(run)
-            session = _Session(self, run, profile, workspace, servers)
+            context = await self._context(run)
+            session = _Session(self, run, profile, workspace, servers, context_dir=context)
             result = await asyncio.wait_for(
                 runner.run(session), timeout=run.limits.timeout_min * 60
             )
@@ -232,10 +233,13 @@ class RunSupervisor:
         )
 
     async def _drop_read_only_workspace(self, run_id: AgentRunId) -> None:
-        """Read-only worktrees hold nothing to keep: removed once the run ends (M3-D16)."""
+        """Read-only worktrees hold nothing to keep: removed once the run ends (M3-D16).
+        So is the run's context folder (S3.4b): its list stays on the run."""
         try:
             async with self._uow() as uow:
                 run = await uow.runs.get(run_id)
+            if run.status.is_finished:
+                await self._workspaces.remove_context(str(run_id))
             ws = run.workspace
             if ws.kind is not WorkspaceKind.GIT_WORKTREE_READONLY or not ws.path:
                 return
@@ -245,6 +249,33 @@ class RunSupervisor:
             await self.update_run(run_id, lambda r: r.discard_workspace())
         except Exception:
             log.exception("agents.readonly_workspace_cleanup_failed", run_id=str(run_id))
+
+    async def _context(self, run: AgentRun) -> str | None:
+        """The run's context folder (S3.4b); what it holds goes in the log, for the audit."""
+        if not run.context_docs:
+            return None
+        folder = self._workspaces.context_path(str(run.id))
+        if folder is None:
+            raise RunFailure("the run's context documents are gone: start it again")
+        await self._log_now(
+            str(run.id),
+            RunEventKind.CONTEXT,
+            {
+                "folder": folder,
+                "documents": [
+                    {
+                        "file": d.file_name,
+                        "title": d.title,
+                        "kind": d.kind,
+                        "source": d.source,
+                        "size": d.size,
+                        "unit": d.unit,
+                    }
+                    for d in run.context_docs
+                ],
+            },
+        )
+        return folder
 
     async def _mcp_servers(self, run: AgentRun) -> RunMcpServers:
         """The run's MCP servers; the ones that can't be used are named in the log."""
@@ -342,9 +373,12 @@ class _Session:
         profile: AgentProfile,
         workspace: Workspace,
         mcp: RunMcpServers | None = None,
+        *,
+        context_dir: str | None = None,
     ) -> None:
         self._supervisor = supervisor
         self._mcp = mcp or RunMcpServers()
+        self._context_dir = context_dir
         self._run = run
         self._profile = profile
         self._workspace = workspace
@@ -355,6 +389,19 @@ class _Session:
                 "title": run.title,
                 "workspace": workspace.path,
                 "repos": _repo_variables(workspace),
+                "context": [
+                    {
+                        "title": d.title,
+                        "kind": d.kind,
+                        "source": d.source,
+                        "path": f"{context_dir}/{d.file_name}",
+                        "size": d.size,
+                        "unit": d.unit,
+                    }
+                    for d in run.context_docs
+                ]
+                if context_dir
+                else [],
             },
         )
 
@@ -377,6 +424,10 @@ class _Session:
     @property
     def mcp_servers(self) -> tuple[McpServerSpec, ...]:
         return self._mcp.servers
+
+    @property
+    def context_dir(self) -> str | None:
+        return self._context_dir
 
     async def log(self, kind: str, payload: Mapping[str, JsonValue]) -> None:
         await self._supervisor._log_now(self.run_id, kind, payload)

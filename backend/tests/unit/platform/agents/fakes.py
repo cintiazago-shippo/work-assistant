@@ -180,6 +180,8 @@ class RecordingSession:
     def workspace(self) -> Workspace:
         return self._workspace
 
+    context_dir: str | None = None
+
     async def log(self, kind: str, payload: Mapping[str, Any]) -> None:
         self.lines.append((kind, payload))
 
