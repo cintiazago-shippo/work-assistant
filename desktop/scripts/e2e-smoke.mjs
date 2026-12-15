@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { _electron as electron } from 'playwright'
 
@@ -93,6 +94,31 @@ script:
           acceptance_criteria: ["Tab is visible"]
           repo: manifestService
           files: []
+`,
+)
+
+// A scripted implementer (S3.5): really commits a line in its step's worktree, no AI.
+writeFileSync(
+  join(dataDir, 'agents', 'implementer.yaml'),
+  `id: implementer
+name: Implementer (scripted for e2e)
+runtime: scripted
+workspace: git_worktree
+shell_allowlist: ["git -c"]
+prompt: "{{ instructions }}"
+script:
+  - delay: 0.4
+  - say: "Changing the manifests code."
+  - tool: Bash
+    input:
+      command: >-
+        echo step >> steps.txt &&
+        git -c user.email=e2e@example.com -c user.name=e2e add steps.txt &&
+        git -c user.email=e2e@example.com -c user.name=e2e commit -qm step
+    exec: true
+  - cost: 0.2
+  - say: "Tests pass; committed."
+  - summary: "Committed the step"
 `,
 )
 
@@ -628,6 +654,40 @@ try {
     await window.getByRole('tab', { name: 'Plan' }).waitFor()
     await window.getByRole('list', { name: 'Plan steps' }).waitFor()
     await screenshot(window, 'tasks-detail.png')
+
+    // Steps (S3.5): Start all runs step 1, then step 2 from step 1's branch; the right
+    // panel follows the selected step's log.
+    await window.getByRole('tab', { name: 'Progress' }).click()
+    const progress = window.getByRole('region', { name: 'Plan steps' })
+    await progress.getByRole('button', { name: 'Start all' }).click()
+    const stepPanel = window.getByRole('region', { name: /^Step \d agent$/ })
+    await stepPanel.getByText('Changing the manifests code.').first().waitFor({ timeout: 15_000 })
+    check(true, "the running step's log shows live in the right panel")
+    const second = progress.getByRole('listitem', { name: 'Step 2' })
+    await second.getByText('Done', { exact: true }).waitFor({ timeout: 30_000 })
+    await progress
+      .getByRole('listitem', { name: 'Step 1' })
+      .getByText('Done', { exact: true })
+      .waitFor()
+    await second.getByText(/wa\/CET-88-2-.* → wa\/CET-88-1-/).waitFor()
+    check(true, "Start all runs step 1, then step 2 from step 1's branch")
+    const log = execFileSync('git', ['log', '--format=%s', '--all'], {
+      cwd: join(reposRoot, 'manifestService'),
+    })
+      .toString()
+      .trim()
+      .split('\n')
+    check(log.filter((l) => l === 'step').length === 2, 'each step committed in its own branch')
+    await progress.getByRole('listitem', { name: 'Step 1' }).getByRole('button').first().click()
+    await window.getByRole('region', { name: 'Step 1 agent' }).waitFor()
+    const criterion = window
+      .getByRole('region', { name: 'Acceptance criteria' })
+      .getByRole('checkbox')
+      .first()
+    await criterion.click() // saved, then shown ticked
+    for (let i = 0; i < 50 && !(await criterion.isChecked()); i++) await sleep(100)
+    check(true, 'an acceptance criterion is ticked by hand')
+    await screenshot(window, 'tasks-progress.png')
     await window.keyboard.press(`${modifier}+1`)
     await window
       .getByRole('list', { name: 'Active tasks' })

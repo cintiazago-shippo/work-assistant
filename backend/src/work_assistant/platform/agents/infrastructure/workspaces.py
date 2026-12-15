@@ -108,15 +108,36 @@ class LocalWorkspaceManager:
 
     async def _worktree(self, run: AgentRun, workspace: Workspace) -> Workspace:
         top, start, base = await self._start_point(workspace.repo_path or "", workspace.base_branch)
-        branch = branch_name(run.title, str(run.id))
+        branch = workspace.branch or branch_name(run.title, str(run.id))
+        if (await _git("check-ref-format", "--branch", branch, cwd=top))[0] != 0:
+            raise RunFailure(f"{branch!r} is not a valid branch name")
         path = self._home / "worktrees" / str(run.id)
         await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
-        code, output = await _git("worktree", "add", "-b", branch, str(path), start, cwd=top)
+        exists = (await _git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=top))[
+            0
+        ] == 0
+        if exists:
+            # A step run again (S3.5): its branch as it is, with the commits made so far.
+            args: tuple[str, ...] = ("worktree", "add", str(path), branch)
+        else:
+            if workspace.start_point:
+                # The previous step's local branch (M3-D2): worktrees share the repo's refs.
+                start = workspace.start_point
+                code, _ = await _git("rev-parse", "--verify", "--quiet", start, cwd=top)
+                if code != 0:
+                    raise RunFailure(f"{start} doesn't exist in {top}: it can't start from it")
+            args = ("worktree", "add", "-b", branch, str(path), start)
+        code, output = await _git(*args, cwd=top)
         if code != 0:
             raise RunFailure(f"could not create the worktree: {output}")
         log.info("agents.worktree_created", run_id=str(run.id), path=str(path), branch=branch)
         return Workspace(
-            workspace.kind, repo_path=top, base_branch=base, branch=branch, path=str(path)
+            workspace.kind,
+            repo_path=top,
+            base_branch=base,
+            branch=branch,
+            path=str(path),
+            start_point=workspace.start_point,
         )
 
     async def remove(self, workspace: Workspace) -> None:

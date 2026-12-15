@@ -36,6 +36,10 @@ implementer profiles, approvals), F1 (Active tasks widget, DSH-FR-03 "New task")
 | M3-D21 | Context links | **Confluence pages, GitHub (file, PR, issue), other Jira tickets, any web page**. Google Docs/Drive later (no Google connection). |
 | M3-D22 | How links reach the agent | **The app reads them**: when added (refused with the reason if it can't), and again when a run starts; a ticked link that can't be read stops the run (409 `CONTEXT_UNREADABLE`, naming it). Agents get them as reference material, not instructions (SEC-NFR-15). |
 | M3-D23 | Context files | **Text, markdown, code, PDF, images** (png, jpg, gif, webp), up to 20 MB each. |
+| M3-D24 | *Start all* stops (your answer, 2026-12-15) | Steps run one after another; when one **fails or is cancelled the chain stops**, and later steps wait until I re-run it or start the next myself. |
+| M3-D25 | Follow-ups to a finished step (your answer) | **Continue the same conversation** (the agent's session) in the same worktree and branch; new commits go on top. A running step gets the message directly. |
+| M3-D26 | Implementer model and cap (your answer) | **Opus, $10 per run**. |
+| M3-D27 | Implementer shell (your answer) | Commands outside the allowlist **ask** (approval card); `git push` and `gh pr` always ask; Jira routes as M3-D11. |
 
 ## Slices (one PR each, in order)
 

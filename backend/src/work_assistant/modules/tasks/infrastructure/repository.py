@@ -18,6 +18,7 @@ from work_assistant.modules.tasks.domain.context import (
 )
 from work_assistant.modules.tasks.domain.plan import Plan, PlanStep
 from work_assistant.modules.tasks.domain.repos import RepoUse, TaskRepo
+from work_assistant.modules.tasks.domain.steps import StepRun, StepStatus
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
     OutcomeSource,
@@ -112,6 +113,11 @@ def _columns(task: Task) -> dict[str, Any]:
         "planner_run_id": task.planner_run_id,
         "planning_error": task.planning_error,
         "context": [_doc_json(d) for d in task.context],
+        "steps": [_step_json(r) for r in task.steps],
+        "step_queue": list(task.step_queue),
+        "queue_context_ids": (
+            list(task.queue_context_ids) if task.queue_context_ids is not None else None
+        ),
         "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
@@ -175,7 +181,43 @@ def _plan_json(plan: Plan | None) -> dict[str, Any] | None:
         "source": plan.source,
         "created_at": plan.created_at.isoformat(),
         "approved_at": plan.approved_at.isoformat() if plan.approved_at else None,
+        "checked": list(plan.checked),
     }
+
+
+def _when(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _step_json(run: StepRun) -> dict[str, Any]:
+    return {
+        "n": run.n,
+        "branch": run.branch,
+        "start_point": run.start_point,
+        "status": run.status.value,
+        "run_ids": list(run.run_ids),
+        "started_at": _when(run.started_at),
+        "finished_at": _when(run.finished_at),
+        "cost_usd": run.cost_usd,
+        "summary": run.summary,
+        "reason": run.reason,
+    }
+
+
+def _step(data: dict[str, Any]) -> StepRun:
+    started, finished = data.get("started_at"), data.get("finished_at")
+    return StepRun(
+        n=data["n"],
+        branch=data["branch"],
+        start_point=data.get("start_point"),
+        status=StepStatus(data["status"]),
+        run_ids=tuple(data.get("run_ids") or ()),
+        started_at=datetime.fromisoformat(started) if started else None,
+        finished_at=datetime.fromisoformat(finished) if finished else None,
+        cost_usd=float(data.get("cost_usd") or 0.0),
+        summary=data.get("summary"),
+        reason=data.get("reason"),
+    )
 
 
 def _plan(data: dict[str, Any] | None) -> Plan | None:
@@ -202,6 +244,7 @@ def _plan(data: dict[str, Any] | None) -> Plan | None:
         source=data["source"],
         created_at=datetime.fromisoformat(data["created_at"]),
         approved_at=datetime.fromisoformat(approved) if approved else None,
+        checked=tuple(data.get("checked") or ()),
     )
 
 
@@ -281,6 +324,11 @@ def _to_domain(row: Any) -> Task:
         planner_run_id=row["planner_run_id"],
         planning_error=row["planning_error"],
         context=tuple(_doc(d) for d in row["context"]),
+        steps=tuple(_step(s) for s in row["steps"]),
+        step_queue=tuple(row["step_queue"]),
+        queue_context_ids=(
+            tuple(row["queue_context_ids"]) if row["queue_context_ids"] is not None else None
+        ),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         version=row["version"],

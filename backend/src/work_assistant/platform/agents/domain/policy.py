@@ -195,7 +195,23 @@ def _one_command(command: str, workspace: str | None, allowlist: Sequence[str]) 
 _FORCE_FLAGS = frozenset({"-f", "--force", "--force-with-lease", "--delete", "-d"})
 
 
+_GIT_GLOBAL_WITH_VALUE = frozenset({"-c", "-C", "--git-dir", "--work-tree", "--namespace"})
+
+
+def _git_words(words: list[str]) -> list[str]:
+    """``git <subcommand> …`` without git's global options (``git -c k=v push`` is a push)."""
+    if words[:1] != ["git"]:
+        return words
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        option = rest.pop(0)
+        if option in _GIT_GLOBAL_WITH_VALUE and rest:
+            rest.pop(0)
+    return ["git", *rest]
+
+
 def _git(words: list[str], joined: str, workspace: str | None) -> PolicyDecision | None:
+    words = _git_words(words)
     if words[:2] == ["git", "push"]:
         refspecs = [w for w in words[2:] if not w.startswith("-")]
         if _FORCE_FLAGS & set(words) or any(w.startswith((":", "+")) for w in refspecs):
@@ -208,7 +224,20 @@ def _git(words: list[str], joined: str, workspace: str | None) -> PolicyDecision
     return None
 
 
+def _gh_words(words: list[str]) -> list[str]:
+    """``gh <command> …`` without ``-R/--repo <repo>`` in front of the command."""
+    if words[:1] != ["gh"]:
+        return words
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        option = rest.pop(0)
+        if option in ("-R", "--repo") and rest:
+            rest.pop(0)
+    return ["gh", *rest]
+
+
 def _github(words: list[str], joined: str, workspace: str | None) -> PolicyDecision | None:
+    words = _gh_words(words)
     if words[:1] != ["gh"] or len(words) < 3 or words[1] not in ("pr", "issue", "api"):
         return None
     if words[1:3] == ["pr", "create"]:

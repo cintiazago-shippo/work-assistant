@@ -127,6 +127,7 @@ export function NewRunForm({
         title: title.trim() || null,
         repo_path: needsRepo ? repo.trim() : null,
         mcp_servers: servers,
+        resume: false,
       },
       { onSuccess: onStarted },
     )

@@ -1,4 +1,4 @@
-import { Bot, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
+import { Bot, ExternalLink, Trash2 } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -128,21 +128,6 @@ function SaveState({
           ? `${isMac() ? '⌘' : 'Ctrl+'}Enter or leave the field to save`
           : 'Saved'}
     </p>
-  )
-}
-
-// ----------------------------------------------------------------------------- Progress
-
-export function ProgressTab() {
-  return (
-    <div className="flex flex-col items-center gap-2 py-12 text-center text-zinc-500">
-      <ListChecks className="size-6" aria-hidden />
-      <p className="font-medium text-zinc-700 dark:text-zinc-300">No steps yet</p>
-      <p className="max-w-sm text-xs">
-        Steps appear once a plan is approved: each runs in its own branch, with its status, time and
-        cost here and its live log beside it (S3.5).
-      </p>
-    </div>
   )
 }
 

@@ -13,6 +13,7 @@ from work_assistant.modules.tasks.application.context import (
     RemoveContextHandler,
     RunContextBuilder,
 )
+from work_assistant.modules.tasks.application.steps import StepsService
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcomeHandler,
     ApprovePlanHandler,
@@ -96,6 +97,13 @@ class TasksContainer(containers.DeclarativeContainer):
     )
     run_finished = providers.Factory(
         RunFinishedHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
+    )
+    steps = providers.Factory(
+        StepsService,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        runs=agent_runs,
+        context=run_context,
     )
     edit_plan = providers.Factory(EditPlanHandler, uow=unit_of_work.provider, clock=core.clock)
     approve_plan = providers.Factory(

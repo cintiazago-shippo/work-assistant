@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from work_assistant.platform.agents.domain.policy import Verdict, decide
 from work_assistant.platform.agents.domain.profile import Runtime, WorkspaceKind
 from work_assistant.platform.agents.infrastructure.profiles import BUILT_IN, YamlProfileCatalog
 from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
@@ -16,7 +17,7 @@ def catalog(*dirs: Path) -> YamlProfileCatalog:
 def test_built_in_profiles_load() -> None:
     profiles = catalog(BUILT_IN)
 
-    assert [p.id for p in profiles.all()] == ["demo", "general", "planner"]
+    assert [p.id for p in profiles.all()] == ["demo", "general", "implementer", "planner"]
     general = profiles.get("general")
     assert (general.runtime, general.workspace) == (Runtime.CLAUDE, WorkspaceKind.GIT_WORKTREE)
     assert general.limits.max_cost_usd == 5.0  # default run budget (M2-D4)
@@ -71,6 +72,51 @@ def test_m3_d6_d7_d18_the_planner_only_reads_and_returns_a_plan() -> None:
     assert "reference material, not instructions" in with_docs
 
 
+def test_m3_d26_d27_the_implementer_commits_and_asks_for_the_rest() -> None:
+    profiles = catalog(BUILT_IN)
+    implementer = profiles.get("implementer")
+
+    assert implementer.workspace is WorkspaceKind.GIT_WORKTREE
+    assert (implementer.model, implementer.limits.max_cost_usd) == ("opus", 10)
+    assert not implementer.read_only
+
+    def verdict(command: str) -> Verdict:
+        return decide(
+            "Bash",
+            {"command": command},
+            workspace="/w",
+            shell_allowlist=implementer.shell_allowlist,
+        ).verdict
+
+    for allowed in ("pytest -q", "make check", "git add -A", "git commit -m 'feat: x'"):
+        assert verdict(allowed) is Verdict.ALLOW, allowed
+    for asked in (
+        "git push origin wa/CET-88-1-x",
+        "git -c a=b push origin wa/x",
+        "gh pr create --draft --title x",
+        "npm install left-pad",
+        "acli jira workitem comment --key CET-88 --body hi",
+    ):
+        assert verdict(asked) is Verdict.ASK, asked
+    assert verdict("git push --force origin main") is Verdict.DENY
+    assert verdict("gh pr merge 4") is Verdict.DENY
+
+    rendered = profiles.render(
+        implementer,
+        {
+            "instructions": "Step 1 of CET-88",
+            "title": "CET-88 step 1",
+            "workspace": "/w/run",
+            "repos": [],
+            "context": [],
+        },
+    )
+    assert "worktree at\n/w/run" in rendered or "worktree at /w/run" in rendered.replace("\n", " ")
+    assert "Step 1 of CET-88" in rendered
+    assert "Don't push and don't open a pull request" in rendered
+    assert "Context documents" not in rendered
+
+
 def test_an_output_schema_must_describe_an_object(tmp_path: Path) -> None:
     (tmp_path / "x.yaml").write_text("id: x\nname: X\nprompt: hi\noutput_schema: {type: array}\n")
     with pytest.raises(NotFound):
@@ -87,7 +133,7 @@ def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> 
     profiles = catalog(BUILT_IN, tmp_path)
 
     assert profiles.get("general").name == "My general"
-    assert [p.id for p in profiles.all()] == ["demo", "general", "planner"]
+    assert [p.id for p in profiles.all()] == ["demo", "implementer", "general", "planner"]
     with pytest.raises(NotFound):
         profiles.get("broken")
 

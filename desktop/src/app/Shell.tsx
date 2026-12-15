@@ -1,5 +1,5 @@
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 
 import { APP_NAME } from '@/shared/bridge'
@@ -7,6 +7,7 @@ import { isMac } from '@/shared/lib/platform'
 import type { FeatureModule } from '@/shared/modules/types'
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
+import { PanelSlotContext } from '@/shared/ui/DetailsPanel'
 import { Kbd } from '@/shared/ui/Kbd'
 
 import { StatusBar } from './StatusBar'
@@ -43,6 +44,17 @@ function NavItem({ module }: { module: FeatureModule }) {
 export function Shell({ modules }: { modules: FeatureModule[] }) {
   useNavShortcuts(modules)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [panelEl, setPanelEl] = useState<HTMLElement | null>(null)
+  const [claims, setClaims] = useState(0)
+  const claim = useCallback(() => {
+    setClaims((n) => n + 1)
+    setPanelOpen(true)
+    return () => setClaims((n) => n - 1)
+  }, [])
+  const slot = useMemo(
+    () => ({ target: panelOpen ? panelEl : null, claim }),
+    [panelOpen, panelEl, claim],
+  )
   const location = useLocation()
   const current = modules.find((m) => location.pathname.startsWith(`/${m.path}`))
   const top = modules.filter((m) => !m.nav.bottom)
@@ -97,18 +109,23 @@ export function Shell({ modules }: { modules: FeatureModule[] }) {
             </Button>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto px-5">
-            <Outlet />
+            <PanelSlotContext.Provider value={slot}>
+              <Outlet />
+            </PanelSlotContext.Provider>
           </main>
         </div>
 
         {panelOpen && (
           <aside
-            className="w-80 shrink-0 border-l border-zinc-200 p-4 dark:border-zinc-800"
+            ref={setPanelEl}
+            className="flex w-[22rem] shrink-0 flex-col border-l border-zinc-200 dark:border-zinc-800"
             aria-label="Details panel"
           >
-            <p className="text-zinc-500 dark:text-zinc-400">
-              Details, live agent logs and approvals appear here.
-            </p>
+            {claims === 0 && (
+              <p className="p-4 text-zinc-500 dark:text-zinc-400">
+                Details, live agent logs and approvals appear here.
+              </p>
+            )}
           </aside>
         )}
       </div>

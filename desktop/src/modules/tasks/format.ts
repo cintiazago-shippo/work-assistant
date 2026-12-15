@@ -1,4 +1,4 @@
-import type { OutcomeKind, Task, TaskStatus } from './api'
+import type { OutcomeKind, StepStatus, Task, TaskStatus } from './api'
 
 /** Board columns, in order (F3 lifecycle). Cancelled is only in the list. */
 export const BOARD: TaskStatus[] = ['backlog', 'planning', 'in_progress', 'in_review', 'done']
@@ -75,6 +75,8 @@ export function statusLine(task: Task, now: Date = new Date()): { text: string; 
   if (open && task.plan && !task.plan.approved_at) {
     return { text: 'Plan ready: approve', tone: 'attention' }
   }
+  const steps = stepLine(task)
+  if (steps) return steps
   if (task.active_run_ids.length > 0) {
     const n = task.active_run_ids.length
     return { text: n === 1 ? 'Agent running' : `${n} agents running`, tone: 'active' }
@@ -93,6 +95,61 @@ export function statusLine(task: Task, now: Date = new Date()): { text: string; 
   }
   const origin = task.jira ? 'Imported from Jira' : 'Created'
   return { text: `${origin} · ${ago(task.created_at, now)}`, tone: 'muted' }
+}
+
+/** "Step 2 of 3 · running" (S3.5): the step being worked on, or the latest one. */
+function stepLine(task: Task): { text: string; tone: Tone } | null {
+  const total = task.plan?.steps.length ?? 0
+  if (task.steps.length === 0 || total === 0) return null
+  const current =
+    task.steps.find((s) => s.status === 'waiting') ??
+    task.steps.find((s) => s.status === 'running') ??
+    task.steps.at(-1)
+  if (!current) return null
+  const where = `Step ${current.n} of ${total}`
+  if (current.status === 'waiting') return { text: `${where} · waiting for you`, tone: 'attention' }
+  if (current.status === 'running') return { text: `${where} · running`, tone: 'active' }
+  if (current.status === 'failed') return { text: `${where} · failed`, tone: 'attention' }
+  const done = task.steps.filter((s) => s.status === 'done').length
+  if (done === total) return { text: `All ${total} steps done`, tone: 'muted' }
+  return { text: `${where} · ${STEP_STATUS[current.status].label.toLowerCase()}`, tone: 'muted' }
+}
+
+export const STEP_STATUS: Record<StepStatus, { label: string; badge: string }> = {
+  not_started: {
+    label: 'Not started',
+    badge: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
+  },
+  queued: {
+    label: 'Queued',
+    badge: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
+  },
+  running: {
+    label: 'Running',
+    badge: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+  },
+  waiting: {
+    label: 'Waiting for you',
+    badge: 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  },
+  done: {
+    label: 'Done',
+    badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  },
+  failed: { label: 'Failed', badge: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' },
+  cancelled: {
+    label: 'Cancelled',
+    badge: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
+  },
+}
+
+/** "12 min", "1 h 05 min": how long a step has run. */
+export function duration(fromIso: string, toIso: string | null, now: Date = new Date()): string {
+  const end = toIso ? new Date(toIso) : now
+  const minutes = Math.max(0, Math.round((end.getTime() - new Date(fromIso).getTime()) / 60_000))
+  if (minutes < 1) return '< 1 min'
+  if (minutes < 60) return `${minutes} min`
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
 }
 
 export type Tone = 'active' | 'attention' | 'muted'
