@@ -1,6 +1,6 @@
 # Plan — M4 End of day
 
-Status: **Waiting for approval** · Milestone: M4 (specs/12-roadmap.md)
+Status: **Approved** (2026-12-16, with proposals P1–P5) · Milestone: M4 (specs/12-roadmap.md)
 
 Goal: close every day with a clear picture of what I did, get concrete suggestions for
 tomorrow, and start the next day from them. Exit criterion from the roadmap: *close the day
