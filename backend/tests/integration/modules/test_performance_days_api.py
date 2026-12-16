@@ -1,5 +1,6 @@
 """The day and its summary end to end (F6 PRF-FR-11, M4-D4, M4-D7, S4.1)."""
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -241,8 +242,13 @@ async def test_m4_d3_close_applies_choices_and_reopen(client: httpx.AsyncClient)
     assert due["Write the plan review"] == str(tomorrow)
     assert "Book the dentist" not in due
 
-    activity = (await client.get("/api/v1/activity")).json()
-    assert any(e["kind"] == "performance.day_closed" for e in activity["items"])
+    kinds: list[str] = []
+    for _ in range(50):  # the activity log is written from the outbox, a moment later
+        kinds = [e["kind"] for e in (await client.get("/api/v1/activity")).json()["items"]]
+        if "performance.day_closed" in kinds:
+            break
+        await asyncio.sleep(0.1)
+    assert "performance.day_closed" in kinds
 
     assert (await client.patch(f"{DAYS}/today", json={"went_well": "x"})).status_code == 409
     reopened = await client.post(f"{DAYS}/today:reopen")
