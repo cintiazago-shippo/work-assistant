@@ -402,12 +402,12 @@ try {
   const runView = window.getByRole('region', { name: 'Add a usage section' })
   const approval = runView.getByRole('article', { name: 'Approval: git push' })
   await approval.waitFor({ timeout: 20_000 })
-  check(
-    (await window.getByRole('contentinfo', { name: 'Status' }).innerText()).includes(
-      '1 waiting for you',
-    ),
-    'the status bar shows the approval waiting',
-  )
+  // The status bar refreshes on its own: wait for it rather than reading it at once.
+  await window
+    .getByRole('contentinfo', { name: 'Status' })
+    .getByText('1 waiting for you')
+    .waitFor({ timeout: 10_000 })
+  check(true, 'the status bar shows the approval waiting')
   await screenshot(window, 'agent-approval.png')
   await approval.getByRole('button', { name: 'Approve' }).click()
   await runView.getByText('Done', { exact: true }).waitFor({ timeout: 20_000 })

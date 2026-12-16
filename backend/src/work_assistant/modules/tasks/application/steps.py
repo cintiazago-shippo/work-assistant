@@ -154,12 +154,10 @@ class StepsService:
         return await self._view(cmd.task_id)
 
     async def start_all(self, cmd: StartAllSteps) -> TaskView:
-        task_id = TaskId.parse(cmd.task_id)
-        async with self._uow() as uow:
-            task = await uow.tasks.get(task_id)
-            first = task.queue_steps(cmd.context_ids, self._clock.now())
-            await uow.tasks.save(task)
-            await uow.commit()
+        first = await self.update_task(
+            TaskId.parse(cmd.task_id),
+            lambda t: t.queue_steps(cmd.context_ids, self._clock.now()),
+        )
         try:
             await self._start(cmd.task_id, first, cmd.context_ids)
         except Exception as error:
@@ -283,12 +281,12 @@ class StepsService:
         return True
 
     async def tick(self, cmd: TickCriterion) -> TaskView:
-        async with self._uow() as uow:
-            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
-            task.tick_criterion(cmd.index, cmd.checked, self._clock.now())
-            await uow.tasks.save(task)
-            await uow.commit()
-        return TaskView.of(task)
+        # Retried: a step's run can save the task at the same moment.
+        await self.update_task(
+            TaskId.parse(cmd.task_id),
+            lambda t: t.tick_criterion(cmd.index, cmd.checked, self._clock.now()),
+        )
+        return await self._view(cmd.task_id)
 
     # ------------------------------------------------------------------ agents' events
 
