@@ -14,6 +14,7 @@ from work_assistant.modules.tasks.application.context import (
     RunContextBuilder,
 )
 from work_assistant.modules.tasks.application.steps import StepsService
+from work_assistant.modules.tasks.application.sync import PrSyncService
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcomeHandler,
     ApprovePlanHandler,
@@ -33,6 +34,7 @@ from work_assistant.modules.tasks.infrastructure.agent_runs import PlatformAgent
 from work_assistant.modules.tasks.infrastructure.context_store import FileContextStore
 from work_assistant.modules.tasks.infrastructure.jira import IntegrationsJiraTickets
 from work_assistant.modules.tasks.infrastructure.link_reader import IntegrationsLinkReader
+from work_assistant.modules.tasks.infrastructure.pr_status import GitHubPullRequestStatus
 from work_assistant.modules.tasks.infrastructure.pull_requests import GitPullRequests
 from work_assistant.modules.tasks.infrastructure.repo_scanner import GitRepoScanner
 from work_assistant.modules.tasks.infrastructure.repository import SqlTasksUnitOfWork
@@ -100,6 +102,7 @@ class TasksContainer(containers.DeclarativeContainer):
         RunFinishedHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
     )
     pull_requests = providers.Singleton(GitPullRequests)
+    pr_status = providers.Singleton(GitHubPullRequestStatus, facades=core.facades)
     steps = providers.Factory(
         StepsService,
         uow=unit_of_work.provider,
@@ -107,6 +110,15 @@ class TasksContainer(containers.DeclarativeContainer):
         runs=agent_runs,
         context=run_context,
         prs=pull_requests,
+    )
+    pr_sync = providers.Factory(
+        PrSyncService,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        status=pr_status,
+        prs=pull_requests,
+        runs=agent_runs,
+        steps=steps,
     )
     edit_plan = providers.Factory(EditPlanHandler, uow=unit_of_work.provider, clock=core.clock)
     approve_plan = providers.Factory(

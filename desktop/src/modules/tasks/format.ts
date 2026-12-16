@@ -75,6 +75,7 @@ export function statusLine(task: Task, now: Date = new Date()): { text: string; 
   if (open && task.plan && !task.plan.approved_at) {
     return { text: 'Plan ready: approve', tone: 'attention' }
   }
+  if (task.done_suggested) return { text: 'All PRs merged — mark done?', tone: 'attention' }
   const steps = stepLine(task)
   if (steps) return steps
   if (task.active_run_ids.length > 0) {
@@ -107,6 +108,10 @@ function stepLine(task: Task): { text: string; tone: Tone } | null {
     task.steps.at(-1)
   if (!current) return null
   const where = `Step ${current.n} of ${total}`
+  const failing = task.steps.find((s) => s.pr?.sync?.ci === 'failing' && s.pr.sync.state === 'open')
+  if (failing && current.status !== 'waiting' && current.status !== 'running') {
+    return { text: `Step ${failing.n} of ${total} · CI failing`, tone: 'attention' }
+  }
   const ready = prReady(task)[0]
   if (ready && current.status !== 'waiting') {
     return { text: `Step ${ready.n} of ${total} · PR ready`, tone: 'attention' }

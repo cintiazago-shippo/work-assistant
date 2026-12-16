@@ -61,7 +61,10 @@ text, PDF and image files. Steps (M3-D24..D27): *Start all* stops when a step fa
 cancelled; a follow-up to a finished step continues its conversation on its branch; the
 implementer is Opus with a $10 cap; commands outside its allowlist ask. Draft PRs
 (M3-D28..D31): the app opens each one after one card, shown as soon as a step is done;
-*Start all* doesn't wait for PRs; PRs and step summaries become outcomes.
+*Start all* doesn't wait for PRs; PRs and step summaries become outcomes. After the PRs
+(M3-D32..D35): a card retargets a stacked PR after a merge; *Rebase onto main* asks the
+implementer and force-pushes (with a lease) only after its card; cleanup removes worktrees
+and merged branches after I confirm; closed PRs don't block the done hint.
 
 ## As built
 - **S3.1 backend**
@@ -298,6 +301,42 @@ implementer is Opus with a $10 cap; commands outside its allowlist ask. Draft PR
   - **Elsewhere**: card and Active tasks "Step 2 of 3 · PR ready" (amber); dashboard
     *Waiting for you* "PR ready to open · CET-88 step 1" linking to the Progress tab.
 
+- **S3.7 PR sync, done and cleanup** (TSK-FR-07, 14; M3-D4, D5, D32..D35)
+  - **Sync** (M3-D4): job `tasks.sync_prs` every 5 min (cron `*/5`) for tasks **In review**
+    with open PRs; also when I open a task whose PRs were last checked more than 1 min ago,
+    and with ***Refresh*** on the Progress tab (`POST /tasks/{id}/prs:sync`). Per PR, through
+    the `GITHUB` gateway with my `gh` login: state (open / merged / closed), base, CI from the
+    head's checks (any failure → failing; else any not finished → running; none → no
+    badge) and review from the latest decision per reviewer (any change request →
+    changes requested; else an approval → approved; else review required). Shown as badges
+    on the step and in Outcomes ("Draft · CI passing · Approved", "Merged", "Closed"); the
+    card line says "Step 2 of 3 · CI failing". Activity: "PR #123 merged: CET-88 step 1",
+    "CI failing on #124: CET-88 step 2". A sync that can't reach GitHub keeps the last state
+    and says "PRs checked 12 min ago — couldn't reach GitHub: …".
+  - **Retarget** (M3-D32): when an earlier step's PR is merged and a later PR still targets
+    its branch on GitHub, the step shows "Retarget #124 to main?" → *Approve retarget*
+    (`…/steps/{n}/pr:retarget`, `gh pr edit <n> --base <base>`). If GitHub already
+    retargeted it, the sync just records the new base.
+  - **Rebase** (M3-D33): once a stacked step's base PR is merged and its PR targets the base
+    branch, *Rebase onto main* (`…/steps/{n}:rebase`) sends its implementer a follow-up
+    (rebase onto `origin/<base>` dropping the earlier step's commits, resolve, run checks,
+    don't push). When it's done the card says "Force-push the rebased branch to #124?" /
+    *Approve force-push to #124*: the app pushes with
+    `--force-with-lease=refs/heads/<branch>:<SHA on GitHub>`. A rewritten branch is never
+    pushed without that card (the app checks the remote head is still in the local
+    history); agents still can't force-push.
+  - **Done** (M3-D5, D35): when every opened PR is merged or closed and at least one is
+    merged, the header and *Waiting for you* show **"All PRs merged — mark done?"** (*Mark
+    done* / *Not yet*; *Not yet* hides it until a PR changes, `…:dismiss-done`). It never
+    moves the task by itself.
+  - **Cleanup** (TSK-FR-14, M3-D34): moving a task to Done or Cancelled from its page (the
+    header menu or *Mark done*) asks "Clean up this task? Remove the worktrees of 2 steps
+    and 1 merged branch?" listing the branches; *Remove* (`…:cleanup`) discards each step
+    run's worktree through the agents platform and `git branch -d` the local `wa/…`
+    branches whose PR is merged (git refuses unmerged ones; other branches are never
+    touched); *Keep* leaves a *Clean up* button on the Progress tab. Activity "Cleaned up
+    CET-88: 2 worktrees, 1 branch". A done or cancelled task proposes no new PRs.
+
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →
 self-review with `pr-reviewer` profile → user reviews diff → approval → draft PR →
@@ -336,6 +375,12 @@ Design demo made before the milestone starts (2026-12-14) to show what's next: s
 **Plan tab — as built in S3.4** — The planner's plan waiting for approval: steps with their repo, "done when" and files; acceptance criteria and risks; *Edit*, *Re-plan with my notes* and *Approve plan* (TSK-FR-03, M3-D17, D19).
 
 ![Plan tab as built in S3.4](images/F3-plan-as-built.png)
+
+**Done and cleanup — as built in S3.7** — Step 1's PR shows "Merged" after *Refresh*, so the task suggests "All PRs merged — mark done?"; *Mark done* asks before removing the worktrees and the merged branch (TSK-FR-07, 14, M3-D4, D5, D34).
+
+![Done hint as built in S3.7](images/F3-done-hint-as-built.png)
+
+![Cleanup as built in S3.7](images/F3-cleanup-as-built.png)
 
 **Draft PR card and Outcomes — as built in S3.6** — Each done step proposes its draft PR with the implementer's title and description, the branch it targets and its commits; step 2's card waits for step 1's PR. After approval the step links "#123 · Draft", the task is In review, and Outcomes lists the PR and the step summaries (TSK-FR-06, 07, M3-D28..D31).
 

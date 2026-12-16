@@ -32,6 +32,7 @@ import {
 } from './api'
 import { chosenIds, ContextPicker } from './ContextPicker'
 import { StepPr } from './PrCard'
+import { CleanupDialog, needsCleanup, PrSyncBar } from './PrStatus'
 import { duration, STEP_STATUS } from './format'
 
 const SECTION = 'text-[11px] font-semibold tracking-wide text-zinc-500 uppercase'
@@ -89,6 +90,8 @@ export function ProgressTab({ task }: { task: Task }) {
 
   return (
     <div className="space-y-6">
+      <PrSyncBar task={task} />
+      {needsCleanup(task) && <CleanupPrompt task={task} />}
       <Steps
         task={task}
         selected={selected}
@@ -115,6 +118,19 @@ export function ProgressTab({ task }: { task: Task }) {
           />
         </DetailsPanel>
       )}
+    </div>
+  )
+}
+
+function CleanupPrompt({ task }: { task: Task }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+      <span className="flex-1">This task is {task.status}: its worktrees are still on disk.</span>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Clean up
+      </Button>
+      {open && <CleanupDialog task={task} onClose={() => setOpen(false)} />}
     </div>
   )
 }
@@ -333,7 +349,7 @@ function StepCard({
               {start.error.message}
             </p>
           )}
-          {run && <StepPr task={task} run={run} />}
+          {run && <StepPr task={task} run={run} contextIds={contextIds} />}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {active && run?.run_id ? (

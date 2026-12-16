@@ -43,6 +43,10 @@ implementer profiles, approvals), F1 (Active tasks widget, DSH-FR-03 "New task")
 | M3-D29 | When the card appears (your answer) | **As soon as the step is done.** *Not now* hides it; the step keeps *Open PR*. |
 | M3-D30 | *Start all* and PRs (your answer) | **The chain doesn't wait**: the next step starts from the previous step's local branch while its PR card waits. |
 | M3-D31 | Automatic outcomes (your answer) | **The draft PRs** (step, base, link) **and each step's summary** (one per step; a newer done run replaces its text). |
+| M3-D32 | Retarget after a merge (your answer, 2026-12-16) | When step *n*'s PR is merged and GitHub didn't retarget step *n+1*'s PR, a card **"Retarget #124 to main?"**; *Approve* runs `gh pr edit --base` (one approval, one write). |
+| M3-D33 | Squash merges (your answer) | ***Rebase onto main*** sends the step's implementer a follow-up (rebase, resolve, check, don't push); pushing the rewritten branch needs its own card ("Force-push the rebased branch to #124?") and the app pushes with `--force-with-lease`, step branches only. Agents still can't force-push. |
+| M3-D34 | Cleanup (your answer) | After I confirm on Done / Cancelled: the task's **worktrees** and its local `wa/` branches **whose PR is merged** (`git branch -d`); unmerged branches stay. |
+| M3-D35 | Closed PRs (your answer) | A PR closed without merging **doesn't block** "All PRs merged — mark done?" when at least one PR is merged; it shows "Closed". |
 | M3-D27 | Implementer shell (your answer) | Commands outside the allowlist **ask** (approval card); `git push` and `gh pr` always ask; Jira routes as M3-D11. |
 
 ## Slices (one PR each, in order)

@@ -721,7 +721,7 @@ try {
     await prCard.getByText(/→ main/).waitFor()
     await screenshot(window, 'tasks-pr-card.png')
     await prCard.getByRole('button', { name: 'Approve and open draft PR' }).click()
-    await progress.getByRole('link', { name: /#123 · Draft/ }).waitFor()
+    await progress.getByRole('link', { name: /^#123$/ }).waitFor()
     const ghCalls = execFileSync('cat', [join(claudeConfigDir, 'gh.log')]).toString()
     check(
       /pr create --draft --base main --head wa\/CET-88-1-/.test(ghCalls),
@@ -749,6 +749,43 @@ try {
       .waitFor()
     check(true, 'the dashboard lists it under Active tasks')
     await screenshot(window, 'dashboard-active-tasks.png')
+
+    // After the PR (S3.7): Refresh reads it from GitHub; merging it there suggests done;
+    // Mark done asks before removing the worktrees.
+    await window
+      .getByRole('list', { name: 'Active tasks' })
+      .getByText(/partner instrumentation/)
+      .click()
+    await window.getByRole('tab', { name: 'Progress' }).click()
+    const synced = window.getByRole('listitem', { name: 'Step 1' })
+    await window.getByRole('button', { name: 'Refresh' }).click()
+    await synced.getByText('CI passing').waitFor()
+    check(true, "the step's PR shows its CI and review from GitHub")
+    await fetch(`${fakeGitHubUrl}/_test/pulls/123`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ state: 'merged' }),
+    })
+    await window.getByRole('button', { name: 'Refresh' }).click()
+    await synced.getByText('Merged', { exact: true }).waitFor()
+    const hint = window.getByRole('region', { name: 'All PRs merged' })
+    await hint.waitFor()
+    check(true, 'a merged PR suggests marking the task done')
+    await screenshot(window, 'tasks-done-hint.png')
+    const worktrees = () =>
+      execFileSync('git', ['worktree', 'list'], { cwd: join(reposRoot, 'manifestService') })
+        .toString()
+        .trim()
+        .split('\n').length
+    const worktreesBefore = worktrees()
+    await hint.getByRole('button', { name: 'Mark done' }).click()
+    const dialog = window.getByRole('dialog', { name: 'Clean up this task?' })
+    await dialog.waitFor()
+    await screenshot(window, 'tasks-cleanup.png')
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    for (let i = 0; i < 50 && worktrees() > 1; i++) await sleep(100)
+    check(worktreesBefore > 1 && worktrees() === 1, 'done removed the worktrees after I confirmed')
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }

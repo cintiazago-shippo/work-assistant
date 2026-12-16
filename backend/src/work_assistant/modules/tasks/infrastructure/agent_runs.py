@@ -6,6 +6,7 @@ from work_assistant.modules.tasks.application.ports import FinishedRun, RunConte
 from work_assistant.modules.tasks.domain.repos import TaskRepo
 from work_assistant.platform.agents.api import (
     AGENT_CANCEL,
+    AGENT_DISCARD,
     AGENT_MESSAGE,
     AGENT_RUN,
     AGENT_RUNS,
@@ -112,6 +113,13 @@ class PlatformAgentRuns:
 
     async def cancel(self, run_id: str) -> None:
         await self._facades.get(AGENT_CANCEL)(run_id)
+
+    async def discard(self, run_id: str) -> bool:
+        run = await self._facades.get(AGENT_RUN)(run_id)
+        if not run.workspace.path or not run.status.is_finished:
+            return False
+        await self._facades.get(AGENT_DISCARD)(run_id)
+        return True
 
     async def finished(self, run_id: str) -> FinishedRun:
         run = await self._facades.get(AGENT_RUN)(run_id)

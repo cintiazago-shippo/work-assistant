@@ -201,3 +201,23 @@ async def test_exit_criterion_ticket_plan_step_run_approved_draft_pr_under_outco
     # Not now, and Open PR again on a step whose PR is open: the card offers its new pushes.
     dismissed = await client.post(f"{url}/steps/1/pr:dismiss")
     assert dismissed.json()["steps"][0]["pr"]["status"] == "open"  # nothing to dismiss
+
+    # S3.7: Refresh without GitHub connected keeps the PRs and says why.
+    refreshed = await client.post(f"{url}/prs:sync")
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["prs_synced_at"] is not None
+    assert refreshed.json()["prs_sync_error"]
+    assert refreshed.json()["done_suggested"] is False
+
+    # TSK-FR-14: done, then cleanup after I confirm: the worktrees go.
+    moved = await client.patch(url, json={"status": "done"})
+    assert moved.status_code == 200, moved.text
+    cleaned = await client.post(f"{url}:cleanup")
+    assert cleaned.status_code == 200, cleaned.text
+    assert cleaned.json()["cleaned_up_at"] is not None
+    for step in cleaned.json()["steps"]:
+        for run_id in step["run_ids"]:
+            run = (await client.get(f"{RUNS}/{run_id}")).json()
+            assert run["workspace"]["path"] is None
+    [line] = await activity(client, "tasks.cleaned_up")
+    assert line["summary"] == "Cleaned up CET-88: 2 worktrees, 0 branches"

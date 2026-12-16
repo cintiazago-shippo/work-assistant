@@ -38,6 +38,7 @@ const PR = {
   url: null,
   error: null,
   opened_at: null,
+  rewritten: false,
 }
 
 const done = (pr: StepRun['pr']): StepRun => ({
@@ -97,7 +98,7 @@ describe('draft PR card (TSK-FR-06, M3-D28/D29)', () => {
       body: PR.body,
     })
     const steps = screen.getByRole('region', { name: 'Plan steps' })
-    const link = await within(steps).findByRole('link', { name: /#\d+ · Draft/ })
+    const link = await within(steps).findByRole('link', { name: /^#\d+$/ })
     expect(link).toHaveAttribute('href', expect.stringContaining('/pull/'))
     expect(screen.queryByRole('region', { name: 'Draft PR for step 1' })).not.toBeInTheDocument()
   })
@@ -178,7 +179,8 @@ describe('draft PR card (TSK-FR-06, M3-D28/D29)', () => {
     const list = await screen.findByRole('list', { name: 'Outcomes' })
     const items = within(list).getAllByRole('listitem')
     expect(items[0]).toHaveTextContent('#41 feat: keys')
-    expect(items[0]).toHaveTextContent('wa/CET-102-1-key-the-rate-cache → main · Draft')
+    expect(items[0]).toHaveTextContent('wa/CET-102-1-key-the-rate-cache → main')
+    expect(items[0]).toHaveTextContent('Draft')
     expect(items[0]).toHaveTextContent('Step 1 · From an agent')
     expect(items[1]).toHaveTextContent('Step 1 · Key the rate cache')
   })

@@ -115,6 +115,65 @@ class PrStatus(StrEnum):
     FAILED = "failed"
 
 
+class PrState(StrEnum):
+    OPEN = "open"
+    MERGED = "merged"
+    CLOSED = "closed"
+
+
+class CiState(StrEnum):
+    PASSING = "passing"
+    FAILING = "failing"
+    RUNNING = "running"
+    NONE = "none"
+
+
+class ReviewState(StrEnum):
+    APPROVED = "approved"
+    CHANGES_REQUESTED = "changes_requested"
+    REVIEW_REQUIRED = "review_required"
+
+
+@dataclass(frozen=True, slots=True)
+class PrSync:
+    """What GitHub says about an open step PR (S3.7, M3-D4)."""
+
+    state: PrState
+    ci: CiState
+    review: ReviewState
+    #: The branch it targets on GitHub now (GitHub may have retargeted it).
+    base: str
+    synced_at: datetime
+    merged_at: datetime | None = None
+
+
+def ci_state(checks: "list[tuple[str, str | None]]") -> CiState:
+    """``(status, conclusion)`` of each check → one state: any failure fails, then running."""
+    if not checks:
+        return CiState.NONE
+    bad = {"failure", "timed_out", "cancelled", "action_required", "error"}
+    if any(conclusion in bad for _, conclusion in checks):
+        return CiState.FAILING
+    if any(status != "completed" or conclusion is None for status, conclusion in checks):
+        return CiState.RUNNING
+    return CiState.PASSING
+
+
+def review_state(reviews: "list[tuple[str, str]]") -> ReviewState:
+    """``(author, state)`` oldest first → the latest decision per reviewer; any change
+    request wins, then an approval; else review required."""
+    latest: dict[str, str] = {}
+    for author, state in reviews:
+        if state in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest[author] = state
+    decisions = set(latest.values())
+    if "CHANGES_REQUESTED" in decisions:
+        return ReviewState.CHANGES_REQUESTED
+    if "APPROVED" in decisions:
+        return ReviewState.APPROVED
+    return ReviewState.REVIEW_REQUIRED
+
+
 @dataclass(frozen=True, slots=True)
 class Commit:
     sha: str
@@ -137,6 +196,19 @@ class PullRequestProposal:
     url: str | None = None
     error: str | None = None
     opened_at: datetime | None = None
+    #: GitHub's view of it, once open (S3.7).
+    sync: PrSync | None = None
+    #: The branch was rewritten (a rebase, M3-D33): pushing it needs force-with-lease, and
+    #: the card says so.
+    rewritten: bool = False
+
+    @property
+    def merged(self) -> bool:
+        return self.sync is not None and self.sync.state is PrState.MERGED
+
+    @property
+    def closed(self) -> bool:
+        return self.sync is not None and self.sync.state is PrState.CLOSED
 
     def __post_init__(self) -> None:
         if not self.title.strip():

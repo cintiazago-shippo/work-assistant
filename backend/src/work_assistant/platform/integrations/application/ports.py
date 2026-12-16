@@ -240,6 +240,14 @@ class PullRequestSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class Review:
+    author: str
+    #: APPROVED | CHANGES_REQUESTED | COMMENTED | DISMISSED | PENDING
+    state: str
+    submitted_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class Check:
     name: str
     #: queued | in_progress | completed (check runs); pending | completed (statuses)
@@ -313,6 +321,10 @@ class GitHubGateway(Protocol):
 
     async def checks(self, owner: str, repo: str, number: int) -> list[Check]:
         """Check runs and commit statuses of the PR's head commit."""
+        ...
+
+    async def reviews(self, owner: str, repo: str, number: int) -> list[Review]:
+        """The PR's reviews, oldest first (S3.7)."""
         ...
 
 

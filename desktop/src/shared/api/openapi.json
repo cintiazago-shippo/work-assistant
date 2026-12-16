@@ -442,6 +442,11 @@
         "title": "ChangeStatusRequest",
         "type": "object"
       },
+      "CiState": {
+        "enum": ["passing", "failing", "running", "none"],
+        "title": "CiState",
+        "type": "string"
+      },
       "ClaudeCodeCommandsResponse": {
         "properties": {
           "http": {
@@ -2166,10 +2171,52 @@
         "title": "PlanStepResponse",
         "type": "object"
       },
+      "PrState": {
+        "enum": ["open", "merged", "closed"],
+        "title": "PrState",
+        "type": "string"
+      },
       "PrStatus": {
         "enum": ["proposed", "dismissed", "opening", "open", "failed"],
         "title": "PrStatus",
         "type": "string"
+      },
+      "PrSyncResponse": {
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "ci": {
+            "$ref": "#/components/schemas/CiState"
+          },
+          "merged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged At"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PrState"
+          },
+          "synced_at": {
+            "format": "date-time",
+            "title": "Synced At",
+            "type": "string"
+          }
+        },
+        "required": ["state", "ci", "review", "base", "synced_at", "merged_at"],
+        "title": "PrSyncResponse",
+        "type": "object"
       },
       "Priority": {
         "enum": ["low", "medium", "high", "urgent"],
@@ -2347,8 +2394,23 @@
             ],
             "title": "Opened At"
           },
+          "rewritten": {
+            "default": false,
+            "title": "Rewritten",
+            "type": "boolean"
+          },
           "status": {
             "$ref": "#/components/schemas/PrStatus"
+          },
+          "sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrSyncResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "title": "Title",
@@ -2514,6 +2576,11 @@
         "required": ["path", "name", "base_branch", "remote", "score", "reasons", "chosen"],
         "title": "RepoResponse",
         "type": "object"
+      },
+      "ReviewState": {
+        "enum": ["approved", "changes_requested", "review_required"],
+        "title": "ReviewState",
+        "type": "string"
       },
       "RunDocumentResponse": {
         "properties": {
@@ -3181,6 +3248,26 @@
             "title": "Active Run Ids",
             "type": "array"
           },
+          "cleaned_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleaned Up At"
+          },
+          "cleanup_branches": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Cleanup Branches",
+            "type": "array"
+          },
           "context": {
             "default": [],
             "items": {
@@ -3202,6 +3289,11 @@
           "description_md": {
             "title": "Description Md",
             "type": "string"
+          },
+          "done_suggested": {
+            "default": false,
+            "title": "Done Suggested",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -3260,11 +3352,50 @@
             ],
             "title": "Planning Error"
           },
+          "prs_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prs Sync Error"
+          },
+          "prs_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prs Synced At"
+          },
+          "rebase_steps": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Rebase Steps",
+            "type": "array"
+          },
           "repos": {
             "items": {
               "$ref": "#/components/schemas/TaskRepoResponse"
             },
             "title": "Repos",
+            "type": "array"
+          },
+          "retarget_steps": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Retarget Steps",
             "type": "array"
           },
           "status": {
@@ -6672,6 +6803,52 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/{task_id}/prs:sync": {
+      "post": {
+        "description": "*Refresh*: read the task's open PRs from GitHub now (M3-D4).",
+        "operationId": "syncTaskPrs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Sync Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}/repos": {
       "put": {
         "operationId": "setTaskRepos",
@@ -6920,6 +7097,61 @@
         "tags": ["tasks"]
       }
     },
+    "/api/v1/tasks/{task_id}/steps/{n}/pr:retarget": {
+      "post": {
+        "description": "My approval of \"Retarget #124 to main?\" (M3-D32).",
+        "operationId": "retargetStepPullRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Retarget Route",
+        "tags": ["tasks"]
+      }
+    },
     "/api/v1/tasks/{task_id}/steps/{n}:follow-up": {
       "post": {
         "description": "To the running agent, or continuing a finished step's conversation (TSK-FR-08).",
@@ -6982,6 +7214,78 @@
           }
         },
         "summary": "Follow Up Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}/steps/{n}:rebase": {
+      "post": {
+        "description": "*Rebase onto main*: a follow-up to the step's implementer (M3-D33).",
+        "operationId": "rebaseTaskStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartStepRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Rebase Route",
         "tags": ["tasks"]
       }
     },
@@ -7163,6 +7467,98 @@
           }
         },
         "summary": "Stop Queue Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}:cleanup": {
+      "post": {
+        "description": "After I confirm: its worktrees and merged local branches (TSK-FR-14, M3-D34).",
+        "operationId": "cleanUpTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Cleanup Route",
+        "tags": ["tasks"]
+      }
+    },
+    "/api/v1/tasks/{task_id}:dismiss-done": {
+      "post": {
+        "description": "*Not yet* on \"All PRs merged \u2014 mark done?\" (M3-D5).",
+        "operationId": "dismissTaskDoneHint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Dismiss Done Route",
         "tags": ["tasks"]
       }
     },

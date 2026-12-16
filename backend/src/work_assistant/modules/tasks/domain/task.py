@@ -22,7 +22,10 @@ from work_assistant.modules.tasks.domain.context import (
 from work_assistant.modules.tasks.domain.plan import ME, Plan, PlanDraft, build_plan
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK, TaskRepo
 from work_assistant.modules.tasks.domain.steps import (
+    CiState,
+    PrState,
     PrStatus,
+    PrSync,
     PullRequestProposal,
     StepRun,
     StepStatus,
@@ -397,6 +400,69 @@ class OutcomeChanged(DomainEvent):
     outcome_id: str
 
 
+@dataclass(frozen=True, kw_only=True)
+class PullRequestMerged(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.PullRequestMerged"
+    title: str
+    jira_key: str | None = None
+    n: int
+    number: int
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.pull_request_merged",
+            _item(self.aggregate_id),
+            f"PR #{self.number} merged: {_label(self.title, self.jira_key)} step {self.n}",
+            {"n": self.n, "number": self.number},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class CiFailing(ActivityEvent):
+    event_type: ClassVar[str] = "Tasks.CiFailing"
+    title: str
+    jira_key: str | None = None
+    n: int
+    number: int
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            "tasks.ci_failing",
+            _item(self.aggregate_id),
+            f"CI failing on #{self.number}: {_label(self.title, self.jira_key)} step {self.n}",
+            {"n": self.n, "number": self.number},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class PullRequestsSynced(DomainEvent):
+    """A sync ran (S3.7): when, and why it couldn't reach GitHub."""
+
+    event_type: ClassVar[str] = "Tasks.PullRequestsSynced"
+    error: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class TaskCleanedUp(ActivityEvent):
+    """Its worktrees and merged local branches were removed (TSK-FR-14, M3-D34)."""
+
+    event_type: ClassVar[str] = "Tasks.TaskCleanedUp"
+    title: str
+    jira_key: str | None = None
+    worktrees: int
+    branches: tuple[str, ...]
+
+    def activity(self) -> ActivityRecord:
+        w = f"{self.worktrees} worktree{'s' if self.worktrees != 1 else ''}"
+        b = f"{len(self.branches)} branch{'es' if len(self.branches) != 1 else ''}"
+        return ActivityRecord(
+            "tasks.cleaned_up",
+            _item(self.aggregate_id),
+            f"Cleaned up {_label(self.title, self.jira_key)}: {w}, {b}",
+            {"worktrees": self.worktrees, "branches": ", ".join(self.branches)},
+        )
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TaskCreated,
     TaskEdited,
@@ -421,6 +487,10 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     PullRequestChanged,
     PullRequestOpened,
     OutcomeChanged,
+    PullRequestMerged,
+    CiFailing,
+    PullRequestsSynced,
+    TaskCleanedUp,
 )
 
 
@@ -485,6 +555,10 @@ class Task(AggregateRoot[TaskId]):
         steps: tuple[StepRun, ...] = (),
         step_queue: tuple[int, ...] = (),
         queue_context_ids: tuple[str, ...] | None = None,
+        prs_synced_at: datetime | None = None,
+        prs_sync_error: str | None = None,
+        done_hint_dismissed: bool = False,
+        cleaned_up_at: datetime | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -513,6 +587,13 @@ class Task(AggregateRoot[TaskId]):
         #: the context documents chosen for them (``None``: all).
         self.step_queue = step_queue
         self.queue_context_ids = queue_context_ids
+        #: PR sync (S3.7, M3-D4): last run and why it couldn't reach GitHub.
+        self.prs_synced_at = prs_synced_at
+        self.prs_sync_error = prs_sync_error
+        #: *Not yet* on "All PRs merged — mark done?" (until a PR changes, M3-D5).
+        self.done_hint_dismissed = done_hint_dismissed
+        #: When its worktrees and merged branches were removed (TSK-FR-14).
+        self.cleaned_up_at = cleaned_up_at
 
     @classmethod
     def create(
@@ -1006,6 +1087,8 @@ class Task(AggregateRoot[TaskId]):
         step = self._done_step(n)
         if step.pr is not None and step.pr.status is PrStatus.OPENING:
             raise InvariantViolation("its PR is being opened", code="PR_OPENING")
+        if step.pr is not None and (step.pr.merged or step.pr.closed):
+            raise InvariantViolation(f"step {n}'s PR is already closed", code="PR_CLOSED")
         kept = step.pr if step.pr and step.pr.number else None
         new = replace(
             proposal,
@@ -1072,6 +1155,7 @@ class Task(AggregateRoot[TaskId]):
             url=url,
             error=None,
             opened_at=step.pr.opened_at or at,
+            rewritten=False,
         )
         self._replace_step(replace(step, pr=opened))
         self.updated_at = at
@@ -1108,6 +1192,141 @@ class Task(AggregateRoot[TaskId]):
             )
         if self.status in (TaskStatus.BACKLOG, TaskStatus.PLANNING, TaskStatus.IN_PROGRESS):
             self.move_to(TaskStatus.IN_REVIEW, at)
+
+    # ------------------------------------------------------------------ PR sync (S3.7)
+
+    @property
+    def open_prs(self) -> tuple[StepRun, ...]:
+        """Steps whose PR is on GitHub and not merged or closed yet: what a sync reads."""
+        return tuple(
+            s
+            for s in self.steps
+            if s.pr is not None and s.pr.number is not None and not (s.pr.merged or s.pr.closed)
+        )
+
+    def pr_synced(self, n: int, sync: PrSync) -> None:
+        step = self.step_run(n)
+        if step is None or step.pr is None or step.pr.number is None:
+            return
+        pr, before, number = step.pr, step.pr.sync, step.pr.number
+        if before is not None and replace(before, synced_at=sync.synced_at) == sync:
+            self._replace_step(replace(step, pr=replace(pr, sync=sync)))
+            return
+        if sync.merged_at is None and sync.state is PrState.MERGED:
+            sync = replace(sync, merged_at=before.merged_at if before else sync.synced_at)
+        self._replace_step(replace(step, pr=replace(pr, sync=sync, base=sync.base)))
+        self.updated_at = sync.synced_at
+        if before is None or before.state is not sync.state:
+            self.done_hint_dismissed = False
+        new_state = before is None or before.state is not sync.state
+        if sync.state is PrState.MERGED and new_state:
+            self._record(
+                PullRequestMerged(
+                    aggregate_id=str(self.id),
+                    occurred_at=sync.synced_at,
+                    title=self.title,
+                    jira_key=self.jira_key,
+                    n=n,
+                    number=number,
+                )
+            )
+        elif sync.ci is CiState.FAILING and (before is None or before.ci is not CiState.FAILING):
+            self._record(
+                CiFailing(
+                    aggregate_id=str(self.id),
+                    occurred_at=sync.synced_at,
+                    title=self.title,
+                    jira_key=self.jira_key,
+                    n=n,
+                    number=number,
+                )
+            )
+        else:
+            self._record(
+                PullRequestChanged(
+                    aggregate_id=str(self.id), occurred_at=sync.synced_at, n=n, status=pr.status
+                )
+            )
+
+    def prs_sync_finished(self, at: datetime, error: str | None = None) -> None:
+        self.prs_synced_at = at
+        self.prs_sync_error = (error or "").strip()[:300] or None
+        self._record(
+            PullRequestsSynced(aggregate_id=str(self.id), occurred_at=at, error=self.prs_sync_error)
+        )
+
+    def needs_retarget(self, n: int) -> bool:
+        """Step ``n``'s open PR still targets an earlier step's branch whose PR is merged
+        (GitHub didn't retarget it): the card "Retarget #124 to main?" (M3-D32)."""
+        step = self.step_run(n)
+        if step is None or step.pr is None or step.pr.number is None:
+            return False
+        if step.pr.merged or step.pr.closed:
+            return False
+        earlier = next((s for s in self.steps if s.branch == step.pr.base), None)
+        return earlier is not None and earlier.pr is not None and earlier.pr.merged
+
+    def can_rebase(self, n: int) -> bool:
+        """Step ``n`` was stacked on a step whose PR is merged and its own PR now targets the
+        base branch: *Rebase onto main* (M3-D33) drops the earlier step's squashed commits."""
+        step = self.step_run(n)
+        if step is None or step.start_point is None or step.pr is None:
+            return False
+        if step.pr.number is None or step.pr.merged or step.pr.closed:
+            return False
+        earlier = next((s for s in self.steps if s.branch == step.start_point), None)
+        merged = earlier is not None and earlier.pr is not None and earlier.pr.merged
+        return merged and step.pr.base != step.start_point
+
+    def pr_retargeted(self, n: int, base: str, at: datetime) -> None:
+        step = self.step_run(n)
+        if step is None or step.pr is None:
+            raise NotFound(f"step {n} has no PR")
+        sync = replace(step.pr.sync, base=base) if step.pr.sync else None
+        self._pr_status(step, replace(step.pr, base=base, sync=sync), at)
+
+    @property
+    def done_suggested(self) -> bool:
+        """ "All PRs merged — mark done?" (M3-D5, D35): every PR merged or closed, at least
+        one merged; never moves the task by itself."""
+        if self.status not in (TaskStatus.IN_PROGRESS, TaskStatus.IN_REVIEW):
+            return False
+        prs = [s.pr for s in self.steps if s.pr is not None and s.pr.number is not None]
+        if not prs or self.done_hint_dismissed:
+            return False
+        return all(p.merged or p.closed for p in prs) and any(p.merged for p in prs)
+
+    def dismiss_done_hint(self, at: datetime) -> None:
+        if not self.done_suggested:
+            return
+        self.done_hint_dismissed = True
+        self.updated_at = at
+        self._record(
+            PullRequestChanged(aggregate_id=str(self.id), occurred_at=at, n=0, status=PrStatus.OPEN)
+        )
+
+    def cleanup_targets(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """``(run ids, branches)``: every step run (whichever still holds its worktree) and
+        the local ``wa/…`` branches whose PR is merged (M3-D34). Unmerged branches stay."""
+        runs = tuple(r for s in self.steps for r in s.run_ids)
+        branches = tuple(
+            s.branch for s in self.steps if s.pr is not None and s.pr.merged and s.branch
+        )
+        return runs, branches
+
+    def cleaned_up(self, worktrees: int, branches: Sequence[str], at: datetime) -> None:
+        self.cleaned_up_at = at
+        self.updated_at = at
+        self._record(
+            TaskCleanedUp(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                title=self.title,
+                jira_key=self.jira_key,
+                worktrees=worktrees,
+                branches=tuple(branches),
+            )
+        )
 
     def _pr_status(self, step: StepRun, pr: PullRequestProposal, at: datetime) -> None:
         self._replace_step(replace(step, pr=pr))
@@ -1226,6 +1445,7 @@ class Task(AggregateRoot[TaskId]):
 
 __all__ = [
     "EVENT_TYPES",
+    "CiFailing",
     "ContextAdded",
     "ContextRemoved",
     "CriterionTicked",
@@ -1240,14 +1460,17 @@ __all__ = [
     "PlanningFailed",
     "PlanningStarted",
     "PullRequestChanged",
+    "PullRequestMerged",
     "PullRequestOpened",
     "PullRequestProposed",
+    "PullRequestsSynced",
     "StepFinished",
     "StepStarted",
     "StepWaiting",
     "StepsQueued",
     "StepsStopped",
     "Task",
+    "TaskCleanedUp",
     "TaskCreated",
     "TaskEdited",
     "TaskId",

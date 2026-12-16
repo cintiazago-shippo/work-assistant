@@ -23,10 +23,12 @@ from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
     "AGENT_CANCEL",
+    "AGENT_DISCARD",
     "AGENT_MESSAGE",
     "AGENT_RUN",
     "AGENT_RUNS",
     "AgentCancel",
+    "AgentDiscard",
     "AgentMessage",
     "AgentRun",
     "AgentRuns",
@@ -76,3 +78,12 @@ class AgentCancel(Protocol):
 
 
 AGENT_CANCEL = FacadeKey[AgentCancel]("agents.cancel_run")
+
+
+class AgentDiscard(Protocol):
+    async def __call__(self, run_id: str) -> RunView:
+        """Remove a finished run's worktree or temp folder; its branch stays (M2-D8)."""
+        ...
+
+
+AGENT_DISCARD = FacadeKey[AgentDiscard]("agents.discard_workspace")

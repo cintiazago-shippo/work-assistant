@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     Index,
@@ -47,6 +48,12 @@ tasks = Table(
     #: *Start all* (M3-D24): step numbers still to start, and the context documents chosen.
     Column("step_queue", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("queue_context_ids", JSONB, nullable=True),
+    #: PR sync (S3.7): last run, why it couldn't reach GitHub; *Not yet* on the done hint;
+    #: when its worktrees and merged branches were removed.
+    Column("prs_synced_at", DateTime(timezone=True), nullable=True),
+    Column("prs_sync_error", Text, nullable=True),
+    Column("done_hint_dismissed", Boolean, nullable=False, server_default=text("false")),
+    Column("cleaned_up_at", DateTime(timezone=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

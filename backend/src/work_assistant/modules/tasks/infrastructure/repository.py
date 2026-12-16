@@ -19,9 +19,13 @@ from work_assistant.modules.tasks.domain.context import (
 from work_assistant.modules.tasks.domain.plan import Plan, PlanStep
 from work_assistant.modules.tasks.domain.repos import RepoUse, TaskRepo
 from work_assistant.modules.tasks.domain.steps import (
+    CiState,
     Commit,
+    PrState,
     PrStatus,
+    PrSync,
     PullRequestProposal,
+    ReviewState,
     StepRun,
     StepStatus,
 )
@@ -121,6 +125,10 @@ def _columns(task: Task) -> dict[str, Any]:
         "context": [_doc_json(d) for d in task.context],
         "steps": [_step_json(r) for r in task.steps],
         "step_queue": list(task.step_queue),
+        "prs_synced_at": task.prs_synced_at,
+        "prs_sync_error": task.prs_sync_error,
+        "done_hint_dismissed": task.done_hint_dismissed,
+        "cleaned_up_at": task.cleaned_up_at,
         "queue_context_ids": (
             list(task.queue_context_ids) if task.queue_context_ids is not None else None
         ),
@@ -224,7 +232,32 @@ def _pr_json(pr: PullRequestProposal) -> dict[str, Any]:
         "url": pr.url,
         "error": pr.error,
         "opened_at": _when(pr.opened_at),
+        "rewritten": pr.rewritten,
+        "sync": _sync_json(pr.sync) if pr.sync else None,
     }
+
+
+def _sync_json(sync: PrSync) -> dict[str, Any]:
+    return {
+        "state": sync.state.value,
+        "ci": sync.ci.value,
+        "review": sync.review.value,
+        "base": sync.base,
+        "synced_at": sync.synced_at.isoformat(),
+        "merged_at": _when(sync.merged_at),
+    }
+
+
+def _sync(data: dict[str, Any]) -> PrSync:
+    merged = data.get("merged_at")
+    return PrSync(
+        state=PrState(data["state"]),
+        ci=CiState(data["ci"]),
+        review=ReviewState(data["review"]),
+        base=data["base"],
+        synced_at=datetime.fromisoformat(data["synced_at"]),
+        merged_at=datetime.fromisoformat(merged) if merged else None,
+    )
 
 
 def _pr(data: dict[str, Any]) -> PullRequestProposal:
@@ -241,6 +274,8 @@ def _pr(data: dict[str, Any]) -> PullRequestProposal:
         url=data.get("url"),
         error=data.get("error"),
         opened_at=datetime.fromisoformat(opened) if opened else None,
+        rewritten=bool(data.get("rewritten")),
+        sync=_sync(data["sync"]) if data.get("sync") else None,
     )
 
 
@@ -369,6 +404,10 @@ def _to_domain(row: Any) -> Task:
         context=tuple(_doc(d) for d in row["context"]),
         steps=tuple(_step(s) for s in row["steps"]),
         step_queue=tuple(row["step_queue"]),
+        prs_synced_at=row["prs_synced_at"],
+        prs_sync_error=row["prs_sync_error"],
+        done_hint_dismissed=row["done_hint_dismissed"],
+        cleaned_up_at=row["cleaned_up_at"],
         queue_context_ids=(
             tuple(row["queue_context_ids"]) if row["queue_context_ids"] is not None else None
         ),
