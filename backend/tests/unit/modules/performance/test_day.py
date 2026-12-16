@@ -6,14 +6,20 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from work_assistant.modules.performance.domain.day import (
+    ChoiceKind,
     DailyReview,
+    DayClosed,
+    DayEdited,
     DayOpened,
+    DaySkipped,
     DayStatus,
     PlannedTodo,
+    TodoChoice,
+    TopItem,
     WorkDay,
     parse_day_start,
 )
-from work_assistant.shared_kernel.domain.errors import InvalidValue
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 NEW_YORK = ZoneInfo("America/New_York")
@@ -66,3 +72,71 @@ def test_m4_d7_opening_a_day_keeps_the_planned_snapshot() -> None:
     (event,) = review.pull_events()
     assert isinstance(event, DayOpened)
     assert (event.date, event.planned) == (date(2026, 12, 16), 2)
+
+
+def opened() -> DailyReview:
+    review = DailyReview.open(date(2026, 12, 16), [], datetime(2026, 12, 16, 7, tzinfo=UTC))
+    review.pull_events()
+    return review
+
+
+AT = datetime(2026, 12, 16, 21, tzinfo=UTC)
+
+
+def test_prf_fr_12_reflections_energy_and_top3_while_open() -> None:
+    review = opened()
+    review.edit(at=AT, went_well="Planner nailed it", energy=4, top3=[TopItem("Review #418")])
+    assert (review.went_well, review.energy, [t.title for t in review.top3]) == (
+        "Planner nailed it",
+        4,
+        ["Review #418"],
+    )
+    (event,) = review.pull_events()
+    assert isinstance(event, DayEdited)
+    review.edit(at=AT, went_well="Planner nailed it")  # no change, no event
+    assert review.pull_events() == []
+    review.edit(at=AT, clear_energy=True)
+    assert review.energy is None
+    with pytest.raises(InvalidValue, match="1 to 5"):
+        review.edit(at=AT, energy=6)
+    with pytest.raises(InvalidValue, match="at most 3"):
+        review.edit(at=AT, top3=[TopItem(str(i)) for i in range(4)])
+    with pytest.raises(InvalidValue, match="needs a title"):
+        TopItem("  ")
+
+
+def test_m4_d3_unfinished_todos_move_to_tomorrow_unless_chosen() -> None:
+    review = opened()
+    assert review.choice_for("t1") == TodoChoice(ChoiceKind.MOVE_TOMORROW)
+    review.choose("t1", TodoChoice(ChoiceKind.DROP), AT)
+    review.choose("t2", TodoChoice(ChoiceKind.RESCHEDULE, date(2026, 12, 21)), AT)
+    assert review.choice_for("t1").kind is ChoiceKind.DROP
+    assert review.choice_for("t2").due == date(2026, 12, 21)
+    with pytest.raises(InvalidValue):
+        TodoChoice(ChoiceKind.RESCHEDULE)
+    with pytest.raises(InvalidValue):
+        TodoChoice(ChoiceKind.DROP, date(2026, 12, 21))
+
+
+def test_p5_close_keeps_the_snapshot_and_reopens_until_the_next_close() -> None:
+    review = opened()
+    review.close({"v": 1}, todos_done=6, todos_planned=9, prs_merged=2, at=AT)
+    assert (review.status, review.closed_at, review.closing) == (DayStatus.CLOSED, AT, {"v": 1})
+    (event,) = review.pull_events()
+    assert isinstance(event, DayClosed)
+    assert event.activity().summary == "Closed the day: 6 of 9 planned todos, 2 PRs merged"
+    with pytest.raises(InvariantViolation, match="reopen it"):
+        review.edit(at=AT, went_well="late")
+    with pytest.raises(InvariantViolation, match="next day"):
+        review.reopen(AT, next_day_closed=True)
+    review.reopen(AT, next_day_closed=False)
+    assert (review.status, review.reopened_at) == (DayStatus.OPEN, AT)
+    with pytest.raises(InvariantViolation, match="isn't closed"):
+        review.reopen(AT, next_day_closed=False)
+
+
+def test_m4_d8_skip_an_open_day() -> None:
+    review = opened()
+    review.skip(AT)
+    assert review.status is DayStatus.SKIPPED
+    assert isinstance(review.pull_events()[0], DaySkipped)

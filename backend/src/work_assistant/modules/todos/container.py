@@ -14,6 +14,7 @@ from work_assistant.modules.todos.application.use_cases import (
     ParseQuickAddHandler,
     PurgeDeletedTodos,
     SummarizeTodosHandler,
+    TodoCommandsHandler,
     TodoQueriesHandler,
     TodosConfig,
 )
@@ -67,4 +68,7 @@ class TodosContainer(containers.DeclarativeContainer):
     )
     todo_queries = providers.Singleton(
         TodoQueriesHandler, uow=unit_of_work.provider, clock=core.clock, config=config
+    )
+    todo_commands = providers.Singleton(
+        TodoCommandsHandler, uow=unit_of_work.provider, clock=core.clock, config=config
     )

@@ -52,3 +52,39 @@ export const PARENT_PERIODS: Record<Period['kind'], Period['kind'][]> = {
   week: ['month'],
   month: [],
 }
+
+/** "Wednesday, December 16". */
+export function dayTitle(day: string): string {
+  return parse(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
+/** "Wed, Dec 16". */
+export function dayShort(day: string): string {
+  return parse(day).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
+}
+
+/** "18:42" in the user's locale. */
+export function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+/** The Monday after `day` (never `day` itself). */
+export function nextMonday(day: string): string {
+  const weekday = parse(day).getDay() // 0 = Sunday
+  return shiftDay(day, (8 - weekday) % 7 || 7)
+}
+
+/** "2026-12" → "December 2026". */
+export function monthTitle(month: string): string {
+  return parse(`${month}-01`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+}
+
+export function shiftMonth(month: string, months: number): string {
+  const date = parse(`${month}-01`)
+  date.setMonth(date.getMonth() + months)
+  return localToday(date).slice(0, 7)
+}

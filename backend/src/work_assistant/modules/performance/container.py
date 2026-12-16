@@ -2,11 +2,15 @@
 
 from dependency_injector import containers, providers
 
-from work_assistant.modules.performance.application.days import (
-    DayConfig,
+from work_assistant.modules.performance.application.day_review import (
+    ChooseTodoHandler,
+    CloseDayHandler,
+    EditDayHandler,
     GetDayHandler,
-    OpenDayHandler,
+    ListDaysHandler,
+    ReopenDayHandler,
 )
+from work_assistant.modules.performance.application.days import DayConfig, OpenDayHandler
 from work_assistant.modules.performance.application.use_cases import (
     ArchiveGoalHandler,
     CountTodosForGoals,
@@ -85,8 +89,7 @@ class PerformanceContainer(containers.DeclarativeContainer):
         config=day_config,
         todos=todo_lists,
     )
-    get_day = providers.Singleton(
-        GetDayHandler,
+    _sources = dict(  # noqa: C408, RUF012 - keyword arguments for the handlers below
         uow=unit_of_work.provider,
         clock=core.clock,
         config=day_config,
@@ -95,3 +98,10 @@ class PerformanceContainer(containers.DeclarativeContainer):
         github=github_day,
         runs=run_reasons,
     )
+    get_day = providers.Singleton(GetDayHandler, **_sources)
+    edit_day = providers.Singleton(EditDayHandler, **_sources)
+    choose_todo = providers.Singleton(ChooseTodoHandler, **_sources)
+    close_day = providers.Singleton(CloseDayHandler, **_sources)
+    reopen_day = providers.Singleton(ReopenDayHandler, **_sources)
+    list_days = providers.Singleton(ListDaysHandler, **_sources)
+    del _sources

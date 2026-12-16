@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, Plus, Target } from 'lucide-react'
 import { useState } from 'react'
+import { Route, Routes, useLocation, useNavigate } from 'react-router'
 
 import { useUndo } from '@/shared/lib/undo'
 import { Button } from '@/shared/ui/Button'
+import { Tabs } from '@/shared/ui/Tabs'
 import { UndoToast } from '@/shared/ui/UndoToast'
 
 import {
@@ -18,7 +20,9 @@ import {
 } from './api'
 import { type GoalActions, GoalCard } from './GoalCard'
 import { GoalForm } from './GoalForm'
+import { DailyReview } from './DailyReview'
 import { localToday, PERIOD_TITLE, periodLabel, shiftDay } from './format'
+import { History } from './History'
 
 const PERIODS: PeriodKind[] = ['day', 'week', 'month']
 
@@ -109,8 +113,43 @@ function Column({
   )
 }
 
-/** Performance (F6). M1: goals for the day, week and month (PRF-FR-01..03). */
+type Tab = 'goals' | 'review' | 'history'
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'goals', label: 'Goals' },
+  { id: 'review', label: 'Daily review' },
+  { id: 'history', label: 'History' },
+]
+
+/** Performance (F6): tabs Goals · Daily review · History (P1, S4.2). */
 export function PerformancePage() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const tab: Tab = location.pathname.startsWith('/performance/review')
+    ? 'review'
+    : location.pathname.startsWith('/performance/history')
+      ? 'history'
+      : 'goals'
+  return (
+    <div className="mx-auto max-w-6xl py-4">
+      <Tabs
+        label="Performance"
+        tabs={TABS}
+        value={tab}
+        onChange={(id) => void navigate(id === 'goals' ? '/performance' : `/performance/${id}`)}
+      >
+        <Routes>
+          <Route index element={<GoalsPanel />} />
+          <Route path="review/:date?" element={<DailyReview />} />
+          <Route path="history" element={<History />} />
+        </Routes>
+      </Tabs>
+    </div>
+  )
+}
+
+/** Goals for the day, week and month (PRF-FR-01..03). */
+function GoalsPanel() {
   const today = localToday()
   const [day, setDay] = useState(today)
   const [editing, setEditing] = useState<Editing>(null)
@@ -135,7 +174,7 @@ export function PerformancePage() {
   const error = progress.error ?? archive.error ?? restore.error
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 py-6">
+    <div className="space-y-4">
       <div className="flex items-center gap-2">
         <h2 className="text-base font-semibold">Goals</h2>
         <span className="ml-auto flex items-center gap-1">

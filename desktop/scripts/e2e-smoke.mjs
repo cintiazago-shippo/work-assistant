@@ -790,6 +790,51 @@ try {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }
 
+  // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
+  await window.keyboard.press(`${modifier}+2`)
+  const keepTodo = `Move me ${Date.now()}`
+  const dropTodo = `Drop me ${Date.now()}`
+  for (const title of [keepTodo, dropTodo]) {
+    await window.getByRole('textbox', { name: 'New todo' }).fill(title)
+    await window.getByRole('textbox', { name: 'New todo' }).press('Enter')
+    await window.getByRole('listitem', { name: title }).waitFor()
+  }
+  await window.keyboard.press(`${modifier}+Shift+E`)
+  await window.getByRole('tab', { name: 'Daily review', selected: true }).waitFor()
+  const notFinished = window.getByRole('region', { name: 'Not finished' })
+  await notFinished
+    .getByRole('radiogroup', { name: `What happens to “${dropTodo}”` })
+    .getByRole('radio', { name: 'Drop' })
+    .click()
+  await notFinished
+    .getByRole('radiogroup', { name: `What happens to “${dropTodo}”` })
+    .getByRole('radio', { name: 'Drop', checked: true })
+    .waitFor()
+  await window.getByRole('textbox', { name: 'What went well' }).fill('The e2e closed the day')
+  await window
+    .getByRole('region', { name: 'Reflections' })
+    .getByText('Saved')
+    .waitFor({ timeout: 10_000 })
+  check(true, 'End day opens the review; a choice and a reflection are saved')
+  await screenshot(window, 'daily-review.png')
+  await window.getByRole('button', { name: /Close the day/ }).click()
+  const closeDialog = window.getByRole('dialog', { name: 'Close the day?' })
+  await closeDialog.waitFor()
+  await closeDialog.getByRole('button', { name: 'Close the day' }).click()
+  await window.getByText(/Closed at/).waitFor({ timeout: 15_000 })
+  check(true, 'closing the day applies the choices')
+  await window.getByRole('tab', { name: 'History' }).click()
+  await window.getByRole('cell', { name: 'The e2e closed the day' }).waitFor()
+  check(true, 'History lists the closed day')
+  await screenshot(window, 'history.png')
+  await window.keyboard.press(`${modifier}+2`)
+  await window.getByRole('tab', { name: 'Upcoming' }).click()
+  await window.getByRole('listitem', { name: keepTodo }).waitFor()
+  check(
+    (await window.getByRole('listitem', { name: dropTodo }).count()) === 0,
+    'the kept todo moved to tomorrow and the dropped one is gone',
+  )
+
   const nodeIntegration = await window.evaluate(() => typeof window.require)
   check(nodeIntegration === 'undefined', 'renderer has no Node.js access')
 } finally {

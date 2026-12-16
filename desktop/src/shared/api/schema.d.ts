@@ -593,6 +593,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/performance/days': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Items
+     * @description History (PRF-FR-15): one row per recorded day of the month, latest first, and
+     *     the month's totals.
+     */
+    get: operations['listDays']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/days/{day}': {
     parameters: {
       query?: never
@@ -602,11 +623,75 @@ export interface paths {
     }
     /**
      * Get Item
-     * @description A work day (04:00 to 04:00 by default) and its summary: todos planned, done and
-     *     added, goals, tasks, agent runs and GitHub, each with links.
+     * @description A work day (04:00 to 04:00 by default) and its summary: live while open, the
+     *     closing snapshot once closed, plus what happened after closing (M4-D10).
      */
     get: operations['getDay']
     put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Edit Item
+     * @description Reflections, energy and tomorrow's top 3, saved as I type (M4-D9). Open days only.
+     */
+    patch: operations['editDay']
+    trace?: never
+  }
+  '/api/v1/performance/days/{day}:close': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Close
+     * @description Apply the todo choices, create typed top-3 todos, keep the summary (P5).
+     */
+    post: operations['closeDay']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/days/{day}:reopen': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reopen
+     * @description Closed → open, until the next day is closed (P5).
+     */
+    post: operations['reopenDay']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/days/{day}/todos/{todo_id}/choice': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Choose
+     * @description What happens to an unfinished todo when the day closes (M4-D3).
+     */
+    put: operations['chooseTodo']
     post?: never
     delete?: never
     options?: never
@@ -1533,6 +1618,19 @@ export interface components {
       /** Url */
       url?: string | null
     }
+    /** AfterCloseResponse */
+    AfterCloseResponse: {
+      /** Count */
+      count: number
+      /** Merged */
+      merged: components['schemas']['PullRequestRowResponse'][]
+      /** Reviews */
+      reviews: components['schemas']['ReviewRowResponse'][]
+      /** Runs */
+      runs: number
+      /** Todos Done */
+      todos_done: components['schemas']['TodoItemResponse'][]
+    }
     /** AgentsSectionResponse */
     AgentsSectionResponse: {
       /** Cost Usd */
@@ -1548,6 +1646,19 @@ export interface components {
       approved: boolean
       /** Note */
       note?: string | null
+    }
+    /** AppliedResponse */
+    AppliedResponse: {
+      /** Dropped */
+      dropped: number
+      /** Moved Tomorrow */
+      moved_tomorrow: number
+      /** Rescheduled */
+      rescheduled: number
+      /** Skipped */
+      skipped: number
+      /** Top3 Created */
+      top3_created: number
     }
     /** AppMcpServerResponse */
     AppMcpServerResponse: {
@@ -1616,6 +1727,27 @@ export interface components {
     /** ChangeStatusRequest */
     ChangeStatusRequest: {
       status: components['schemas']['TaskStatus']
+    }
+    /**
+     * ChoiceKind
+     * @description What happens to an unfinished todo when I close the day (M4-D3).
+     * @enum {string}
+     */
+    ChoiceKind: 'move_tomorrow' | 'reschedule' | 'drop'
+    /** ChoiceModel */
+    ChoiceModel: {
+      /**
+       * Due
+       * @description Only for reschedule
+       */
+      due?: string | null
+      kind: components['schemas']['ChoiceKind']
+    }
+    /** ChoiceRequest */
+    ChoiceRequest: {
+      /** Due */
+      due?: string | null
+      kind: components['schemas']['ChoiceKind']
     }
     /**
      * CiState
@@ -1750,6 +1882,18 @@ export interface components {
     }
     /** DayResponse */
     DayResponse: {
+      after_close: components['schemas']['AfterCloseResponse'] | null
+      applied: components['schemas']['AppliedResponse'] | null
+      /** Blockers */
+      blockers: string
+      /** Can Reopen */
+      can_reopen: boolean
+      /** Choices */
+      choices: {
+        [key: string]: components['schemas']['ChoiceModel']
+      }
+      /** Closed At */
+      closed_at: string | null
       /**
        * Date
        * Format: date
@@ -1760,10 +1904,14 @@ export interface components {
        * Format: date-time
        */
       end: string
+      /** Energy */
+      energy: number | null
       /** Planned */
       planned: components['schemas']['PlannedTodoResponse'][]
       /** Planned At */
       planned_at: string | null
+      /** Reopened At */
+      reopened_at: string | null
       /**
        * Start
        * Format: date-time
@@ -1772,6 +1920,14 @@ export interface components {
       /** Status */
       status: string
       summary: components['schemas']['DaySummaryResponse']
+      /** Tomorrow */
+      tomorrow: string | null
+      /** Top3 */
+      top3: components['schemas']['TopItemModel'][]
+      /** Version */
+      version: number
+      /** Went Well */
+      went_well: string
     }
     /** DayStatsResponse */
     DayStatsResponse: {
@@ -1807,6 +1963,20 @@ export interface components {
       /** Tasks */
       tasks: components['schemas']['TaskGroupResponse'][]
       todos: components['schemas']['TodosSectionResponse']
+    }
+    /**
+     * EditDayRequest
+     * @description Only the fields present change; ``energy: null`` clears it.
+     */
+    EditDayRequest: {
+      /** Blockers */
+      blockers?: string | null
+      /** Energy */
+      energy?: number | null
+      /** Top3 */
+      top3?: components['schemas']['TopItemModel'][] | null
+      /** Went Well */
+      went_well?: string | null
     }
     /**
      * EditGoalRequest
@@ -2022,6 +2192,50 @@ export interface components {
      * @enum {string}
      */
     HealthStatus: 'unknown' | 'connected' | 'failed' | 'needs_sign_in'
+    /** HistoryResponse */
+    HistoryResponse: {
+      /** Days Closed */
+      days_closed: number
+      /** Days Skipped */
+      days_skipped: number
+      /** Energy Avg */
+      energy_avg: number | null
+      /**
+       * Month
+       * Format: date
+       */
+      month: string
+      /** Planned Done Pct */
+      planned_done_pct: number | null
+      /** Rows */
+      rows: components['schemas']['HistoryRowResponse'][]
+    }
+    /** HistoryRowResponse */
+    HistoryRowResponse: {
+      /** After Close */
+      after_close: number
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /** Energy */
+      energy: number | null
+      /** Prs Merged */
+      prs_merged: number | null
+      /** Reviews */
+      reviews: number | null
+      /** Status */
+      status: string
+      /** Todos Added */
+      todos_added: number
+      /** Todos Done Of Planned */
+      todos_done_of_planned: number
+      /** Todos Planned */
+      todos_planned: number
+      /** Went Well */
+      went_well: string
+    }
     /** ImportCandidateResponse */
     ImportCandidateResponse: {
       /** Args */
@@ -3016,6 +3230,13 @@ export interface components {
       /** Read Only */
       read_only: boolean
     }
+    /** TopItemModel */
+    TopItemModel: {
+      /** Title */
+      title: string
+      /** Todo Id */
+      todo_id?: string | null
+    }
     /**
      * Transport
      * @enum {string}
@@ -3095,8 +3316,10 @@ export type SchemaActivityPage = components['schemas']['ActivityPage']
 export type SchemaAddLinkRequest = components['schemas']['AddLinkRequest']
 export type SchemaAddOutcomeRequest = components['schemas']['AddOutcomeRequest']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
+export type SchemaAfterCloseResponse = components['schemas']['AfterCloseResponse']
 export type SchemaAgentsSectionResponse = components['schemas']['AgentsSectionResponse']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
+export type SchemaAppliedResponse = components['schemas']['AppliedResponse']
 export type SchemaAppMcpServerResponse = components['schemas']['AppMcpServerResponse']
 export type SchemaAppMcpToolResponse = components['schemas']['AppMcpToolResponse']
 export type SchemaApprovalDecision = components['schemas']['ApprovalDecision']
@@ -3104,6 +3327,9 @@ export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
 export type SchemaAtlassianStatusResponse = components['schemas']['AtlassianStatusResponse']
 export type SchemaBodyAddContextFile = components['schemas']['Body_addContextFile']
 export type SchemaChangeStatusRequest = components['schemas']['ChangeStatusRequest']
+export type SchemaChoiceKind = components['schemas']['ChoiceKind']
+export type SchemaChoiceModel = components['schemas']['ChoiceModel']
+export type SchemaChoiceRequest = components['schemas']['ChoiceRequest']
 export type SchemaCiState = components['schemas']['CiState']
 export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCodeCommandsResponse']
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
@@ -3119,6 +3345,7 @@ export type SchemaCreateTaskRequest = components['schemas']['CreateTaskRequest']
 export type SchemaDayResponse = components['schemas']['DayResponse']
 export type SchemaDayStatsResponse = components['schemas']['DayStatsResponse']
 export type SchemaDaySummaryResponse = components['schemas']['DaySummaryResponse']
+export type SchemaEditDayRequest = components['schemas']['EditDayRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
@@ -3137,6 +3364,8 @@ export type SchemaGoalsSectionResponse = components['schemas']['GoalsSectionResp
 export type SchemaGoalStatus = components['schemas']['GoalStatus']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
+export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
+export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
@@ -3205,6 +3434,7 @@ export type SchemaTodosSectionResponse = components['schemas']['TodosSectionResp
 export type SchemaTodoStatus = components['schemas']['TodoStatus']
 export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
 export type SchemaToolResponse = components['schemas']['ToolResponse']
+export type SchemaTopItemModel = components['schemas']['TopItemModel']
 export type SchemaTransport = components['schemas']['Transport']
 export type SchemaUpdateServerRequest = components['schemas']['UpdateServerRequest']
 export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
@@ -4340,6 +4570,39 @@ export interface operations {
       }
     }
   }
+  listDays: {
+    parameters: {
+      query: {
+        /** @description `YYYY-MM` */
+        month: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HistoryResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   getDay: {
     parameters: {
       query?: never
@@ -4351,6 +4614,150 @@ export interface operations {
       cookie?: never
     }
     requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editDay: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditDayRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  closeDay: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reopenDay: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  chooseTodo: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+        todo_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChoiceRequest']
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {

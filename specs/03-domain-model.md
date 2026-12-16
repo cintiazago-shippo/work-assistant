@@ -154,10 +154,14 @@ Status: Draft
   next day's, in the user's timezone (M4-D6); a boundary inside a DST gap moves to the first
   valid minute. Goals keep calendar days; the daily review uses work days.
 - **DailyReview** (AR): `id, date (unique), status (open | closed | skipped), opened_at,
-  planned[]{todo_id, title, priority}, planned_at` — the planned snapshot is the Today list
-  when the day is opened (M4-D7). Opened by job `performance.open_day` at the boundary, at
-  backend startup, or by the first request for today. Reflections, energy, suggestions, top 3
-  and the closing snapshot arrive in S4.2/S4.3. Events: `DayOpened` (not an activity entry).
+  planned[]{todo_id, title, priority}, planned_at, went_well, blockers, energy (1-5)?,
+  top3[]{title, todo_id?} (≤ 3), choices{todo_id: move_tomorrow | reschedule(due) | drop},
+  closed_at?, closing (summary snapshot)?, reopened_at?` — the planned snapshot is the Today
+  list when the day is opened (M4-D7). Opened by job `performance.open_day` at the boundary,
+  at backend startup, or by the first request for today. Invariants: edits and choices only
+  while open; reopen only until a later day is closed. Events: `DayOpened`, `DayEdited`,
+  `DayClosed` (activity `performance.day_closed`), `DayReopened`, `DaySkipped`. Suggestions
+  arrive in S4.3.
 - **FocusSession** (Entity, P1): start/end, linked item.
 
 ### Platform: Agents
@@ -191,7 +195,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Incidents.InvestigationOpened/Resolved` | | Activity, Dashboard |
 | `Reviews.ReviewRequested/ReviewSubmitted` | | Activity, Dashboard |
 | `Study.SubjectReady` | research finished | Activity, notifications |
-| `Performance.DailyReviewCompleted` | day closed | Dashboard |
+| `Performance.DayClosed` | day closed (activity `performance.day_closed`) | Dashboard, activity |
 | `Performance.GoalProgressed` | | Dashboard |
 | `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 

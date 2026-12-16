@@ -10,9 +10,10 @@ from work_assistant.modules.performance.application.ports import (
     GitHubUnavailable,
     PullRequestRow,
     ReviewRow,
+    TodoChanges,
     TodoRow,
 )
-from work_assistant.modules.todos.api import TODOS, TodoView
+from work_assistant.modules.todos.api import TODO_COMMANDS, TODOS, AppliedChanges, TodoView
 from work_assistant.platform.activity.api import ACTIVITY_QUERIES
 from work_assistant.platform.agents.api import AGENT_RUN
 from work_assistant.platform.integrations.api import (
@@ -54,6 +55,19 @@ class FacadeTodoLists:
 
     async def created_between(self, start: datetime, end: datetime) -> list[TodoRow]:
         return [_todo(v) for v in await self._facades.get(TODOS).created_between(start, end)]
+
+    async def reschedule(self, ids: Sequence[str], due: date) -> TodoChanges:
+        return _changes(await self._facades.get(TODO_COMMANDS).reschedule(ids, due))
+
+    async def drop(self, ids: Sequence[str]) -> TodoChanges:
+        return _changes(await self._facades.get(TODO_COMMANDS).drop(ids))
+
+    async def add(self, title: str, due: date) -> TodoRow:
+        return _todo(await self._facades.get(TODO_COMMANDS).add(title, due))
+
+
+def _changes(applied: AppliedChanges) -> TodoChanges:
+    return TodoChanges(list(applied.changed), list(applied.skipped))
 
 
 class FacadeDayActivity:

@@ -38,6 +38,14 @@ class DailyReviewRepository(Protocol):
 
     async def by_date(self, day: date) -> DailyReview | None: ...
 
+    async def in_range(self, first: date, last: date) -> list[DailyReview]:
+        """Records with ``first <= date <= last``, latest first (read-only views)."""
+        ...
+
+    async def closed_after(self, day: date) -> bool:
+        """Whether a later day is closed (a closed day reopens only until then, P5)."""
+        ...
+
     async def save(self, review: DailyReview, *, expected_version: int | None = None) -> None:
         """Raises ``ConcurrencyConflict`` if the version moved on."""
         ...
@@ -72,8 +80,21 @@ class TodoRow:
     completed_at: datetime | None
 
 
+@dataclass(frozen=True, slots=True)
+class TodoChanges:
+    changed: list[str]
+    skipped: list[str]
+
+
 class TodoLists(Protocol):
-    """Todos as the todos module shows them (adapter over its ``TODOS`` facade)."""
+    """Todos as the todos module shows them (adapter over its ``TODOS`` and
+    ``TODO_COMMANDS`` facades)."""
+
+    async def reschedule(self, ids: Sequence[str], due: date) -> TodoChanges: ...
+
+    async def drop(self, ids: Sequence[str]) -> TodoChanges: ...
+
+    async def add(self, title: str, due: date) -> TodoRow: ...
 
     async def today_list(self, day: date) -> list[TodoRow]:
         """Open todos due on or before ``day``, in list order."""

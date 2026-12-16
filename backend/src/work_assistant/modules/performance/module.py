@@ -44,7 +44,14 @@ class PerformanceModule(Module[PerformanceContainer]):
                 list_goals=container.list_goals(),
                 get=container.get_goal(),
             ),
-            build_days_router(get_day=container.get_day()),
+            build_days_router(
+                get_day=container.get_day(),
+                edit_day=container.edit_day(),
+                choose_todo=container.choose_todo(),
+                close_day=container.close_day(),
+                reopen_day=container.reopen_day(),
+                list_days=container.list_days(),
+            ),
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:

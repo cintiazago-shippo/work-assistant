@@ -4,14 +4,24 @@ Other modules react to todos through its events (``Todos.*``) and read lists thr
 ``TODOS`` (resolve it with ``core.facades().get(TODOS)``), e.g. the daily review (S4.1).
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Protocol
 
-from work_assistant.modules.todos.application.use_cases import TodoView
+from work_assistant.modules.todos.application.use_cases import AppliedChanges, TodoView
 from work_assistant.modules.todos.domain.todo import TodoCompleted, TodoReopened
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
-__all__ = ["TODOS", "TodoCompleted", "TodoQueries", "TodoReopened", "TodoView"]
+__all__ = [
+    "TODOS",
+    "TODO_COMMANDS",
+    "AppliedChanges",
+    "TodoCommands",
+    "TodoCompleted",
+    "TodoQueries",
+    "TodoReopened",
+    "TodoView",
+]
 
 
 class TodoQueries(Protocol):
@@ -29,3 +39,22 @@ class TodoQueries(Protocol):
 
 
 TODOS = FacadeKey[TodoQueries]("todos.queries")
+
+
+class TodoCommands(Protocol):
+    """Changes the daily review makes when I close the day (S4.2, M4-D3)."""
+
+    async def reschedule(self, ids: Sequence[str], due: date) -> AppliedChanges:
+        """Move open todos to ``due`` (not before today); others are skipped."""
+        ...
+
+    async def drop(self, ids: Sequence[str]) -> AppliedChanges:
+        """Drop open todos (they can be reopened from Todos); others are skipped."""
+        ...
+
+    async def add(self, title: str, due: date) -> TodoView:
+        """A todo with this exact title (no quick-add parsing), due on ``due``."""
+        ...
+
+
+TODO_COMMANDS = FacadeKey[TodoCommands]("todos.commands")

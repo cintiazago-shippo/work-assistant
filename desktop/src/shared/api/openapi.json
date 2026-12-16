@@ -245,6 +245,42 @@
         "title": "AddServerRequest",
         "type": "object"
       },
+      "AfterCloseResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "merged": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequestRowResponse"
+            },
+            "title": "Merged",
+            "type": "array"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRowResponse"
+            },
+            "title": "Reviews",
+            "type": "array"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "todos_done": {
+            "items": {
+              "$ref": "#/components/schemas/TodoItemResponse"
+            },
+            "title": "Todos Done",
+            "type": "array"
+          }
+        },
+        "required": ["todos_done", "merged", "reviews", "runs", "count"],
+        "title": "AfterCloseResponse",
+        "type": "object"
+      },
       "AgentsSectionResponse": {
         "properties": {
           "cost_usd": {
@@ -329,6 +365,33 @@
         },
         "required": ["name", "title", "read_only"],
         "title": "AppMcpToolResponse",
+        "type": "object"
+      },
+      "AppliedResponse": {
+        "properties": {
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "moved_tomorrow": {
+            "title": "Moved Tomorrow",
+            "type": "integer"
+          },
+          "rescheduled": {
+            "title": "Rescheduled",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "top3_created": {
+            "title": "Top3 Created",
+            "type": "integer"
+          }
+        },
+        "required": ["moved_tomorrow", "rescheduled", "dropped", "skipped", "top3_created"],
+        "title": "AppliedResponse",
         "type": "object"
       },
       "ApprovalDecision": {
@@ -462,6 +525,57 @@
         },
         "required": ["status"],
         "title": "ChangeStatusRequest",
+        "type": "object"
+      },
+      "ChoiceKind": {
+        "description": "What happens to an unfinished todo when I close the day (M4-D3).",
+        "enum": ["move_tomorrow", "reschedule", "drop"],
+        "title": "ChoiceKind",
+        "type": "string"
+      },
+      "ChoiceModel": {
+        "properties": {
+          "due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for reschedule",
+            "title": "Due"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChoiceKind"
+          }
+        },
+        "required": ["kind"],
+        "title": "ChoiceModel",
+        "type": "object"
+      },
+      "ChoiceRequest": {
+        "properties": {
+          "due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChoiceKind"
+          }
+        },
+        "required": ["kind"],
+        "title": "ChoiceRequest",
         "type": "object"
       },
       "CiState": {
@@ -817,6 +931,53 @@
       },
       "DayResponse": {
         "properties": {
+          "after_close": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AfterCloseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applied": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppliedResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blockers": {
+            "title": "Blockers",
+            "type": "string"
+          },
+          "can_reopen": {
+            "title": "Can Reopen",
+            "type": "boolean"
+          },
+          "choices": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ChoiceModel"
+            },
+            "title": "Choices",
+            "type": "object"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -826,6 +987,17 @@
             "format": "date-time",
             "title": "End",
             "type": "string"
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
           },
           "planned": {
             "items": {
@@ -846,6 +1018,18 @@
             ],
             "title": "Planned At"
           },
+          "reopened_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopened At"
+          },
           "start": {
             "format": "date-time",
             "title": "Start",
@@ -857,9 +1041,56 @@
           },
           "summary": {
             "$ref": "#/components/schemas/DaySummaryResponse"
+          },
+          "tomorrow": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomorrow"
+          },
+          "top3": {
+            "items": {
+              "$ref": "#/components/schemas/TopItemModel"
+            },
+            "title": "Top3",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "went_well": {
+            "title": "Went Well",
+            "type": "string"
           }
         },
-        "required": ["date", "start", "end", "status", "planned_at", "planned", "summary"],
+        "required": [
+          "date",
+          "start",
+          "end",
+          "status",
+          "planned_at",
+          "planned",
+          "summary",
+          "version",
+          "went_well",
+          "blockers",
+          "energy",
+          "top3",
+          "choices",
+          "tomorrow",
+          "closed_at",
+          "reopened_at",
+          "can_reopen",
+          "applied",
+          "after_close"
+        ],
         "title": "DayResponse",
         "type": "object"
       },
@@ -974,6 +1205,65 @@
         },
         "required": ["stats", "todos", "goals", "tasks", "agents", "github"],
         "title": "DaySummaryResponse",
+        "type": "object"
+      },
+      "EditDayRequest": {
+        "description": "Only the fields present change; ``energy: null`` clears it.",
+        "properties": {
+          "blockers": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockers"
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "top3": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TopItemModel"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top3"
+          },
+          "went_well": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Went Well"
+          }
+        },
+        "title": "EditDayRequest",
         "type": "object"
       },
       "EditGoalRequest": {
@@ -1542,6 +1832,142 @@
         "enum": ["unknown", "connected", "failed", "needs_sign_in"],
         "title": "HealthStatus",
         "type": "string"
+      },
+      "HistoryResponse": {
+        "properties": {
+          "days_closed": {
+            "title": "Days Closed",
+            "type": "integer"
+          },
+          "days_skipped": {
+            "title": "Days Skipped",
+            "type": "integer"
+          },
+          "energy_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Avg"
+          },
+          "month": {
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "planned_done_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Done Pct"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryRowResponse"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "month",
+          "rows",
+          "days_closed",
+          "days_skipped",
+          "planned_done_pct",
+          "energy_avg"
+        ],
+        "title": "HistoryResponse",
+        "type": "object"
+      },
+      "HistoryRowResponse": {
+        "properties": {
+          "after_close": {
+            "title": "After Close",
+            "type": "integer"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "prs_merged": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prs Merged"
+          },
+          "reviews": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "todos_added": {
+            "title": "Todos Added",
+            "type": "integer"
+          },
+          "todos_done_of_planned": {
+            "title": "Todos Done Of Planned",
+            "type": "integer"
+          },
+          "todos_planned": {
+            "title": "Todos Planned",
+            "type": "integer"
+          },
+          "went_well": {
+            "title": "Went Well",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "status",
+          "todos_done_of_planned",
+          "todos_planned",
+          "todos_added",
+          "prs_merged",
+          "reviews",
+          "energy",
+          "went_well",
+          "after_close"
+        ],
+        "title": "HistoryRowResponse",
+        "type": "object"
       },
       "ImportCandidateResponse": {
         "properties": {
@@ -4153,6 +4579,30 @@
         "title": "ToolResponse",
         "type": "object"
       },
+      "TopItemModel": {
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          }
+        },
+        "required": ["title"],
+        "title": "TopItemModel",
+        "type": "object"
+      },
       "Transport": {
         "enum": ["stdio", "http", "sse"],
         "title": "Transport",
@@ -6075,6 +6525,55 @@
         "tags": ["mcp_server"]
       }
     },
+    "/api/v1/performance/days": {
+      "get": {
+        "description": "History (PRF-FR-15): one row per recorded day of the month, latest first, and\nthe month's totals.",
+        "operationId": "listDays",
+        "parameters": [
+          {
+            "description": "`YYYY-MM`",
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM`",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Items",
+        "tags": ["performance"]
+      }
+    },
     "/api/v1/performance/days/today:refresh-github": {
       "post": {
         "description": "Read today's GitHub activity again instead of the 10-minute cache.",
@@ -6112,7 +6611,7 @@
     },
     "/api/v1/performance/days/{day}": {
       "get": {
-        "description": "A work day (04:00 to 04:00 by default) and its summary: todos planned, done and\nadded, goals, tasks, agent runs and GitHub, each with links.",
+        "description": "A work day (04:00 to 04:00 by default) and its summary: live while open, the\nclosing snapshot once closed, plus what happened after closing (M4-D10).",
         "operationId": "getDay",
         "parameters": [
           {
@@ -6155,6 +6654,243 @@
           }
         },
         "summary": "Get Item",
+        "tags": ["performance"]
+      },
+      "patch": {
+        "description": "Reflections, energy and tomorrow's top 3, saved as I type (M4-D9). Open days only.",
+        "operationId": "editDay",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditDayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Edit Item",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}/todos/{todo_id}/choice": {
+      "put": {
+        "description": "What happens to an unfinished todo when the day closes (M4-D3).",
+        "operationId": "chooseTodo",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "todo_id",
+            "required": true,
+            "schema": {
+              "title": "Todo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Choose",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}:close": {
+      "post": {
+        "description": "Apply the todo choices, create typed top-3 todos, keep the summary (P5).",
+        "operationId": "closeDay",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Close",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}:reopen": {
+      "post": {
+        "description": "Closed \u2192 open, until the next day is closed (P5).",
+        "operationId": "reopenDay",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Reopen",
         "tags": ["performance"]
       }
     },

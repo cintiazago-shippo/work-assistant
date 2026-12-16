@@ -87,6 +87,38 @@ someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it inste
 - **API**: `GET /performance/days/{date|today}` (a future date → 422),
   `POST /performance/days/today:refresh-github` (skips the cache).
 
+### The daily review page (S4.2, docs/plans/M4-S4.2-daily-review-page.md)
+- **Performance tabs** Goals · Daily review · History (`/performance`, `/performance/review/:date?`,
+  `/performance/history`). **End day** (dashboard quick action, **⌘⇧E / Ctrl+Shift+E** from
+  anywhere) opens today's review.
+- **Saved as I type** (M4-D9): reflections (what went well, blockers and interruptions; ≤ 4,000
+  characters each), energy 1–5 (optional, click again to clear) and tomorrow's top 3, about a
+  second after each change, with a "Saved" hint. Only while the day is open. A stale version
+  (412) is resent on top of the newer one: what I typed wins.
+- **Not finished** (M4-D3): every unfinished todo (overdue included) moves to tomorrow unless I
+  choose *Reschedule…* (Next Monday, or a date after tomorrow) or *Drop*; only explicit choices
+  are stored. "Tomorrow" is the next **work** day. *Close the day* asks first only when some
+  todos have no choice made.
+- **Tomorrow's top 3** (P4): picked from the unfinished todos or typed; a typed one becomes a
+  todo for tomorrow when the day closes. Stored on the review; pinned on tomorrow's Today list
+  and shown in the start-of-day flow from S4.4.
+- **Closing** (P5) applies the choices through the todos module's `TODO_COMMANDS` facade
+  (todos done, dropped or deleted since are skipped), creates the typed top-3 todos, keeps the
+  summary as it is (the snapshot a closed day shows) and logs `performance.day_closed`
+  ("Closed the day: 6 of 9 planned todos, 2 PRs merged"). A closed day can be **reopened until
+  the next day closes**; todos already moved stay moved; closing again replaces the snapshot.
+- **After closing** (M4-D10): work later in the same work day (todos done, agent runs, PRs
+  merged and reviews from GitHub's cache) shows as "N more things after you closed"; History
+  counts the todos and runs.
+- **History** (PRF-FR-15): one row per recorded day of the month, latest first — status, todos
+  done of planned and added, PRs merged and reviews, energy, the first line of what went well,
+  after-close count — and month totals (days closed, skipped, % of planned todos done, average
+  energy). Closed days come from their snapshot; open and skipped ones are computed live,
+  GitHub only for today.
+- **API**: `PATCH /performance/days/{date}` (If-Match; 412 when stale), `PUT
+  /performance/days/{date}/todos/{todo_id}/choice`, `POST /performance/days/{date}:close|:reopen`,
+  `GET /performance/days?month=YYYY-MM`.
+
 ## Non-functional
 - PRF-NFR-01: Works without LLM (heuristic suggestions) if the user disables AI for this module.
 - PRF-NFR-02: Suggestions must reference the data they are based on (no generic advice).
@@ -107,6 +139,10 @@ Design for M4, updated in S4.0 (2026-12-16) after the plan's decisions (`docs/pl
 
 ![Daily review (end of day)](images/F6-daily-review.png)
 
+As built in S4.2 (the day coach panel arrives in S4.3):
+
+![Daily review as built](images/F6-daily-review-as-built.png)
+
 **Start of day** — opens on the first open of the day (M4-D2): yesterday's top 3 and the suggestions I added, overdue todos to move to today (TOD-FR-06), today's todos against my goal (the planned snapshot, M4-D7), today's goals to confirm, and the one-time reminder step (M4-D5) (DSH-FR-07).
 
 ![Start of day](images/F6-start-of-day.png)
@@ -118,3 +154,7 @@ Design for M4, updated in S4.0 (2026-12-16) after the plan's decisions (`docs/pl
 **History** — one row per day: status (open, closed, skipped), todos, what was delivered, suggestions added, energy and what went well; month totals (PRF-FR-15).
 
 ![History](images/F6-history.png)
+
+As built in S4.2:
+
+![History as built](images/F6-history-as-built.png)

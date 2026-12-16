@@ -1,7 +1,7 @@
 """Use cases of the todos module (F7). Depend only on ports and the domain."""
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import StrEnum
@@ -11,7 +11,7 @@ from work_assistant.modules.todos.domain.order import key_between
 from work_assistant.modules.todos.domain.quick_add import QuickAdd, parse_quick_add
 from work_assistant.modules.todos.domain.todo import Todo, TodoId, TodoSource, TodoStatus
 from work_assistant.shared_kernel.application.ports import Clock
-from work_assistant.shared_kernel.domain.errors import InvariantViolation, NotFound
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation, NotFound
 from work_assistant.shared_kernel.domain.values import ExternalRef, Priority, Tag
 
 type UowFactory = Callable[[], TodosUnitOfWork]
@@ -362,6 +362,68 @@ class TodoQueriesHandler(_Handler):
         async with self._uow() as uow:
             todos = await uow.todos.created_between(start, end)
         return [TodoView.of(t, today) for t in todos]
+
+
+@dataclass(frozen=True)
+class AppliedChanges:
+    """What a facade command changed; todos already done, dropped or deleted are skipped."""
+
+    changed: list[str]
+    skipped: list[str]
+
+
+class TodoCommandsHandler(_Handler):
+    """The ``TODOS`` facade's commands, for the daily review closing the day (S4.2, M4-D3)."""
+
+    async def reschedule(self, ids: Sequence[str], due: date) -> AppliedChanges:
+        now, today = self._clock.now(), self._clock.today()
+        changed, skipped = [], []
+        async with self._uow() as uow:
+            for raw in ids:
+                todo = await self._open_todo(uow, raw)
+                if todo is None:
+                    skipped.append(raw)
+                    continue
+                todo.reschedule(max(due, today), today=today, at=now)
+                await uow.todos.save(todo)
+                changed.append(raw)
+            await uow.commit()
+        return AppliedChanges(changed, skipped)
+
+    async def drop(self, ids: Sequence[str]) -> AppliedChanges:
+        now = self._clock.now()
+        changed, skipped = [], []
+        async with self._uow() as uow:
+            for raw in ids:
+                todo = await self._open_todo(uow, raw)
+                if todo is None:
+                    skipped.append(raw)
+                    continue
+                todo.drop(now)
+                await uow.todos.save(todo)
+                changed.append(raw)
+            await uow.commit()
+        return AppliedChanges(changed, skipped)
+
+    async def add(self, title: str, due: date) -> TodoView:
+        """A plain todo (no quick-add parsing: the title is kept as typed)."""
+        quick_add = QuickAdd(title=title, priority=Priority.MEDIUM, tags=(), due_date=due, links=())
+        async with self._uow() as uow:
+            order_key = key_between(await uow.todos.last_order_key(), None)
+            todo = Todo.add(quick_add, order_key=order_key, at=self._clock.now())
+            await uow.todos.add(todo)
+            await uow.commit()
+        return TodoView.of(todo, self._clock.today())
+
+    @staticmethod
+    async def _open_todo(uow: TodosUnitOfWork, raw: str) -> Todo | None:
+        try:
+            todo = await uow.todos.get(TodoId.parse(raw))
+        except (NotFound, InvalidValue):
+            return None
+        if todo.is_deleted or todo.status is not TodoStatus.OPEN:
+            return None
+        return todo
 
 
 # ------------------------------------------------------------------ jobs

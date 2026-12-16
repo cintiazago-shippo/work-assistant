@@ -58,7 +58,7 @@ away.
   activity** (last 8 activity entries; owned by the dashboard).
 - Quick actions come from `FeatureModule.quickActions`: *New todo ⌘⇧T* (opens the
   quick-add window), *Add goal*. Others arrive with their sections; "Waiting for you" with
-  agents (M2); Start/End day in M4.
+  agents (M2); Start/End day in M4. **End day ⌘⇧E** (S4.2) opens today's Daily review.
 - M3 (S3.3): **Active tasks** widget (order 20; tasks in planning, in progress or in review,
   latest first, top 5; key, title and status line; "View all" → the board) and the quick
   action **New task ⌘N / Ctrl+N**, which opens the New task dialog on the dashboard

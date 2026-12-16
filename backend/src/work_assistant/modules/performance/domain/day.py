@@ -1,18 +1,24 @@
 """The work day and its daily review (F6 PRF-FR-10..15, M4-D6, M4-D7). Pure Python."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
-from typing import ClassVar
+from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
+from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
-from work_assistant.shared_kernel.domain.errors import InvalidValue
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.domain.ids import EntityId
+from work_assistant.shared_kernel.domain.values import WorkItemRef
 
 DEFAULT_DAY_START = time(4, 0)
 MAX_PLANNED = 200
+MAX_REFLECTION = 4000
+MAX_TOP = 3
+MAX_TOP_TITLE = 200
 _MAX_GAP_MINUTES = 180
 
 
@@ -74,6 +80,42 @@ class DayStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+class ChoiceKind(StrEnum):
+    """What happens to an unfinished todo when I close the day (M4-D3)."""
+
+    MOVE_TOMORROW = "move_tomorrow"
+    RESCHEDULE = "reschedule"
+    DROP = "drop"
+
+
+@dataclass(frozen=True, slots=True)
+class TodoChoice:
+    kind: ChoiceKind
+    #: The new due date, only for ``reschedule``.
+    due: date | None = None
+
+    def __post_init__(self) -> None:
+        if (self.kind is ChoiceKind.RESCHEDULE) != (self.due is not None):
+            raise InvalidValue("a date goes with reschedule, and only with reschedule")
+
+
+MOVE_TOMORROW = TodoChoice(ChoiceKind.MOVE_TOMORROW)
+
+
+@dataclass(frozen=True, slots=True)
+class TopItem:
+    """One of tomorrow's top 3: an existing todo, or a title that becomes a todo at close."""
+
+    title: str
+    todo_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.title.strip():
+            raise InvalidValue("a top-3 item needs a title")
+        if len(self.title) > MAX_TOP_TITLE:
+            raise InvalidValue(f"a top-3 item is at most {MAX_TOP_TITLE} characters")
+
+
 @dataclass(frozen=True, slots=True)
 class PlannedTodo:
     """A todo on the Today list when the day was planned (M4-D7)."""
@@ -97,7 +139,50 @@ class DayOpened(DomainEvent):
     planned: int
 
 
-EVENT_TYPES: tuple[type[DomainEvent], ...] = (DayOpened,)
+@dataclass(frozen=True, kw_only=True)
+class DayEdited(DomainEvent):
+    """Reflections, energy, top 3 or a todo choice changed (saved as I type, M4-D9)."""
+
+    event_type: ClassVar[str] = "Performance.DayEdited"
+
+
+@dataclass(frozen=True, kw_only=True)
+class DayClosed(ActivityEvent):
+    event_type: ClassVar[str] = "Performance.DayClosed"
+    date: date
+    todos_done: int
+    todos_planned: int
+    prs_merged: int | None
+
+    def activity(self) -> ActivityRecord:
+        parts = [f"{self.todos_done} of {self.todos_planned} planned todos"]
+        if self.prs_merged:
+            parts.append(f"{self.prs_merged} PR{'s' if self.prs_merged != 1 else ''} merged")
+        return ActivityRecord(
+            kind="performance.day_closed",
+            item=WorkItemRef("performance", "day", self.aggregate_id),
+            summary=f"Closed the day: {', '.join(parts)}",
+            metadata={"date": self.date.isoformat()},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class DayReopened(DomainEvent):
+    event_type: ClassVar[str] = "Performance.DayReopened"
+
+
+@dataclass(frozen=True, kw_only=True)
+class DaySkipped(DomainEvent):
+    event_type: ClassVar[str] = "Performance.DaySkipped"
+
+
+EVENT_TYPES: tuple[type[DomainEvent], ...] = (
+    DayOpened,
+    DayEdited,
+    DayClosed,
+    DayReopened,
+    DaySkipped,
+)
 
 
 class DailyReview(AggregateRoot[DailyReviewId]):
@@ -113,6 +198,14 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         opened_at: datetime,
         planned: tuple[PlannedTodo, ...],
         planned_at: datetime,
+        went_well: str = "",
+        blockers: str = "",
+        energy: int | None = None,
+        top3: tuple[TopItem, ...] = (),
+        choices: Mapping[str, TodoChoice] | None = None,
+        closed_at: datetime | None = None,
+        closing: Mapping[str, Any] | None = None,
+        reopened_at: datetime | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -121,6 +214,15 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         self.opened_at = opened_at
         self.planned = planned
         self.planned_at = planned_at
+        self.went_well = went_well
+        self.blockers = blockers
+        self.energy = energy
+        self.top3 = top3
+        self.choices: dict[str, TodoChoice] = dict(choices or {})
+        self.closed_at = closed_at
+        #: The summary as it was when the day closed (shown for a closed day, M4-D10).
+        self.closing: dict[str, Any] | None = dict(closing) if closing is not None else None
+        self.reopened_at = reopened_at
 
     @staticmethod
     def open(day: date, planned: list[PlannedTodo], at: datetime) -> "DailyReview":
@@ -141,3 +243,94 @@ class DailyReview(AggregateRoot[DailyReviewId]):
     @property
     def planned_ids(self) -> frozenset[str]:
         return frozenset(p.todo_id for p in self.planned)
+
+    # ------------------------------------------------------------------ changes (S4.2)
+
+    def _ensure_open(self) -> None:
+        if self.status is not DayStatus.OPEN:
+            raise InvariantViolation(
+                f"the day {self.date} is {self.status}: reopen it to change it"
+            )
+
+    def edit(
+        self,
+        *,
+        at: datetime,
+        went_well: str | None = None,
+        blockers: str | None = None,
+        energy: int | None = None,
+        clear_energy: bool = False,
+        top3: list[TopItem] | None = None,
+    ) -> None:
+        """Reflections, energy and tomorrow's top 3, saved as I type (PRF-FR-12, 14; M4-D9)."""
+        self._ensure_open()
+        changed = False
+        for name, value in (("went_well", went_well), ("blockers", blockers)):
+            if value is None:
+                continue
+            if len(value) > MAX_REFLECTION:
+                raise InvalidValue(f"a reflection is at most {MAX_REFLECTION} characters")
+            if value != getattr(self, name):
+                setattr(self, name, value)
+                changed = True
+        if energy is not None and not 1 <= energy <= 5:
+            raise InvalidValue("energy goes from 1 to 5")
+        new_energy = None if clear_energy else energy if energy is not None else self.energy
+        if new_energy != self.energy:
+            self.energy, changed = new_energy, True
+        if top3 is not None:
+            if len(top3) > MAX_TOP:
+                raise InvalidValue(f"tomorrow's top 3 has at most {MAX_TOP} items")
+            if tuple(top3) != self.top3:
+                self.top3, changed = tuple(top3), True
+        if changed:
+            self._record(DayEdited(aggregate_id=str(self.id), occurred_at=at))
+
+    def choose(self, todo_id: str, choice: TodoChoice, at: datetime) -> None:
+        """What happens to an unfinished todo at close; the default is Move to tomorrow."""
+        self._ensure_open()
+        if self.choices.get(todo_id) == choice:
+            return
+        self.choices[todo_id] = choice
+        self._record(DayEdited(aggregate_id=str(self.id), occurred_at=at))
+
+    def choice_for(self, todo_id: str) -> TodoChoice:
+        return self.choices.get(todo_id, MOVE_TOMORROW)
+
+    def close(
+        self,
+        closing: Mapping[str, Any],
+        *,
+        todos_done: int,
+        todos_planned: int,
+        prs_merged: int | None,
+        at: datetime,
+    ) -> None:
+        """Keeps the summary as it is now (P5). The todo choices are applied by the use case."""
+        self._ensure_open()
+        self.status, self.closed_at, self.closing = DayStatus.CLOSED, at, dict(closing)
+        self._record(
+            DayClosed(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                date=self.date,
+                todos_done=todos_done,
+                todos_planned=todos_planned,
+                prs_merged=prs_merged,
+            )
+        )
+
+    def reopen(self, at: datetime, *, next_day_closed: bool) -> None:
+        """Closed → open, until the next day closes (P5)."""
+        if self.status is not DayStatus.CLOSED:
+            raise InvariantViolation(f"the day {self.date} isn't closed")
+        if next_day_closed:
+            raise InvariantViolation("a day can be reopened only until the next day is closed")
+        self.status, self.reopened_at = DayStatus.OPEN, at
+        self._record(DayReopened(aggregate_id=str(self.id), occurred_at=at))
+
+    def skip(self, at: datetime) -> None:
+        """Not closed and passed over (M4-D8, S4.4)."""
+        self._ensure_open()
+        self.status = DayStatus.SKIPPED
+        self._record(DaySkipped(aggregate_id=str(self.id), occurred_at=at))

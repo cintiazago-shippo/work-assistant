@@ -12,10 +12,13 @@ from work_assistant.modules.performance.application.ports import (
     GoalRepository,
 )
 from work_assistant.modules.performance.domain.day import (
+    ChoiceKind,
     DailyReview,
     DailyReviewId,
     DayStatus,
     PlannedTodo,
+    TodoChoice,
+    TopItem,
 )
 from work_assistant.modules.performance.domain.goal import (
     Goal,
@@ -158,6 +161,21 @@ class SqlDailyReviewRepository:
         self._uow.track(review)
         return review
 
+    async def in_range(self, first: date, last: date) -> list[DailyReview]:
+        query = (
+            select(daily_reviews)
+            .where(daily_reviews.c.date >= first, daily_reviews.c.date <= last)
+            .order_by(daily_reviews.c.date.desc())
+        )
+        rows = (await self._session.execute(query)).mappings().all()
+        return [_day_to_domain(r) for r in rows]
+
+    async def closed_after(self, day: date) -> bool:
+        query = select(daily_reviews.c.id).where(
+            daily_reviews.c.date > day, daily_reviews.c.status == DayStatus.CLOSED.value
+        )
+        return (await self._session.execute(query.limit(1))).first() is not None
+
     async def save(self, review: DailyReview, *, expected_version: int | None = None) -> None:
         if expected_version is not None and expected_version != review.version:
             raise ConcurrencyConflict(
@@ -184,6 +202,17 @@ def _day_columns(review: DailyReview) -> dict[str, Any]:
             {"todo_id": p.todo_id, "title": p.title, "priority": p.priority} for p in review.planned
         ],
         "planned_at": review.planned_at,
+        "went_well": review.went_well,
+        "blockers": review.blockers,
+        "energy": review.energy,
+        "top3": [{"title": t.title, "todo_id": t.todo_id} for t in review.top3],
+        "choices": {
+            todo_id: {"kind": c.kind.value, "due": c.due.isoformat() if c.due else None}
+            for todo_id, c in review.choices.items()
+        },
+        "closed_at": review.closed_at,
+        "closing": review.closing,
+        "reopened_at": review.reopened_at,
         "version": review.version,
     }
 
@@ -196,6 +225,19 @@ def _day_to_domain(row: RowMapping) -> DailyReview:
         opened_at=row["opened_at"],
         planned=tuple(PlannedTodo(p["todo_id"], p["title"], p["priority"]) for p in row["planned"]),
         planned_at=row["planned_at"],
+        went_well=row["went_well"],
+        blockers=row["blockers"],
+        energy=row["energy"],
+        top3=tuple(TopItem(t["title"], t.get("todo_id")) for t in row["top3"]),
+        choices={
+            todo_id: TodoChoice(
+                ChoiceKind(c["kind"]), date.fromisoformat(c["due"]) if c.get("due") else None
+            )
+            for todo_id, c in row["choices"].items()
+        },
+        closed_at=row["closed_at"],
+        closing=row["closing"],
+        reopened_at=row["reopened_at"],
         version=row["version"],
     )
 
