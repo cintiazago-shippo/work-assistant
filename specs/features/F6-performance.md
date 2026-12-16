@@ -58,6 +58,9 @@ visible and measurable. Private to me.
 | PRF-FR-15 | P0 | Reviews are stored; history view by day. |
 | PRF-FR-16 | P1 | **Weekly & monthly reports**: trends (throughput, review latency, focus vs meetings, goal completion %), highlights; exportable markdown (e.g. for 1:1s / brag doc). |
 | PRF-FR-17 | P1 | Insights page with charts: outcomes per day, time per section, goal completion rate, carry-over rate. |
+
+Delivery metrics for a period (PRs, tickets and how complex they were), curated and presented to
+someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it instead of repeating them.
 | PRF-FR-18 | P2 | Focus sessions (Pomodoro-like) linked to items; DND during sessions. |
 
 ## Non-functional
