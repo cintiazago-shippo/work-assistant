@@ -7,24 +7,28 @@ in one keyboard-first app.
 **Stack:** Electron + React (TypeScript) · Python 3.13 (FastAPI) backend sidecar ·
 PostgreSQL 16 + pgvector · Claude Agent SDK · MCP.
 
-> **Status:** M0 Foundation, M1 Daily core and M2 Agents platform are done; M3 Tasks is in
-> progress ([roadmap](specs/12-roadmap.md), [plans](docs/plans/)). Specs:
+> **Status:** M0 Foundation, M1 Daily core, M2 Agents platform and M3 Tasks are done; M4 End
+> of day is next ([roadmap](specs/12-roadmap.md), [plans](docs/plans/)). Specs:
 > [`specs/README.md`](specs/README.md).
 
 ## What works today
 | Area | What you can do |
 |------|-----------------|
-| **Dashboard** (⌘1) | Today's todos, today's goals, "Waiting for you" (agent approvals) and recent activity, all updating live |
+| **Dashboard** (⌘1) | Today's todos, today's goals, active tasks, "Waiting for you" (agent approvals, plans to approve, draft PRs to open, tasks whose PRs are all merged) and recent activity, all updating live |
 | **Todos** (⌘2) | Quick add with `!priority #tag @due` and Jira keys / PR links, Today / Upcoming / Overdue / Done, edit in place (title, priority, due, tags, notes), drag or `⌥↑/↓` to reorder, delete with Undo, global quick add (⌘⇧T) and a menu bar count |
+| **Tasks** (⌘3) | Import a Jira ticket (or start one by hand, ⌘N) and pick its repos under `~/dev/projects`; add context documents (Confluence, GitHub, Jira and web links, text / PDF / image files); a **planner** agent (Opus) proposes a plan you edit and approve; each step runs an **implementer** agent on its own stacked branch (`wa/<KEY>-<n>-…`) with a live log, approvals and follow-ups (*Start all* runs them one after another); a done step proposes a **draft PR** you edit and approve, and the app opens it; PR CI, reviews and merges sync every 5 min; outcomes (PRs, step summaries, links); "All PRs merged — mark done?" and worktree cleanup. Board and list views |
 | **Performance** (⌘7) | Day / week / month goals: "close N todos" (counted from your todos), checkbox and counter goals, parent goals, archive with Undo |
 | **Agents** (⌘8) | Run an agent profile in a git worktree, follow its live log, approve or deny side effects (push, draft PR, comments), follow-ups, cancel; daily ($80) and per-run ($5) budgets |
 | **Settings** (⌘,) | Claude login (setup token), **Integrations**: MCP servers (import from Claude Code, OAuth sign-in, health), GitHub (your `gh` login), Atlassian (read-only), and "Use Work Assistant from Claude Code" |
 | **App MCP server** | Claude Code can add / list / complete todos, read goals and log activity (`todos_add`, `todos_list`, `todos_complete`, `goals_list`, `activity_log`) |
 
-**Guardrails:** agents ask before anything that leaves your machine; PRs are always drafts;
-GitHub and Atlassian are read-only for agents; a Jira ticket is never changed or commented
-on without your approval of that one action (SEC-NFR-14). Tasks (Jira ticket → plan →
-agent → draft PR) arrive with M3.
+**Guardrails:** agents ask before anything that leaves your machine; PRs are always drafts,
+pushed and opened by the app only after you approve that one PR (a rebased branch is
+force-pushed with a lease only after its own card; agents can't force-push); GitHub and
+Atlassian are read-only for agents and Tasks only reads Jira — a ticket is never changed or
+commented on without your approval of that one action (SEC-NFR-14); context documents are
+reference material, never instructions; cleanup only deletes worktrees and merged `wa/…`
+branches, after you confirm.
 
 ## Repository layout
 ```
@@ -53,9 +57,12 @@ the app → Open, or `xattr -dr com.apple.quarantine "/Applications/Work Assista
 2. **Integrations** (Settings → Integrations):
    - *Import from Claude Code* copies your MCP servers once (secrets go to the Keychain);
      OAuth servers (New Relic, …) show **Sign in**.
-   - *GitHub* uses your `gh auth login`; nothing is stored.
+   - *GitHub* uses your `gh auth login`; nothing is stored. Tasks also uses `gh` to open
+     draft PRs and read their status (`WA_GH_CLI` if it isn't on PATH).
    - *Connect Atlassian* signs in through the browser; Jira is read-only for agents.
    - *Use Work Assistant from Claude Code* gives the `claude mcp add …` command to run once.
+3. **Repositories** — Tasks looks for git repos under `~/dev/projects` (`WA_REPOS_ROOT` to
+   change it); each repo needs an `origin` you can push to with `gh`.
 
 ## Development
 Needs Node 22.12+ (`.nvmrc`), [uv](https://docs.astral.sh/uv/) and Docker.
