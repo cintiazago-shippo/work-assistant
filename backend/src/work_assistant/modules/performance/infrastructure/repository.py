@@ -4,9 +4,19 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import RowMapping, Select, insert, select, tuple_, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from work_assistant.modules.performance.application.ports import GoalRepository
+from work_assistant.modules.performance.application.ports import (
+    DailyReviewRepository,
+    GoalRepository,
+)
+from work_assistant.modules.performance.domain.day import (
+    DailyReview,
+    DailyReviewId,
+    DayStatus,
+    PlannedTodo,
+)
 from work_assistant.modules.performance.domain.goal import (
     Goal,
     GoalId,
@@ -14,7 +24,7 @@ from work_assistant.modules.performance.domain.goal import (
     GoalStatus,
 )
 from work_assistant.modules.performance.domain.progress import TODO_KINDS, count_closed_todos
-from work_assistant.modules.performance.infrastructure.tables import goals
+from work_assistant.modules.performance.infrastructure.tables import daily_reviews, goals
 from work_assistant.platform.activity.api import ACTIVITY_QUERIES
 from work_assistant.shared_kernel.application.facades import FacadeRegistry
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
@@ -120,6 +130,76 @@ def _to_domain(row: RowMapping) -> Goal:
     )
 
 
+class SqlDailyReviewRepository:
+    def __init__(self, session: AsyncSession, uow: SqlAlchemyUnitOfWork) -> None:
+        self._session = session
+        self._uow = uow
+
+    async def add(self, review: DailyReview) -> None:
+        review.version = 1
+        try:
+            async with self._session.begin_nested():
+                await self._session.execute(
+                    insert(daily_reviews).values(id=review.id.value, **_day_columns(review))
+                )
+        except IntegrityError:
+            raise ConcurrencyConflict(f"{review.date} already has a daily review") from None
+        self._uow.track(review)
+
+    async def by_date(self, day: date) -> DailyReview | None:
+        row = (
+            (await self._session.execute(select(daily_reviews).where(daily_reviews.c.date == day)))
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        review = _day_to_domain(row)
+        self._uow.track(review)
+        return review
+
+    async def save(self, review: DailyReview, *, expected_version: int | None = None) -> None:
+        if expected_version is not None and expected_version != review.version:
+            raise ConcurrencyConflict(
+                f"daily review {review.date} is at version {review.version}, not {expected_version}"
+            )
+        if not review.pending_events:
+            return
+        result = await self._session.execute(
+            update(daily_reviews)
+            .where(daily_reviews.c.id == review.id.value, daily_reviews.c.version == review.version)
+            .values(**{**_day_columns(review), "version": review.version + 1})
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            raise ConcurrencyConflict(f"daily review {review.date} was changed concurrently")
+        review.version += 1
+
+
+def _day_columns(review: DailyReview) -> dict[str, Any]:
+    return {
+        "date": review.date,
+        "status": review.status.value,
+        "opened_at": review.opened_at,
+        "planned": [
+            {"todo_id": p.todo_id, "title": p.title, "priority": p.priority} for p in review.planned
+        ],
+        "planned_at": review.planned_at,
+        "version": review.version,
+    }
+
+
+def _day_to_domain(row: RowMapping) -> DailyReview:
+    return DailyReview(
+        DailyReviewId(row["id"]),
+        date=row["date"],
+        status=DayStatus(row["status"]),
+        opened_at=row["opened_at"],
+        planned=tuple(PlannedTodo(p["todo_id"], p["title"], p["priority"]) for p in row["planned"]),
+        planned_at=row["planned_at"],
+        version=row["version"],
+    )
+
+
 class SqlPerformanceUnitOfWork(SqlAlchemyUnitOfWork):
     """Implements ``PerformanceUnitOfWork``."""
 
@@ -129,6 +209,10 @@ class SqlPerformanceUnitOfWork(SqlAlchemyUnitOfWork):
     @property
     def goals(self) -> GoalRepository:
         return SqlGoalRepository(self.session, self)
+
+    @property
+    def days(self) -> DailyReviewRepository:
+        return SqlDailyReviewRepository(self.session, self)
 
 
 class ActivityTodoCompletions:

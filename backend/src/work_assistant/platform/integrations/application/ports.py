@@ -237,6 +237,9 @@ class PullRequestSummary:
     url: str
     draft: bool
     updated_at: datetime
+    #: From the search API (S4.1); None where a caller didn't ask for them.
+    created_at: datetime | None = None
+    merged_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,6 +320,11 @@ class GitHubGateway(Protocol):
 
     async def review_requests(self) -> list[PullRequestSummary]:
         """Open PRs waiting for my review, newest update first."""
+        ...
+
+    async def search_pull_requests(self, query: str, limit: int = 100) -> list[PullRequestSummary]:
+        """PRs matching a GitHub search query (``is:pr`` is added), newest update first, at
+        most ``limit`` (paged by 100) (S4.1, reused by M3.5)."""
         ...
 
     async def checks(self, owner: str, repo: str, number: int) -> list[Check]:

@@ -74,6 +74,8 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "agents_daily_budget_usd": settings.agents_daily_budget_usd,
             "agents_run_budget_usd": settings.agents_run_budget_usd,
             "repos_root": settings.repos_root,
+            "day_starts_at": settings.day_starts_at,
+            "github_orgs": [o.strip() for o in settings.github_orgs.split(",") if o.strip()],
         }
     )
 

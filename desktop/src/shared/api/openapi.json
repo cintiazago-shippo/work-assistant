@@ -245,6 +245,28 @@
         "title": "AddServerRequest",
         "type": "object"
       },
+      "AgentsSectionResponse": {
+        "properties": {
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/FailedRunResponse"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": ["runs", "cost_usd", "failed"],
+        "title": "AgentsSectionResponse",
+        "type": "object"
+      },
       "AnswerApprovalRequest": {
         "properties": {
           "approved": {
@@ -793,6 +815,167 @@
         "title": "CreateTaskRequest",
         "type": "object"
       },
+      "DayResponse": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedTodoResponse"
+            },
+            "title": "Planned",
+            "type": "array"
+          },
+          "planned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned At"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DaySummaryResponse"
+          }
+        },
+        "required": ["date", "start", "end", "status", "planned_at", "planned", "summary"],
+        "title": "DayResponse",
+        "type": "object"
+      },
+      "DayStatsResponse": {
+        "properties": {
+          "agent_cost_usd": {
+            "title": "Agent Cost Usd",
+            "type": "number"
+          },
+          "agent_failed": {
+            "title": "Agent Failed",
+            "type": "integer"
+          },
+          "agent_runs": {
+            "title": "Agent Runs",
+            "type": "integer"
+          },
+          "goals_hit": {
+            "title": "Goals Hit",
+            "type": "integer"
+          },
+          "goals_total": {
+            "title": "Goals Total",
+            "type": "integer"
+          },
+          "prs_merged": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prs Merged"
+          },
+          "prs_opened": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prs Opened"
+          },
+          "reviews": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviews"
+          },
+          "todos_added": {
+            "title": "Todos Added",
+            "type": "integer"
+          },
+          "todos_done_of_planned": {
+            "title": "Todos Done Of Planned",
+            "type": "integer"
+          },
+          "todos_planned": {
+            "title": "Todos Planned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "todos_done_of_planned",
+          "todos_planned",
+          "todos_added",
+          "goals_hit",
+          "goals_total",
+          "prs_merged",
+          "prs_opened",
+          "reviews",
+          "agent_runs",
+          "agent_cost_usd",
+          "agent_failed"
+        ],
+        "title": "DayStatsResponse",
+        "type": "object"
+      },
+      "DaySummaryResponse": {
+        "properties": {
+          "agents": {
+            "$ref": "#/components/schemas/AgentsSectionResponse"
+          },
+          "github": {
+            "$ref": "#/components/schemas/GitHubSectionResponse"
+          },
+          "goals": {
+            "$ref": "#/components/schemas/GoalsSectionResponse"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/DayStatsResponse"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskGroupResponse"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "todos": {
+            "$ref": "#/components/schemas/TodosSectionResponse"
+          }
+        },
+        "required": ["stats", "todos", "goals", "tasks", "agents", "github"],
+        "title": "DaySummaryResponse",
+        "type": "object"
+      },
       "EditGoalRequest": {
         "description": "Only the fields present change. ``parent_id: null`` removes the roll-up.",
         "properties": {
@@ -1003,6 +1186,32 @@
         "title": "ExternalSystem",
         "type": "string"
       },
+      "FailedRunResponse": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": ["run_id", "summary", "reason"],
+        "title": "FailedRunResponse",
+        "type": "object"
+      },
       "FileType": {
         "enum": ["text", "pdf", "image"],
         "title": "FileType",
@@ -1034,6 +1243,61 @@
         },
         "required": ["text"],
         "title": "FollowUpRequest",
+        "type": "object"
+      },
+      "GitHubSectionResponse": {
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "merged": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequestRowResponse"
+            },
+            "title": "Merged",
+            "type": "array"
+          },
+          "opened": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequestRowResponse"
+            },
+            "title": "Opened",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewRowResponse"
+            },
+            "title": "Reviews",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["status", "reason", "checked_at", "merged", "opened", "reviews"],
+        "title": "GitHubSectionResponse",
         "type": "object"
       },
       "GitHubStatusResponse": {
@@ -1099,6 +1363,36 @@
         },
         "required": ["cli_path", "login", "name", "error", "server"],
         "title": "GitHubStatusResponse",
+        "type": "object"
+      },
+      "GoalItemResponse": {
+        "properties": {
+          "achieved": {
+            "title": "Achieved",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodKind"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["id", "title", "period", "progress", "target", "achieved"],
+        "title": "GoalItemResponse",
         "type": "object"
       },
       "GoalKind": {
@@ -1200,6 +1494,27 @@
         },
         "required": ["day", "week", "month", "goals"],
         "title": "GoalsOverviewResponse",
+        "type": "object"
+      },
+      "GoalsSectionResponse": {
+        "properties": {
+          "achieved_longer": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Achieved Longer",
+            "type": "array"
+          },
+          "day": {
+            "items": {
+              "$ref": "#/components/schemas/GoalItemResponse"
+            },
+            "title": "Day",
+            "type": "array"
+          }
+        },
+        "required": ["day", "achieved_longer"],
+        "title": "GoalsSectionResponse",
         "type": "object"
       },
       "HealthResponse": {
@@ -2171,6 +2486,25 @@
         "title": "PlanStepResponse",
         "type": "object"
       },
+      "PlannedTodoResponse": {
+        "properties": {
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "todo_id": {
+            "title": "Todo Id",
+            "type": "string"
+          }
+        },
+        "required": ["todo_id", "title", "priority"],
+        "title": "PlannedTodoResponse",
+        "type": "object"
+      },
       "PrState": {
         "enum": ["open", "merged", "closed"],
         "title": "PrState",
@@ -2444,6 +2778,34 @@
         "title": "PullRequestResponse",
         "type": "object"
       },
+      "PullRequestRowResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["repo", "number", "title", "url", "at"],
+        "title": "PullRequestRowResponse",
+        "type": "object"
+      },
       "QuickAddRequest": {
         "properties": {
           "text": {
@@ -2575,6 +2937,45 @@
         },
         "required": ["path", "name", "base_branch", "remote", "score", "reasons", "chosen"],
         "title": "RepoResponse",
+        "type": "object"
+      },
+      "ReviewRowResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "states": {
+            "items": {
+              "type": "string"
+            },
+            "title": "States",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["repo", "number", "title", "url", "author", "states", "at"],
+        "title": "ReviewRowResponse",
         "type": "object"
       },
       "ReviewState": {
@@ -3220,6 +3621,55 @@
         "title": "SummaryResponse",
         "type": "object"
       },
+      "TaskEntryResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": ["kind", "summary", "url", "at"],
+        "title": "TaskEntryResponse",
+        "type": "object"
+      },
+      "TaskGroupResponse": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/TaskEntryResponse"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": ["task_id", "entries"],
+        "title": "TaskGroupResponse",
+        "type": "object"
+      },
       "TaskRepoResponse": {
         "properties": {
           "base_branch": {
@@ -3464,6 +3914,29 @@
         "title": "TickRequest",
         "type": "object"
       },
+      "TodoItemResponse": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["id", "title", "priority", "done"],
+        "title": "TodoItemResponse",
+        "type": "object"
+      },
       "TodoList": {
         "properties": {
           "items": {
@@ -3615,6 +4088,50 @@
         },
         "required": ["open_today", "overdue", "done_today"],
         "title": "TodoSummaryResponse",
+        "type": "object"
+      },
+      "TodosSectionResponse": {
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/TodoItemResponse"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "added_done": {
+            "title": "Added Done",
+            "type": "integer"
+          },
+          "done_of_planned": {
+            "title": "Done Of Planned",
+            "type": "integer"
+          },
+          "done_total": {
+            "title": "Done Total",
+            "type": "integer"
+          },
+          "planned": {
+            "title": "Planned",
+            "type": "integer"
+          },
+          "unfinished": {
+            "items": {
+              "$ref": "#/components/schemas/TodoItemResponse"
+            },
+            "title": "Unfinished",
+            "type": "array"
+          }
+        },
+        "required": [
+          "planned",
+          "done_of_planned",
+          "added",
+          "added_done",
+          "done_total",
+          "unfinished"
+        ],
+        "title": "TodosSectionResponse",
         "type": "object"
       },
       "ToolResponse": {
@@ -5556,6 +6073,89 @@
         },
         "summary": "Get Commands",
         "tags": ["mcp_server"]
+      }
+    },
+    "/api/v1/performance/days/today:refresh-github": {
+      "post": {
+        "description": "Read today's GitHub activity again instead of the 10-minute cache.",
+        "operationId": "refreshDayGitHub",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Refresh Github",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}": {
+      "get": {
+        "description": "A work day (04:00 to 04:00 by default) and its summary: todos planned, done and\nadded, goals, tasks, agent runs and GitHub, each with links.",
+        "operationId": "getDay",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Item",
+        "tags": ["performance"]
       }
     },
     "/api/v1/performance/goals": {

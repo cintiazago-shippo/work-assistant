@@ -150,8 +150,14 @@ Status: Draft
   this one. Events: `GoalCreated`, `GoalEdited`, `GoalProgressed` (progress, target, achieved),
   `GoalAchieved` (activity `performance.goal_achieved`, once per crossing), `GoalArchived`,
   `GoalRestored` (Undo of archive, S2.9; automatic goals are recounted on restore).
-- **DailyReview** (AR): `id, date, activity_snapshot, accomplishments_md, blockers_md,
-  ai_suggestions[]{title, rationale, action}, mood/energy (1-5, optional), plan_for_tomorrow[]`.
+- **WorkDay** (VO, S4.1): a date and its boundaries, from `WA_DAY_STARTS_AT` (04:00) to the
+  next day's, in the user's timezone (M4-D6); a boundary inside a DST gap moves to the first
+  valid minute. Goals keep calendar days; the daily review uses work days.
+- **DailyReview** (AR): `id, date (unique), status (open | closed | skipped), opened_at,
+  planned[]{todo_id, title, priority}, planned_at` — the planned snapshot is the Today list
+  when the day is opened (M4-D7). Opened by job `performance.open_day` at the boundary, at
+  backend startup, or by the first request for today. Reflections, energy, suggestions, top 3
+  and the closing snapshot arrive in S4.2/S4.3. Events: `DayOpened` (not an activity entry).
 - **FocusSession** (Entity, P1): start/end, linked item.
 
 ### Platform: Agents

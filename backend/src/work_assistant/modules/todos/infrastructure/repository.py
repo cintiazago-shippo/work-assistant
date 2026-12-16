@@ -71,6 +71,10 @@ class SqlTodoRepository:
         )
         return await self._all(query.order_by(todos.c.completed_at.desc(), todos.c.id.desc()))
 
+    async def created_between(self, start: datetime, end: datetime) -> list[Todo]:
+        query = select(todos).where(_LIVE, todos.c.created_at >= start, todos.c.created_at < end)
+        return await self._all(query.order_by(todos.c.created_at, todos.c.id))
+
     async def last_order_key(self) -> str | None:
         key: str | None = await self._session.scalar(select(func.max(todos.c.order_key)))
         return key

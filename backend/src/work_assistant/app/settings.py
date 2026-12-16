@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     agents_daily_budget_usd: float = Field(default=80.0, gt=0, le=1000)
     #: Default per-run budget for profiles that don't set one.
     agents_run_budget_usd: float = Field(default=5.0, gt=0, le=100)
+    #: When a work day starts, ``HH:MM`` in ``timezone`` (M4-D6): work before it counts for
+    #: the day before.
+    day_starts_at: str = Field(default="04:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    #: GitHub organizations the daily review (and Impact) read, comma-separated (M4-D4).
+    github_orgs: str = "goshippo"
     #: Where Tasks looks for git repositories (decision D3, TSK-FR-02).
     repos_root: Path = Path("~/dev/projects")
     #: The backend executable; ``<it> mcp`` runs the app MCP server's stdio bridge (M2-D18).

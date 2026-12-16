@@ -175,6 +175,38 @@ async def test_gateway_reads_prs_review_requests_and_checks() -> None:
     assert all(r.headers["x-github-api-version"] == "2022-11-28" for r in seen)
 
 
+async def test_s4_1_search_pages_and_reads_created_and_merged_times() -> None:
+    seen: list[httpx2.Request] = []
+
+    def item(n: int) -> dict[str, Any]:
+        return {
+            "number": n,
+            "title": f"PR {n}",
+            "repository_url": "https://api.github.com/repos/goshippo/rating",
+            "user": {"login": "cintia"},
+            "html_url": f"https://github.com/goshippo/rating/pull/{n}",
+            "updated_at": "2026-12-16T15:00:00Z",
+            "created_at": "2026-12-16T10:00:00Z",
+            "pull_request": {"merged_at": "2026-12-16T14:00:00Z" if n % 2 else None},
+        }
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        page = int(request.url.params["page"])
+        numbers = range(1, 101) if page == 1 else range(101, 131)
+        return httpx2.Response(200, json={"total_count": 130, "items": [item(n) for n in numbers]})
+
+    gateway = RestGitHubGateway(StaticGh([TOKEN]), transport=httpx2.MockTransport(handle))
+    found = await gateway.search_pull_requests("author:@me merged:2026-12-16..2026-12-17", 120)
+
+    assert [r.url.params["page"] for r in seen] == ["1", "2"]
+    assert seen[0].url.params["q"] == "is:pr author:@me merged:2026-12-16..2026-12-17"
+    assert len(found) == 120
+    assert found[0].created_at == datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
+    assert found[0].merged_at == datetime(2026, 12, 16, 14, 0, tzinfo=UTC)
+    assert found[1].merged_at is None
+
+
 async def test_gateway_asks_gh_again_after_a_401() -> None:
     gh = StaticGh(["gho_expired", TOKEN])
     gateway = RestGitHubGateway(gh, transport=github_api([]))

@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Integer, String, Table
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from work_assistant.shared_kernel.infrastructure.db import schema_metadata
 
@@ -22,4 +22,18 @@ goals = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),
     Index("ix_goals_period", "period_kind", "period_start"),
+)
+
+# The daily review (S4.1): one row per work day (M4-D6).
+daily_reviews = Table(
+    "daily_reviews",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("date", Date, nullable=False, unique=True),
+    Column("status", String(10), nullable=False),
+    Column("opened_at", DateTime(timezone=True), nullable=False),
+    # [{"todo_id", "title", "priority"}, ...]: the Today list when the day was planned (M4-D7).
+    Column("planned", JSONB, nullable=False),
+    Column("planned_at", DateTime(timezone=True), nullable=False),
+    Column("version", Integer, nullable=False),
 )
