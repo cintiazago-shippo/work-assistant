@@ -1,7 +1,9 @@
-import { Target, TrendingUp } from 'lucide-react'
+import { Moon, Target, TrendingUp } from 'lucide-react'
 
+import { isMac } from '@/shared/lib/platform'
 import type { FeatureModule } from '@/shared/modules/types'
 
+import { EndDayShortcut } from './EndDayShortcut'
 import { GoalsWidget } from './GoalsWidget'
 import { PerformancePage } from './PerformancePage'
 
@@ -21,5 +23,14 @@ export const featureModule: FeatureModule = {
   ],
   quickActions: [
     { id: 'performance.goal', label: 'Add goal', icon: Target, order: 20, to: '/performance' },
+    {
+      id: 'performance.end-day',
+      label: 'End day',
+      icon: Moon,
+      shortcut: isMac() ? '⌘⇧E' : 'Ctrl+Shift+E',
+      order: 90,
+      to: '/performance/review',
+    },
   ],
+  overlays: [EndDayShortcut],
 }

@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
-from work_assistant.modules.todos.api import TODOS
+from work_assistant.modules.todos.api import TODO_COMMANDS, TODOS
 from work_assistant.modules.todos.container import TodosContainer
 from work_assistant.modules.todos.domain.todo import EVENT_TYPES
 from work_assistant.modules.todos.infrastructure.tables import metadata
@@ -48,7 +48,7 @@ class TodosModule(Module[TodosContainer]):
         return EVENT_TYPES
 
     def facades(self, container: TodosContainer) -> Mapping[FacadeKey[Any], object]:
-        return {TODOS: container.todo_queries()}
+        return {TODOS: container.todo_queries(), TODO_COMMANDS: container.todo_commands()}
 
     def jobs(self, container: TodosContainer) -> Sequence[JobDefinition]:
         # Daily at 03:30 in the user's timezone: todos deleted more than a week ago (M1-D10).

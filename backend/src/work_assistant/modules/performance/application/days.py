@@ -20,12 +20,15 @@ from work_assistant.modules.performance.domain.day import (
     DailyReview,
     DayStatus,
     PlannedTodo,
+    TodoChoice,
+    TopItem,
     WorkDay,
 )
 from work_assistant.shared_kernel.application.ports import Clock
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, InvalidValue
 from work_assistant.shared_kernel.domain.values import Period, PeriodKind
 
+Day = date  # for fields next to one named ``date``
 type UowFactory = Callable[[], PerformanceUnitOfWork]
 
 TASK_KINDS = (
@@ -157,6 +160,31 @@ class DaySummary:
 
 
 @dataclass(frozen=True)
+class AfterClose:
+    """Work in the same work day after it was closed (M4-D10)."""
+
+    todos_done: list[TodoItem]
+    merged: list[PullRequestRow]
+    reviews: list[ReviewRow]
+    runs: int
+
+    @property
+    def count(self) -> int:
+        return len(self.todos_done) + len(self.merged) + len(self.reviews) + self.runs
+
+
+@dataclass(frozen=True)
+class Applied:
+    """What closing the day did to my todos (M4-D3) and the top 3 (P4)."""
+
+    moved_tomorrow: int = 0
+    rescheduled: int = 0
+    dropped: int = 0
+    skipped: int = 0
+    top3_created: int = 0
+
+
+@dataclass(frozen=True)
 class DayView:
     date: date
     start: datetime
@@ -165,7 +193,48 @@ class DayView:
     status: str
     planned_at: datetime | None
     planned: list[PlannedTodo]
+    #: Live while the day is open; the closing snapshot once closed (M4-D10).
     summary: DaySummary
+    version: int = 0
+    went_well: str = ""
+    blockers: str = ""
+    energy: int | None = None
+    top3: list[TopItem] = field(default_factory=list)
+    #: Explicit choices for unfinished todos; any other moves to tomorrow (M4-D3).
+    choices: dict[str, TodoChoice] = field(default_factory=dict)
+    #: The next work day's date: where "Move to tomorrow" and typed top-3 items go.
+    tomorrow: Day | None = None
+    closed_at: datetime | None = None
+    reopened_at: datetime | None = None
+    can_reopen: bool = False
+    applied: Applied | None = None
+    after_close: AfterClose | None = None
+
+
+@dataclass(frozen=True)
+class HistoryRow:
+    date: date
+    status: str
+    todos_done_of_planned: int
+    todos_planned: int
+    todos_added: int
+    prs_merged: int | None
+    reviews: int | None
+    energy: int | None
+    went_well: str
+    #: Todos done and agent runs after closing (GitHub shows on the day's review).
+    after_close: int
+
+
+@dataclass(frozen=True)
+class HistoryMonth:
+    month: date  # first day of the month
+    rows: list[HistoryRow]
+    days_closed: int
+    days_skipped: int
+    #: Planned todos done, over the days with a plan (None without any).
+    planned_done_pct: int | None
+    energy_avg: float | None
 
 
 # ----------------------------------------------------------------------------- handlers
@@ -217,7 +286,9 @@ class OpenDayHandler(_DayHandler):
         await self._ensure(self._today().date)
 
 
-class GetDayHandler(_DayHandler):
+class _DayService(_DayHandler):
+    """The day's sources and how they make a summary and a view; the handlers below share it."""
+
     def __init__(
         self,
         *,
@@ -234,26 +305,6 @@ class GetDayHandler(_DayHandler):
         self._github = github
         self._runs = runs
 
-    async def __call__(self, raw_date: str, *, fresh_github: bool = False) -> DayView:
-        today = self._today()
-        day = self._parse(raw_date, today.date)
-        work_day = self._work_day(day)
-        if day == today.date:
-            review: DailyReview | None = await self._ensure(day)
-        else:
-            async with self._uow() as uow:
-                review = await uow.days.by_date(day)
-        summary = await self._summary(work_day, review, fresh_github=fresh_github)
-        return DayView(
-            date=day,
-            start=work_day.start,
-            end=work_day.end,
-            status=review.status.value if review else "none",
-            planned_at=review.planned_at if review else None,
-            planned=list(review.planned) if review else [],
-            summary=summary,
-        )
-
     @staticmethod
     def _parse(raw: str, today: date) -> date:
         if raw == "today":
@@ -267,7 +318,12 @@ class GetDayHandler(_DayHandler):
         return day
 
     async def _summary(
-        self, day: WorkDay, review: DailyReview | None, *, fresh_github: bool
+        self,
+        day: WorkDay,
+        review: DailyReview | None,
+        *,
+        fresh_github: bool = False,
+        with_github: bool = True,
     ) -> DaySummary:
         todos = await self._todos_section(day, review)
         goals = await self._goals_section(day)
@@ -284,7 +340,11 @@ class GetDayHandler(_DayHandler):
         )
         tasks = _task_groups([e for e in entries if e.kind in TASK_KINDS])
         agents = await self._agents_section([e for e in entries if e.kind == RUN_KIND])
-        github = await self._github_section(day, fresh=fresh_github)
+        github = (
+            await self._github_section(day, fresh=fresh_github)
+            if with_github
+            else GitHubSection(status="unavailable", reason="not read for this view")
+        )
         ok = github.status == "ok"
         stats = DayStats(
             todos_done_of_planned=todos.done_of_planned,
@@ -372,6 +432,5 @@ __all__ = [
     "DayConfig",
     "DayStatus",
     "DayView",
-    "GetDayHandler",
     "OpenDayHandler",
 ]

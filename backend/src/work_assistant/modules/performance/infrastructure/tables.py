@@ -1,4 +1,15 @@
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Integer, String, Table
+from sqlalchemy import (
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Table,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from work_assistant.shared_kernel.infrastructure.db import schema_metadata
@@ -35,5 +46,14 @@ daily_reviews = Table(
     # [{"todo_id", "title", "priority"}, ...]: the Today list when the day was planned (M4-D7).
     Column("planned", JSONB, nullable=False),
     Column("planned_at", DateTime(timezone=True), nullable=False),
+    # S4.2: reflections (saved as I type), energy, tomorrow's top 3, todo choices, closing.
+    Column("went_well", Text, nullable=False, server_default=""),
+    Column("blockers", Text, nullable=False, server_default=""),
+    Column("energy", SmallInteger, nullable=True),
+    Column("top3", JSONB, nullable=False, server_default="[]"),  # [{"title", "todo_id"}]
+    Column("choices", JSONB, nullable=False, server_default="{}"),  # {todo_id: {"kind", "date"}}
+    Column("closed_at", DateTime(timezone=True), nullable=True),
+    Column("closing", JSONB, nullable=True),  # the summary when the day closed (M4-D10)
+    Column("reopened_at", DateTime(timezone=True), nullable=True),
     Column("version", Integer, nullable=False),
 )

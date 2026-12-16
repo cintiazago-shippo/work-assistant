@@ -8,17 +8,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from work_assistant.modules.performance.application.days import (
-    DayConfig,
-    GetDayHandler,
-    OpenDayHandler,
-)
+from work_assistant.modules.performance.application.day_review import GetDayHandler
+from work_assistant.modules.performance.application.days import DayConfig, OpenDayHandler
 from work_assistant.modules.performance.application.ports import (
     ActivityRow,
     GitHubDayRows,
     GitHubUnavailable,
     PullRequestRow,
     ReviewRow,
+    TodoChanges,
     TodoRow,
 )
 from work_assistant.modules.performance.domain.day import DailyReview
@@ -61,6 +59,16 @@ class Days:
     async def by_date(self, day: date) -> DailyReview | None:
         return self.store.get(day)
 
+    async def in_range(self, first: date, last: date) -> list[DailyReview]:
+        return sorted(
+            (r for d, r in self.store.items() if first <= d <= last),
+            key=lambda r: r.date,
+            reverse=True,
+        )
+
+    async def closed_after(self, day: date) -> bool:
+        return any(d > day and r.status.value == "closed" for d, r in self.store.items())
+
     async def save(self, review: DailyReview, *, expected_version: int | None = None) -> None:
         self.store[review.date] = review
 
@@ -101,6 +109,9 @@ class Todos:
         self.today: list[TodoRow] = []
         self.done: list[TodoRow] = []
         self.created: list[TodoRow] = []
+        self.rescheduled: list[tuple[list[str], date]] = []
+        self.dropped: list[str] = []
+        self.added: list[TodoRow] = []
 
     async def today_list(self, day: date) -> list[TodoRow]:
         return list(self.today)
@@ -110,6 +121,19 @@ class Todos:
 
     async def created_between(self, start: datetime, end: datetime) -> list[TodoRow]:
         return [t for t in self.created if start <= t.created_at < end]
+
+    async def reschedule(self, ids: Sequence[str], due: date) -> TodoChanges:
+        self.rescheduled.append((list(ids), due))
+        return TodoChanges([i for i in ids if i != "gone"], [i for i in ids if i == "gone"])
+
+    async def drop(self, ids: Sequence[str]) -> TodoChanges:
+        self.dropped.extend(ids)
+        return TodoChanges(list(ids), [])
+
+    async def add(self, title: str, due: date) -> TodoRow:
+        row = TodoRow(f"new-{len(self.added)}", title, "medium", due, NOW, None)
+        self.added.append(row)
+        return row
 
 
 class Activity:
@@ -154,7 +178,10 @@ class World:
         return Uow(self)
 
     def get(self) -> GetDayHandler:
-        return GetDayHandler(
+        return self.handler(GetDayHandler)
+
+    def handler[H: GetDayHandler](self, cls: type[H]) -> H:
+        return cls(
             uow=self.uow,  # type: ignore[arg-type]
             clock=self.clock,
             config=DayConfig(time(4, 0)),

@@ -177,3 +177,89 @@ async def test_past_future_and_bad_dates(client: httpx.AsyncClient) -> None:
     future = await client.get(f"{DAYS}/{date.today() + timedelta(days=3)}")
     assert future.status_code == 422
     assert (await client.get(f"{DAYS}/yesterday")).status_code == 422
+
+
+async def test_m4_d9_patch_saves_with_versions(client: httpx.AsyncClient) -> None:
+    day = await today(client)
+    response = await client.patch(
+        f"{DAYS}/today",
+        json={"went_well": "Planner nailed it", "energy": 4, "top3": [{"title": "Review #418"}]},
+        headers={"If-Match": str(day["version"])},
+    )
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    assert (saved["went_well"], saved["energy"], saved["top3"]) == (
+        "Planner nailed it",
+        4,
+        [{"title": "Review #418", "todo_id": None}],
+    )
+    stale = await client.patch(
+        f"{DAYS}/today", json={"blockers": "x"}, headers={"If-Match": str(day["version"])}
+    )
+    assert stale.status_code == 412
+    cleared = await client.patch(f"{DAYS}/today", json={"energy": None})
+    assert cleared.json()["energy"] is None
+    assert (await client.patch(f"{DAYS}/today", json={"energy": 9})).status_code == 422
+
+
+async def test_m4_d3_close_applies_choices_and_reopen(client: httpx.AsyncClient) -> None:
+    keep = await add_todo(client, "Reply to Ana")
+    drop = await add_todo(client, "Book the dentist")
+    later = await add_todo(client, "Update the runbook")
+    day = await today(client)
+    tomorrow = date.fromisoformat(day["tomorrow"])
+    assert keep not in day["choices"]  # no choice made: it moves to tomorrow
+
+    chosen = await client.put(f"{DAYS}/today/todos/{drop}/choice", json={"kind": "drop"})
+    assert chosen.status_code == 200, chosen.text
+    resched = str(tomorrow + timedelta(days=5))
+    await client.put(
+        f"{DAYS}/today/todos/{later}/choice", json={"kind": "reschedule", "due": resched}
+    )
+    bad = await client.put(f"{DAYS}/today/todos/{later}/choice", json={"kind": "reschedule"})
+    assert bad.status_code == 422
+    await client.patch(f"{DAYS}/today", json={"top3": [{"title": "Write the plan review"}]})
+
+    closed = await client.post(f"{DAYS}/today:close")
+    assert closed.status_code == 200, closed.text
+    body = closed.json()
+    assert body["status"] == "closed"
+    assert body["applied"] == {
+        "moved_tomorrow": 1,
+        "rescheduled": 1,
+        "dropped": 1,
+        "skipped": 0,
+        "top3_created": 1,
+    }
+    assert body["top3"][0]["todo_id"] is not None
+    assert body["can_reopen"] is True
+
+    upcoming = (await client.get("/api/v1/todos", params={"view": "upcoming"})).json()
+    due = {t["title"]: t["due_date"] for t in upcoming["items"]}
+    assert due["Reply to Ana"] == str(tomorrow)
+    assert due["Update the runbook"] == resched
+    assert due["Write the plan review"] == str(tomorrow)
+    assert "Book the dentist" not in due
+
+    activity = (await client.get("/api/v1/activity")).json()
+    assert any(e["kind"] == "performance.day_closed" for e in activity["items"])
+
+    assert (await client.patch(f"{DAYS}/today", json={"went_well": "x"})).status_code == 409
+    reopened = await client.post(f"{DAYS}/today:reopen")
+    assert reopened.json()["status"] == "open"
+
+
+async def test_prf_fr_15_history(client: httpx.AsyncClient) -> None:
+    await client.patch(f"{DAYS}/today", json={"went_well": "Good day", "energy": 5})
+    await client.post(f"{DAYS}/today:close")
+    day = await today(client)
+    month = day["date"][:7]
+
+    response = await client.get(DAYS, params={"month": month})
+
+    assert response.status_code == 200, response.text
+    history = response.json()
+    (row,) = history["rows"]
+    assert (row["status"], row["went_well"], row["energy"]) == ("closed", "Good day", 5)
+    assert (history["days_closed"], history["energy_avg"]) == (1, 5.0)
+    assert (await client.get(DAYS, params={"month": "2026-13"})).status_code == 422
