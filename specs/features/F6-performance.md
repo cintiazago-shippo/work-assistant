@@ -11,6 +11,9 @@ visible and measurable. Private to me.
 - Activity log (`platform/activity`): todos completed, tasks status changes, outcomes (PRs
   opened/merged, docs), reviews submitted, investigations progressed, study sessions,
   agent runs and their cost, manual activity entries (meetings, pairing, interruptions).
+- Todos through the todos module's `TODOS` facade (the Today list, completed and created in a range).
+- GitHub (M4-D4): PRs I merged and opened and reviews I submitted in the day, read-only with
+  my `gh` login in `WA_GITHUB_ORGS` (default `goshippo`).
 - Optional: calendar (meetings vs focus time), focus sessions.
 
 ## Goals
@@ -62,6 +65,27 @@ visible and measurable. Private to me.
 
 Delivery metrics for a period (PRs, tickets and how complex they were), curated and presented to
 someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it instead of repeating them.
+
+### The day and its summary (S4.1, docs/plans/M4-S4.1-day-summary.md)
+- **Work day** 04:00 → 04:00 local (`WA_DAY_STARTS_AT`, M4-D6). The day's record is opened by job
+  `performance.open_day` at the boundary, at backend startup, or by the first request for
+  today; it keeps the **planned snapshot**: the Today list (overdue included) at that moment
+  (M4-D7; S4.4 retakes it when I confirm the start of day). A past day the app has no record
+  of answers with status `none`.
+- **Summary** (each section answers on its own if another source fails):
+  - **Todos**: planned, done of planned, **added** = created in the day and not planned (and
+    how many of those were done), total done, **unfinished** = open todos due on or before
+    the day (overdue included).
+  - **Goals**: the day's goals hit / missed; week and month goals achieved that day.
+  - **Tasks**: `tasks.*` activity grouped by task, with PR links.
+  - **Agents**: runs, cost, failed runs with their reason.
+  - **GitHub**: merged and opened PRs (`merged:` / `created:` searches with the day's exact
+    boundaries and offsets) and my reviews (search `reviewed-by:@me -author:@me` updated in the day,
+    at most 30 PRs, keeping my approve / changes requested / comment reviews submitted in the
+    day). Cached 10 min; `gh` signed out, unreachable or rate-limited → `status:
+    "unavailable"` with the reason, and the stats show no number.
+- **API**: `GET /performance/days/{date|today}` (a future date → 422),
+  `POST /performance/days/today:refresh-github` (skips the cache).
 
 ## Non-functional
 - PRF-NFR-01: Works without LLM (heuristic suggestions) if the user disables AI for this module.

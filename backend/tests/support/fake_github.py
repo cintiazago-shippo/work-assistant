@@ -35,9 +35,13 @@ class FakeGitHubState:
     #: Unknown numbers get an open draft PR with passing CI. ``POST /_test/pulls/{number}``
     #: changes one (no token needed), e.g. ``{"state": "merged"}``.
     pulls: dict[int, dict[str, Any]] = field(default_factory=dict)
+    #: What ``/search/issues`` answers (S4.1), by the query's kind: ``merged`` (is:merged),
+    #: ``reviewed`` (reviewed-by), ``authored`` (anything else); items as GitHub sends them.
+    search: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    queries: list[str] = field(default_factory=list)
 
 
-def build_app(state: FakeGitHubState) -> Any:
+def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per endpoint
     mcp = MCPServer("fake-github")
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
@@ -158,10 +162,23 @@ def build_app(state: FakeGitHubState) -> Any:
         states = pull(int(request.path_params["number"]))["reviews"]
         return JSONResponse(
             [
-                {"user": {"login": f"r{i}"}, "state": st, "submitted_at": "2026-12-16T11:00:00Z"}
+                st
+                if isinstance(st, dict)  # a whole review: {"user", "state", "submitted_at"}
+                else {
+                    "user": {"login": f"r{i}"},
+                    "state": st,
+                    "submitted_at": "2026-12-16T11:00:00Z",
+                }
                 for i, st in enumerate(states)
             ]
         )
+
+    async def search(request: Request) -> Response:
+        q = request.query_params.get("q", "")
+        state.queries.append(q)
+        kind = "merged" if "is:merged" in q else "reviewed" if "reviewed-by" in q else "authored"
+        items = state.search.get(kind, [])
+        return JSONResponse({"total_count": len(items), "items": items})
 
     async def set_pull(request: Request) -> Response:
         number = int(request.path_params["number"])
@@ -179,6 +196,7 @@ def build_app(state: FakeGitHubState) -> Any:
             return await call_next(request)  # type: ignore[no-any-return]
 
     app.router.routes.append(Route("/user", user))
+    app.router.routes.append(Route("/search/issues", search))
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}", issue))
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}/comments", comments))
     app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/files", pull_files))

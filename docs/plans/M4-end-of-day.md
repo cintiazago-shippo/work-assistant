@@ -52,7 +52,7 @@ DSH-FR-07 start-of-day flow), F7 (TOD-FR-06 bulk carry-over), 04 (`day-coach` pr
 ## Design (S4.0, 2026-12-16)
 Boards on the design canvas (row "M4 · End of day"), previews in
 [F6](../../specs/features/F6-performance.md#design-preview-m4): Daily review (updated), Start of
-day, Start of day with yesterday not closed, and History. Waiting for your approval.
+day, Start of day with yesterday not closed, and History. Approved by you on 2026-12-16.
 Details the decisions above didn't fix, shown in the design:
 - The review header shows the day's status ("Open · the day ends at 04:00").
 - Each suggestion shows the facts it rests on as small chips; an added one shows "✓ Day goal for Thursday".

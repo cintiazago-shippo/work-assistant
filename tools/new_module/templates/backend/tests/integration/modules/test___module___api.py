@@ -47,7 +47,9 @@ async def test_create_list_and_get(client: httpx.AsyncClient, db: Database) -> N
     assert fetched.json() == item
     async with db.engine.connect() as conn:
         event_types = (await conn.execute(text("SELECT event_type FROM core.outbox"))).scalars()
-        assert list(event_types) == ["{{Module}}.{{Entity}}Created"]
+        # Other modules write events too (e.g. Performance.DayOpened at startup): keep ours.
+        ours = [t for t in event_types if t.startswith("{{Module}}.")]
+        assert ours == ["{{Module}}.{{Entity}}Created"]
 
 
 async def test_errors_are_problem_details(client: httpx.AsyncClient) -> None:

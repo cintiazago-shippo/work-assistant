@@ -1,22 +1,26 @@
-"""Performance module (F6): goals for the day, week and month. The daily review and
-day-coach arrive in M4."""
+"""Performance module (F6): goals for the day, week and month, and the daily review (M4)."""
 
 from collections.abc import Sequence
 from typing import Any
 
+import structlog
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
 from work_assistant.modules.performance.container import PerformanceContainer
+from work_assistant.modules.performance.domain.day import EVENT_TYPES as DAY_EVENT_TYPES
 from work_assistant.modules.performance.domain.goal import EVENT_TYPES
 from work_assistant.modules.performance.infrastructure.tables import metadata
+from work_assistant.modules.performance.interface.days_router import build_days_router
 from work_assistant.modules.performance.interface.mcp import goal_tools
 from work_assistant.modules.performance.interface.router import build_router
 from work_assistant.platform.activity.api import ActivityRecorded
 from work_assistant.shared_kernel.application.mcp_tools import McpTool
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
-from work_assistant.shared_kernel.module import EventSubscription, Module
+from work_assistant.shared_kernel.module import EventSubscription, JobDefinition, Module
+
+log = structlog.get_logger(__name__)
 
 
 class PerformanceModule(Module[PerformanceContainer]):
@@ -39,11 +43,12 @@ class PerformanceModule(Module[PerformanceContainer]):
                 restore=container.restore_goal(),
                 list_goals=container.list_goals(),
                 get=container.get_goal(),
-            )
+            ),
+            build_days_router(get_day=container.get_day()),
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
-        return EVENT_TYPES
+        return (*EVENT_TYPES, *DAY_EVENT_TYPES)
 
     def event_handlers(self, container: PerformanceContainer) -> Sequence[EventSubscription[Any]]:
         count_todos = container.count_todos()
@@ -52,6 +57,19 @@ class PerformanceModule(Module[PerformanceContainer]):
             await count_todos(event.kind, event.happened_at)
 
         return [EventSubscription(ActivityRecorded, on_activity)]
+
+    def jobs(self, container: PerformanceContainer) -> Sequence[JobDefinition]:
+        # At the day boundary (WA_DAY_STARTS_AT, user's timezone): today's record and its
+        # planned snapshot (M4-D6, D7).
+        start = container.day_config().starts_at
+        cron = f"{start.minute} {start.hour} * * *"
+        return [JobDefinition("performance.open_day", container.open_day(), cron=cron)]
+
+    async def on_startup(self, container: PerformanceContainer) -> None:
+        try:  # the first request opens the day too, so a failure here isn't fatal
+            await container.open_day()()
+        except Exception:
+            log.warning("performance.open_day_failed", exc_info=True)
 
     def mcp_tools(self, container: PerformanceContainer) -> Sequence[McpTool]:
         return goal_tools(list_goals=container.list_goals())

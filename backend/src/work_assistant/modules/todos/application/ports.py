@@ -32,6 +32,11 @@ class TodoRepository(Protocol):
         """Done todos with ``start <= completed_at < end``, latest first."""
         ...
 
+    async def created_between(self, start: datetime, end: datetime) -> list[Todo]:
+        """Todos (open or done, not deleted) with ``start <= created_at < end``, oldest
+        first (S4.1)."""
+        ...
+
     async def last_order_key(self) -> str | None:
         """The largest order key of any todo, deleted ones included."""
         ...

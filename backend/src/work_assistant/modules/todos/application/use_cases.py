@@ -342,6 +342,28 @@ class SummarizeTodosHandler(_Handler):
         )
 
 
+class TodoQueriesHandler(_Handler):
+    """Implements the ``TODOS`` facade (``api.py``): read-only lists for other modules,
+    e.g. the daily review (S4.1)."""
+
+    async def today_list(self, day: date) -> list[TodoView]:
+        async with self._uow() as uow:
+            todos = await uow.todos.open_due_on_or_before(day)
+        return [TodoView.of(t, day) for t in todos]
+
+    async def completed_between(self, start: datetime, end: datetime) -> list[TodoView]:
+        today = self._clock.today()
+        async with self._uow() as uow:
+            todos = await uow.todos.completed_between(start, end)
+        return [TodoView.of(t, today) for t in todos]
+
+    async def created_between(self, start: datetime, end: datetime) -> list[TodoView]:
+        today = self._clock.today()
+        async with self._uow() as uow:
+            todos = await uow.todos.created_between(start, end)
+        return [TodoView.of(t, today) for t in todos]
+
+
 # ------------------------------------------------------------------ jobs
 
 DELETED_RETENTION = timedelta(days=7)

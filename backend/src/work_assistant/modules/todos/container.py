@@ -14,6 +14,7 @@ from work_assistant.modules.todos.application.use_cases import (
     ParseQuickAddHandler,
     PurgeDeletedTodos,
     SummarizeTodosHandler,
+    TodoQueriesHandler,
     TodosConfig,
 )
 from work_assistant.modules.todos.infrastructure.repository import SqlTodosUnitOfWork
@@ -63,4 +64,7 @@ class TodosContainer(containers.DeclarativeContainer):
     )
     purge_deleted = providers.Factory(
         PurgeDeletedTodos, uow=unit_of_work.provider, clock=core.clock, config=config
+    )
+    todo_queries = providers.Singleton(
+        TodoQueriesHandler, uow=unit_of_work.provider, clock=core.clock, config=config
     )

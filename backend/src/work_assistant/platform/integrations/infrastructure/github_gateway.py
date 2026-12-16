@@ -79,31 +79,29 @@ class RestGitHubGateway:
         )
 
     async def review_requests(self) -> list[PullRequestSummary]:
-        data = await self._get(
-            "/search/issues",
-            params={
-                "q": "is:pr is:open review-requested:@me archived:false",
-                "sort": "updated",
-                "order": "desc",
-                "per_page": str(MAX_ITEMS),
-            },
-        )
-        found = []
-        for item in data.get("items", []):
-            owner, repo = item["repository_url"].rsplit("/", 2)[-2:]
-            found.append(
-                PullRequestSummary(
-                    owner=owner,
-                    repo=repo,
-                    number=item["number"],
-                    title=item["title"],
-                    author=(item.get("user") or {}).get("login", ""),
-                    url=item["html_url"],
-                    draft=bool(item.get("draft")),
-                    updated_at=_time(item["updated_at"]),
-                )
+        return await self.search_pull_requests("is:open review-requested:@me archived:false")
+
+    async def search_pull_requests(self, query: str, limit: int = 100) -> list[PullRequestSummary]:
+        q = query if "is:pr" in query.split() else f"is:pr {query}"
+        found: list[PullRequestSummary] = []
+        page = 1
+        while len(found) < limit:
+            data = await self._get(
+                "/search/issues",
+                params={
+                    "q": q,
+                    "sort": "updated",
+                    "order": "desc",
+                    "per_page": str(MAX_ITEMS),
+                    "page": str(page),
+                },
             )
-        return found
+            items = data.get("items", [])
+            found.extend(_summary(item) for item in items)
+            if len(items) < MAX_ITEMS or len(found) >= int(data.get("total_count") or 0):
+                break
+            page += 1
+        return found[:limit]
 
     async def checks(self, owner: str, repo: str, number: int) -> list[Check]:
         pr = await self.pull_request(owner, repo, number)
@@ -228,6 +226,23 @@ class RestGitHubGateway:
             message = _message(response)
             raise GitHubNotConnected(f"GitHub answered {response.status_code}: {message}")
         return response.json()
+
+
+def _summary(item: dict[str, Any]) -> PullRequestSummary:
+    owner, repo = item["repository_url"].rsplit("/", 2)[-2:]
+    merged_at = (item.get("pull_request") or {}).get("merged_at")
+    return PullRequestSummary(
+        owner=owner,
+        repo=repo,
+        number=item["number"],
+        title=item["title"],
+        author=(item.get("user") or {}).get("login", ""),
+        url=item["html_url"],
+        draft=bool(item.get("draft")),
+        updated_at=_time(item["updated_at"]),
+        created_at=_time(item["created_at"]) if item.get("created_at") else None,
+        merged_at=_time(merged_at) if merged_at else None,
+    )
 
 
 def _part(value: str) -> str:

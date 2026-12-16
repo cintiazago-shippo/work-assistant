@@ -2,6 +2,11 @@
 
 from dependency_injector import containers, providers
 
+from work_assistant.modules.performance.application.days import (
+    DayConfig,
+    GetDayHandler,
+    OpenDayHandler,
+)
 from work_assistant.modules.performance.application.use_cases import (
     ArchiveGoalHandler,
     CountTodosForGoals,
@@ -11,6 +16,13 @@ from work_assistant.modules.performance.application.use_cases import (
     ListGoalsHandler,
     RestoreGoalHandler,
     UpdateProgressHandler,
+)
+from work_assistant.modules.performance.domain.day import parse_day_start
+from work_assistant.modules.performance.infrastructure.day_sources import (
+    FacadeDayActivity,
+    FacadeRunReasons,
+    FacadeTodoLists,
+    GitHubDayReader,
 )
 from work_assistant.modules.performance.infrastructure.repository import (
     ActivityTodoCompletions,
@@ -53,4 +65,33 @@ class PerformanceContainer(containers.DeclarativeContainer):
     )
     count_todos = providers.Factory(
         CountTodosForGoals, uow=unit_of_work.provider, clock=core.clock, completions=completions
+    )
+
+    # The day (S4.1).
+    day_config = providers.Singleton(
+        DayConfig,
+        starts_at=providers.Callable(parse_day_start, core.config.provided["day_starts_at"]),
+    )
+    todo_lists = providers.Singleton(FacadeTodoLists, facades=core.facades)
+    day_activity = providers.Singleton(FacadeDayActivity, facades=core.facades)
+    run_reasons = providers.Singleton(FacadeRunReasons, facades=core.facades)
+    github_day = providers.Singleton(
+        GitHubDayReader, facades=core.facades, orgs=core.config.provided["github_orgs"]
+    )
+    open_day = providers.Factory(
+        OpenDayHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        config=day_config,
+        todos=todo_lists,
+    )
+    get_day = providers.Singleton(
+        GetDayHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        config=day_config,
+        todos=todo_lists,
+        activity=day_activity,
+        github=github_day,
+        runs=run_reasons,
     )

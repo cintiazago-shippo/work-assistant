@@ -63,6 +63,8 @@ Deliberately **not** a project manager (that's Tasks).
   `POST /todos:parse` (preview), `GET /todos/summary`, `PATCH /todos/{id}` (If-Match),
   `DELETE /todos/{id}`, `POST /todos/{id}:complete|:reopen|:drop|:restore|:move`
   (`{after_id, before_id}`), `POST /todos:move-overdue-to-today`.
+- **Facade** `TODOS` (`api.py`, S4.1) for other modules, read-only: `today_list(day)` (open
+  todos due on or before the day), `completed_between`, `created_between` (not deleted).
 
 ## Non-functional
 - TOD-NFR-01: Add/check feels instant (optimistic UI, < 50 ms perceived).

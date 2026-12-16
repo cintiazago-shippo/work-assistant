@@ -87,6 +87,11 @@ class FakeRepository:
         ]
         return sorted(found, key=lambda t: t.completed_at or start, reverse=True)
 
+    async def created_between(self, start: datetime, end: datetime) -> list[Todo]:
+        return sorted(
+            (t for t in self._live if start <= t.created_at < end), key=lambda t: t.created_at
+        )
+
     async def last_order_key(self) -> str | None:
         return max((t.order_key for t in self._uow.store.values()), default=None)
 

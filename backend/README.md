@@ -55,6 +55,8 @@ the PRs of tasks in review).
 | `WA_AGENTS_DAILY_BUDGET_USD` / `WA_AGENTS_RUN_BUDGET_USD` | 80 / 5 | Budgets (runs pause / fail) |
 | `WA_CLAUDE_CLI` | `claude` on PATH | Claude Code CLI used by agents |
 | `WA_REPOS_ROOT` | `~/dev/projects` | Where Tasks finds git repositories |
+| `WA_DAY_STARTS_AT` | `04:00` | When a work day starts (daily review); work before it counts for the day before |
+| `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review reads (comma-separated) |
 | `WA_GH_CLI` | `gh` on PATH (or Homebrew's) | GitHub CLI for the GitHub gateway and draft PRs |
 | `WA_GITHUB_API_URL` | `https://api.github.com` | GitHub REST API (tests point it at a fake) |
 | `WA_DATA_DIR` | `~/.work-assistant` | Logs, worktrees, run folders, context files, user agent profiles (`agents/*.yaml`) |

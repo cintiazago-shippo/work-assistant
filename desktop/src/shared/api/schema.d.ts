@@ -593,6 +593,47 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/performance/days/{day}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Item
+     * @description A work day (04:00 to 04:00 by default) and its summary: todos planned, done and
+     *     added, goals, tasks, agent runs and GitHub, each with links.
+     */
+    get: operations['getDay']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/days/today:refresh-github': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Refresh Github
+     * @description Read today's GitHub activity again instead of the 10-minute cache.
+     */
+    post: operations['refreshDayGitHub']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/goals': {
     parameters: {
       query?: never
@@ -1492,6 +1533,15 @@ export interface components {
       /** Url */
       url?: string | null
     }
+    /** AgentsSectionResponse */
+    AgentsSectionResponse: {
+      /** Cost Usd */
+      cost_usd: number
+      /** Failed */
+      failed: components['schemas']['FailedRunResponse'][]
+      /** Runs */
+      runs: number
+    }
     /** AnswerApprovalRequest */
     AnswerApprovalRequest: {
       /** Approved */
@@ -1698,6 +1748,66 @@ export interface components {
       /** Title */
       title?: string | null
     }
+    /** DayResponse */
+    DayResponse: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /**
+       * End
+       * Format: date-time
+       */
+      end: string
+      /** Planned */
+      planned: components['schemas']['PlannedTodoResponse'][]
+      /** Planned At */
+      planned_at: string | null
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string
+      /** Status */
+      status: string
+      summary: components['schemas']['DaySummaryResponse']
+    }
+    /** DayStatsResponse */
+    DayStatsResponse: {
+      /** Agent Cost Usd */
+      agent_cost_usd: number
+      /** Agent Failed */
+      agent_failed: number
+      /** Agent Runs */
+      agent_runs: number
+      /** Goals Hit */
+      goals_hit: number
+      /** Goals Total */
+      goals_total: number
+      /** Prs Merged */
+      prs_merged: number | null
+      /** Prs Opened */
+      prs_opened: number | null
+      /** Reviews */
+      reviews: number | null
+      /** Todos Added */
+      todos_added: number
+      /** Todos Done Of Planned */
+      todos_done_of_planned: number
+      /** Todos Planned */
+      todos_planned: number
+    }
+    /** DaySummaryResponse */
+    DaySummaryResponse: {
+      agents: components['schemas']['AgentsSectionResponse']
+      github: components['schemas']['GitHubSectionResponse']
+      goals: components['schemas']['GoalsSectionResponse']
+      stats: components['schemas']['DayStatsResponse']
+      /** Tasks */
+      tasks: components['schemas']['TaskGroupResponse'][]
+      todos: components['schemas']['TodosSectionResponse']
+    }
     /**
      * EditGoalRequest
      * @description Only the fields present change. ``parent_id: null`` removes the roll-up.
@@ -1770,6 +1880,15 @@ export interface components {
      * @enum {string}
      */
     ExternalSystem: 'jira' | 'github' | 'slack' | 'newrelic' | 'incidentio' | 'confluence' | 'url'
+    /** FailedRunResponse */
+    FailedRunResponse: {
+      /** Reason */
+      reason: string | null
+      /** Run Id */
+      run_id: string
+      /** Summary */
+      summary: string
+    }
     /**
      * FileType
      * @enum {string}
@@ -1781,6 +1900,21 @@ export interface components {
       context_ids?: string[] | null
       /** Text */
       text: string
+    }
+    /** GitHubSectionResponse */
+    GitHubSectionResponse: {
+      /** Checked At */
+      checked_at: string | null
+      /** Merged */
+      merged: components['schemas']['PullRequestRowResponse'][]
+      /** Opened */
+      opened: components['schemas']['PullRequestRowResponse'][]
+      /** Reason */
+      reason: string | null
+      /** Reviews */
+      reviews: components['schemas']['ReviewRowResponse'][]
+      /** Status */
+      status: string
     }
     /** GitHubStatusResponse */
     GitHubStatusResponse: {
@@ -1803,6 +1937,20 @@ export interface components {
       name: string | null
       /** @description The github MCP server, once added */
       server: components['schemas']['McpServerResponse'] | null
+    }
+    /** GoalItemResponse */
+    GoalItemResponse: {
+      /** Achieved */
+      achieved: boolean
+      /** Id */
+      id: string
+      period: components['schemas']['PeriodKind']
+      /** Progress */
+      progress: number
+      /** Target */
+      target: number
+      /** Title */
+      title: string
     }
     /**
      * GoalKind
@@ -1841,6 +1989,13 @@ export interface components {
       goals: components['schemas']['GoalResponse'][]
       month: components['schemas']['PeriodResponse']
       week: components['schemas']['PeriodResponse']
+    }
+    /** GoalsSectionResponse */
+    GoalsSectionResponse: {
+      /** Achieved Longer */
+      achieved_longer: string[]
+      /** Day */
+      day: components['schemas']['GoalItemResponse'][]
     }
     /**
      * GoalStatus
@@ -2122,6 +2277,15 @@ export interface components {
        */
       start: string
     }
+    /** PlannedTodoResponse */
+    PlannedTodoResponse: {
+      /** Priority */
+      priority: string
+      /** Title */
+      title: string
+      /** Todo Id */
+      todo_id: string
+    }
     /** PlanRequest */
     PlanRequest: {
       /** Context Ids */
@@ -2300,6 +2464,22 @@ export interface components {
       /** Url */
       url: string | null
     }
+    /** PullRequestRowResponse */
+    PullRequestRowResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Number */
+      number: number
+      /** Repo */
+      repo: string
+      /** Title */
+      title: string
+      /** Url */
+      url: string
+    }
     /** QuickAddRequest */
     QuickAddRequest: {
       /**
@@ -2352,6 +2532,26 @@ export interface components {
       remote: string | null
       /** Score */
       score: number
+    }
+    /** ReviewRowResponse */
+    ReviewRowResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Author */
+      author: string
+      /** Number */
+      number: number
+      /** Repo */
+      repo: string
+      /** States */
+      states: string[]
+      /** Title */
+      title: string
+      /** Url */
+      url: string
     }
     /**
      * ReviewState
@@ -2595,6 +2795,27 @@ export interface components {
       /** Waiting Approvals */
       waiting_approvals: number
     }
+    /** TaskEntryResponse */
+    TaskEntryResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Kind */
+      kind: string
+      /** Summary */
+      summary: string
+      /** Url */
+      url: string | null
+    }
+    /** TaskGroupResponse */
+    TaskGroupResponse: {
+      /** Entries */
+      entries: components['schemas']['TaskEntryResponse'][]
+      /** Task Id */
+      task_id: string
+    }
     /** TaskRepoResponse */
     TaskRepoResponse: {
       /** Base Branch */
@@ -2696,6 +2917,17 @@ export interface components {
       /** Checked */
       checked: boolean
     }
+    /** TodoItemResponse */
+    TodoItemResponse: {
+      /** Done */
+      done: boolean
+      /** Id */
+      id: string
+      /** Priority */
+      priority: string
+      /** Title */
+      title: string
+    }
     /** TodoList */
     TodoList: {
       /** Items */
@@ -2746,6 +2978,21 @@ export interface components {
      * @enum {string}
      */
     TodoSource: 'mcp'
+    /** TodosSectionResponse */
+    TodosSectionResponse: {
+      /** Added */
+      added: components['schemas']['TodoItemResponse'][]
+      /** Added Done */
+      added_done: number
+      /** Done Of Planned */
+      done_of_planned: number
+      /** Done Total */
+      done_total: number
+      /** Planned */
+      planned: number
+      /** Unfinished */
+      unfinished: components['schemas']['TodoItemResponse'][]
+    }
     /**
      * TodoStatus
      * @enum {string}
@@ -2848,6 +3095,7 @@ export type SchemaActivityPage = components['schemas']['ActivityPage']
 export type SchemaAddLinkRequest = components['schemas']['AddLinkRequest']
 export type SchemaAddOutcomeRequest = components['schemas']['AddOutcomeRequest']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
+export type SchemaAgentsSectionResponse = components['schemas']['AgentsSectionResponse']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
 export type SchemaAppMcpServerResponse = components['schemas']['AppMcpServerResponse']
 export type SchemaAppMcpToolResponse = components['schemas']['AppMcpToolResponse']
@@ -2868,17 +3116,24 @@ export type SchemaContextKind = components['schemas']['ContextKind']
 export type SchemaContextPreviewResponse = components['schemas']['ContextPreviewResponse']
 export type SchemaCreateGoalRequest = components['schemas']['CreateGoalRequest']
 export type SchemaCreateTaskRequest = components['schemas']['CreateTaskRequest']
+export type SchemaDayResponse = components['schemas']['DayResponse']
+export type SchemaDayStatsResponse = components['schemas']['DayStatsResponse']
+export type SchemaDaySummaryResponse = components['schemas']['DaySummaryResponse']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
+export type SchemaFailedRunResponse = components['schemas']['FailedRunResponse']
 export type SchemaFileType = components['schemas']['FileType']
 export type SchemaFollowUpRequest = components['schemas']['FollowUpRequest']
+export type SchemaGitHubSectionResponse = components['schemas']['GitHubSectionResponse']
 export type SchemaGitHubStatusResponse = components['schemas']['GitHubStatusResponse']
+export type SchemaGoalItemResponse = components['schemas']['GoalItemResponse']
 export type SchemaGoalKind = components['schemas']['GoalKind']
 export type SchemaGoalResponse = components['schemas']['GoalResponse']
 export type SchemaGoalsOverviewResponse = components['schemas']['GoalsOverviewResponse']
+export type SchemaGoalsSectionResponse = components['schemas']['GoalsSectionResponse']
 export type SchemaGoalStatus = components['schemas']['GoalStatus']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
@@ -2899,6 +3154,7 @@ export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
 export type SchemaPeriodKind = components['schemas']['PeriodKind']
 export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
+export type SchemaPlannedTodoResponse = components['schemas']['PlannedTodoResponse']
 export type SchemaPlanRequest = components['schemas']['PlanRequest']
 export type SchemaPlanResponse = components['schemas']['PlanResponse']
 export type SchemaPlanStepRequest = components['schemas']['PlanStepRequest']
@@ -2911,11 +3167,13 @@ export type SchemaPrState = components['schemas']['PrState']
 export type SchemaPrStatus = components['schemas']['PrStatus']
 export type SchemaPrSyncResponse = components['schemas']['PrSyncResponse']
 export type SchemaPullRequestResponse = components['schemas']['PullRequestResponse']
+export type SchemaPullRequestRowResponse = components['schemas']['PullRequestRowResponse']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
 export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
+export type SchemaReviewRowResponse = components['schemas']['ReviewRowResponse']
 export type SchemaReviewState = components['schemas']['ReviewState']
 export type SchemaRunDocumentResponse = components['schemas']['RunDocumentResponse']
 export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
@@ -2932,14 +3190,18 @@ export type SchemaStartStepRequest = components['schemas']['StartStepRequest']
 export type SchemaStepRunResponse = components['schemas']['StepRunResponse']
 export type SchemaStepStatus = components['schemas']['StepStatus']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
+export type SchemaTaskEntryResponse = components['schemas']['TaskEntryResponse']
+export type SchemaTaskGroupResponse = components['schemas']['TaskGroupResponse']
 export type SchemaTaskRepoResponse = components['schemas']['TaskRepoResponse']
 export type SchemaTaskResponse = components['schemas']['TaskResponse']
 export type SchemaTaskStatus = components['schemas']['TaskStatus']
 export type SchemaTickRequest = components['schemas']['TickRequest']
+export type SchemaTodoItemResponse = components['schemas']['TodoItemResponse']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
 export type SchemaTodoResponse = components['schemas']['TodoResponse']
 export type SchemaTodoSource = components['schemas']['TodoSource']
+export type SchemaTodosSectionResponse = components['schemas']['TodosSectionResponse']
 export type SchemaTodoStatus = components['schemas']['TodoStatus']
 export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
 export type SchemaToolResponse = components['schemas']['ToolResponse']
@@ -4064,6 +4326,69 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ClaudeCodeCommandsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getDay: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  refreshDayGitHub: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
