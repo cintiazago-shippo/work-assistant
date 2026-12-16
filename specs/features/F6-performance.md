@@ -77,8 +77,20 @@ someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it inste
   100 % and `Performance.GoalProgressed` is emitted.
 
 ## Design preview (M4)
-Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+Design for M4, updated in S4.0 (2026-12-16) after the plan's decisions (`docs/plans/M4-end-of-day.md`, M4-D1…D8, P1…P5): sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds each page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner), row "M4 · End of day".
 
-**Daily review (end of day)** — Day summary, what I did by section, carried-over items, reflections with energy, day-coach suggestions that become todos or goals in one click, tomorrow's top 3 and Close the day (PRF-FR-10 to 14).
+**Daily review** — Performance tabs Goals · Daily review · History (P1); the day's status (open until 04:00, M4-D6); stats with planned vs added todos (M4-D7) and GitHub PRs and reviews (M4-D4); what I did by section with links; **Not finished** with Move to tomorrow / Reschedule… / Drop, applied on close (M4-D3); reflections and energy; the day coach with Regenerate, cost and the facts behind each suggestion, adding a todo for tomorrow or a goal (M4-D1, P2, P3); tomorrow's top 3 (P4); Close the day with what it will apply (P5) (PRF-FR-10 to 15).
 
 ![Daily review (end of day)](images/F6-daily-review.png)
+
+**Start of day** — opens on the first open of the day (M4-D2): yesterday's top 3 and the suggestions I added, overdue todos to move to today (TOD-FR-06), today's todos against my goal (the planned snapshot, M4-D7), today's goals to confirm, and the one-time reminder step (M4-D5) (DSH-FR-07).
+
+![Start of day](images/F6-start-of-day.png)
+
+**Start of day, yesterday not closed** — Close it now or Skip it (M4-D8).
+
+![Start of day, yesterday not closed](images/F6-start-of-day-unclosed.png)
+
+**History** — one row per day: status (open, closed, skipped), todos, what was delivered, suggestions added, energy and what went well; month totals (PRF-FR-15).
+
+![History](images/F6-history.png)
