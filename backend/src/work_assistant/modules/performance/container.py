@@ -2,6 +2,12 @@
 
 from dependency_injector import containers, providers
 
+from work_assistant.modules.performance.application.coach import (
+    AcceptSuggestionHandler,
+    CoachRunFinishedHandler,
+    DismissSuggestionHandler,
+    RunCoachHandler,
+)
 from work_assistant.modules.performance.application.day_review import (
     ChooseTodoHandler,
     CloseDayHandler,
@@ -23,6 +29,7 @@ from work_assistant.modules.performance.application.use_cases import (
 )
 from work_assistant.modules.performance.domain.day import parse_day_start
 from work_assistant.modules.performance.infrastructure.day_sources import (
+    FacadeCoachRuns,
     FacadeDayActivity,
     FacadeRunReasons,
     FacadeTodoLists,
@@ -79,6 +86,7 @@ class PerformanceContainer(containers.DeclarativeContainer):
     todo_lists = providers.Singleton(FacadeTodoLists, facades=core.facades)
     day_activity = providers.Singleton(FacadeDayActivity, facades=core.facades)
     run_reasons = providers.Singleton(FacadeRunReasons, facades=core.facades)
+    coach_runs = providers.Singleton(FacadeCoachRuns, facades=core.facades)
     github_day = providers.Singleton(
         GitHubDayReader, facades=core.facades, orgs=core.config.provided["github_orgs"]
     )
@@ -97,6 +105,7 @@ class PerformanceContainer(containers.DeclarativeContainer):
         activity=day_activity,
         github=github_day,
         runs=run_reasons,
+        coach=coach_runs,
     )
     get_day = providers.Singleton(GetDayHandler, **_sources)
     edit_day = providers.Singleton(EditDayHandler, **_sources)
@@ -104,4 +113,8 @@ class PerformanceContainer(containers.DeclarativeContainer):
     close_day = providers.Singleton(CloseDayHandler, **_sources)
     reopen_day = providers.Singleton(ReopenDayHandler, **_sources)
     list_days = providers.Singleton(ListDaysHandler, **_sources)
+    run_coach = providers.Singleton(RunCoachHandler, **_sources)
+    coach_finished = providers.Singleton(CoachRunFinishedHandler, **_sources)
+    accept_suggestion = providers.Singleton(AcceptSuggestionHandler, **_sources)
+    dismiss_suggestion = providers.Singleton(DismissSuggestionHandler, **_sources)
     del _sources

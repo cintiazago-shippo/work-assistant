@@ -6,6 +6,7 @@ from datetime import date, datetime, time
 
 from work_assistant.modules.performance.application.ports import (
     ActivityRow,
+    CoachRuns,
     DayActivity,
     GitHubDay,
     GitHubUnavailable,
@@ -16,6 +17,7 @@ from work_assistant.modules.performance.application.ports import (
     TodoLists,
     TodoRow,
 )
+from work_assistant.modules.performance.domain.coach import CoachState, Fact, Suggestion
 from work_assistant.modules.performance.domain.day import (
     DailyReview,
     DayStatus,
@@ -42,6 +44,7 @@ TASK_KINDS = (
     "tasks.status_changed",
 )
 RUN_KIND = "agents.run_finished"
+COACH_PROFILE = "day-coach"
 GOAL_KIND = "performance.goal_achieved"
 
 
@@ -209,6 +212,12 @@ class DayView:
     can_reopen: bool = False
     applied: Applied | None = None
     after_close: AfterClose | None = None
+    #: The day coach (S4.3).
+    facts: list[Fact] = field(default_factory=list)
+    suggestions: list[Suggestion] = field(default_factory=list)
+    coach: CoachState = field(default_factory=CoachState)
+    #: Regenerate runs left today (3 runs and $0.20 a day, C3).
+    coach_runs_left: int = 0
 
 
 @dataclass(frozen=True)
@@ -224,6 +233,8 @@ class HistoryRow:
     went_well: str
     #: Todos done and agent runs after closing (GitHub shows on the day's review).
     after_close: int
+    suggestions_added: int = 0
+    suggestions_shown: int = 0
 
 
 @dataclass(frozen=True)
@@ -299,11 +310,13 @@ class _DayService(_DayHandler):
         activity: DayActivity,
         github: GitHubDay,
         runs: RunReasons,
+        coach: CoachRuns | None = None,
     ) -> None:
         super().__init__(uow, clock, config, todos)
         self._activity = activity
         self._github = github
         self._runs = runs
+        self._coach_runs = coach
 
     @staticmethod
     def _parse(raw: str, today: date) -> date:
@@ -339,7 +352,14 @@ class _DayService(_DayHandler):
             ],
         )
         tasks = _task_groups([e for e in entries if e.kind in TASK_KINDS])
-        agents = await self._agents_section([e for e in entries if e.kind == RUN_KIND])
+        # Day-coach runs are about the review itself, not the day's work (C2).
+        agents = await self._agents_section(
+            [
+                e
+                for e in entries
+                if e.kind == RUN_KIND and e.metadata.get("profile") != COACH_PROFILE
+            ]
+        )
         github = (
             await self._github_section(day, fresh=fresh_github)
             if with_github

@@ -52,7 +52,7 @@ class TodoCommands(Protocol):
         """Drop open todos (they can be reopened from Todos); others are skipped."""
         ...
 
-    async def add(self, title: str, due: date) -> TodoView:
+    async def add(self, title: str, due: date, priority: str = "medium") -> TodoView:
         """A todo with this exact title (no quick-add parsing), due on ``due``."""
         ...
 

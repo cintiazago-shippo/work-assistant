@@ -160,8 +160,11 @@ Status: Draft
   list when the day is opened (M4-D7). Opened by job `performance.open_day` at the boundary,
   at backend startup, or by the first request for today. Invariants: edits and choices only
   while open; reopen only until a later day is closed. Events: `DayOpened`, `DayEdited`,
-  `DayClosed` (activity `performance.day_closed`), `DayReopened`, `DaySkipped`. Suggestions
-  arrive in S4.3.
+  `DayClosed` (activity `performance.day_closed`), `DayReopened`, `DaySkipped`.
+  Day coach (S4.3): `facts[]`, `suggestions[]{id, title, why, fact_ids, action (todo | goal),
+  state open | added | dismissed, made}`, `coach{status, source ai | rules, run_id, runs,
+  cost_usd, started_at, note}`; events `CoachStarted`, `SuggestionsProposed`,
+  `SuggestionAccepted` (activity `performance.suggestion_added`), `SuggestionDismissed`.
 - **FocusSession** (Entity, P1): start/end, linked item.
 
 ### Platform: Agents

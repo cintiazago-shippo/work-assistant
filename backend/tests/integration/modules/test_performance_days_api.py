@@ -19,6 +19,34 @@ from work_assistant.app.settings import Settings
 from work_assistant.shared_kernel.infrastructure.db import Database
 
 DAYS = "/api/v1/performance/days"
+# The day coach without AI (S4.3): cites the "no_focus" fact, and one unknown fact.
+SCRIPTED_COACH = """
+id: day-coach
+name: Day coach (scripted)
+description: Test double.
+runtime: scripted
+workspace: none
+prompt: "{{ instructions }}"
+limits: {max_cost_usd: 0.08}
+script:
+  - delay: 0
+  - cost: 0.01
+  - output:
+      suggestions:
+        - title: Block a focus hour tomorrow
+          why: You wrote about pings.
+          facts: [no_focus]
+          action: {type: todo, title: Block a focus hour, priority: high}
+        - title: Plan less
+          why: Made up.
+          facts: [invented]
+          action: {type: goal, title: Plan at most 5 todos}
+        - title: Keep pings for the afternoon
+          why: You wrote about pings.
+          facts: [no_focus]
+          action: {type: goal, title: Pings after 14:00, period: week}
+  - summary: Suggested two things.
+"""
 ME = "cintiazago-shippo"
 
 
@@ -37,6 +65,8 @@ async def app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[FastAPI]:
     monkeypatch.setenv("WA_GH_CLI", str(fake_gh(tmp_path)))
+    (tmp_path / "data" / "agents").mkdir(parents=True)
+    (tmp_path / "data" / "agents" / "day-coach.yaml").write_text(SCRIPTED_COACH)
     application = create_app(
         Settings(
             session_token=SecretStr(TEST_TOKEN),
@@ -155,7 +185,9 @@ async def test_m4_d4_github_merged_opened_and_my_reviews(
     assert [(r["number"], r["author"], r["states"]) for r in github["reviews"]] == [
         (405, "ana", ["APPROVED"])
     ]
-    assert all("org:goshippo org:shippo-labs" in q for q in fake.queries)
+    day_queries = [q for q in fake.queries if "@me" in q and "review-requested" not in q]
+    assert day_queries
+    assert all("org:goshippo org:shippo-labs" in q for q in day_queries)
     stats = response.json()["summary"]["stats"]
     assert (stats["prs_merged"], stats["prs_opened"], stats["reviews"]) == (1, 1, 1)
 
@@ -269,3 +301,53 @@ async def test_prf_fr_15_history(client: httpx.AsyncClient) -> None:
     assert (row["status"], row["went_well"], row["energy"]) == ("closed", "Good day", 5)
     assert (history["days_closed"], history["energy_avg"]) == (1, 5.0)
     assert (await client.get(DAYS, params={"month": "2026-13"})).status_code == 422
+
+
+async def wait_for(client: httpx.AsyncClient, done: Any) -> dict[str, Any]:
+    day: dict[str, Any] = {}
+    for _ in range(100):
+        day = await today(client)
+        if done(day):
+            return day
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"not reached: {day['coach']}")
+
+
+async def test_prf_fr_13_the_day_coach_suggests_from_facts_and_add_makes_them(
+    client: httpx.AsyncClient,
+) -> None:
+    first = await today(client)  # nothing stands out on an empty day: rules, no run
+    assert (first["coach"]["source"], first["coach"]["runs"]) == ("rules", 0)
+    assert first["coach"]["note"] == "Nothing stands out today."
+    await client.patch(f"{DAYS}/today", json={"blockers": "Two incident pings after lunch"})
+
+    ran = await client.post(f"{DAYS}/today/coach:run")
+    assert ran.status_code == 200, ran.text
+    day = await wait_for(client, lambda d: d["coach"]["status"] == "done")
+
+    assert day["coach"]["source"] == "ai"
+    assert [f["id"] for f in day["facts"]] == ["no_focus"]
+    titles = [s["title"] for s in day["suggestions"]]
+    assert titles == [
+        "Block a focus hour tomorrow",
+        "Keep pings for the afternoon",
+    ]  # cited facts only
+    assert day["coach"]["cost_usd"] == 0.01
+    assert day["coach_runs_left"] == 2  # 3 runs a day, and $0.19 is left
+
+    todo, goal = day["suggestions"]
+    added = await client.post(f"{DAYS}/today/suggestions/{todo['id']}:add")
+    assert added.status_code == 200, added.text
+    assert added.json()["suggestions"][0]["state"] == "added"
+    assert added.json()["suggestions"][0]["made"].startswith("Todo for ")
+    upcoming = (await client.get("/api/v1/todos", params={"view": "upcoming"})).json()
+    made = [t for t in upcoming["items"] if t["title"] == "Block a focus hour"]
+    assert [(t["due_date"], t["priority"]) for t in made] == [(day["tomorrow"], "high")]
+
+    week = await client.post(f"{DAYS}/today/suggestions/{goal['id']}:add")
+    assert week.json()["suggestions"][1]["made"].startswith("Goal for the week of")
+    again = await client.post(f"{DAYS}/today/suggestions/{goal['id']}:dismiss")
+    assert again.status_code == 409  # added can't be dismissed
+
+    month = (await client.get(DAYS, params={"month": day["date"][:7]})).json()
+    assert (month["rows"][0]["suggestions_added"], month["rows"][0]["suggestions_shown"]) == (2, 2)

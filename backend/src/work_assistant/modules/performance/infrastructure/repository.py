@@ -11,6 +11,17 @@ from work_assistant.modules.performance.application.ports import (
     DailyReviewRepository,
     GoalRepository,
 )
+from work_assistant.modules.performance.domain.coach import (
+    ActionKind,
+    CoachSource,
+    CoachState,
+    CoachStatus,
+    Fact,
+    FactKind,
+    Suggestion,
+    SuggestionAction,
+    SuggestionState,
+)
 from work_assistant.modules.performance.domain.day import (
     ChoiceKind,
     DailyReview,
@@ -30,7 +41,7 @@ from work_assistant.modules.performance.domain.progress import TODO_KINDS, count
 from work_assistant.modules.performance.infrastructure.tables import daily_reviews, goals
 from work_assistant.platform.activity.api import ACTIVITY_QUERIES
 from work_assistant.shared_kernel.application.facades import FacadeRegistry
-from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
+from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, InvalidValue, NotFound
 from work_assistant.shared_kernel.domain.values import Period, PeriodKind
 from work_assistant.shared_kernel.infrastructure.db import Database
 from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
@@ -149,6 +160,26 @@ class SqlDailyReviewRepository:
             raise ConcurrencyConflict(f"{review.date} already has a daily review") from None
         self._uow.track(review)
 
+    async def by_id(self, review_id: str) -> DailyReview | None:
+        try:
+            parsed = DailyReviewId.parse(review_id)
+        except InvalidValue:
+            return None
+        row = (
+            (
+                await self._session.execute(
+                    select(daily_reviews).where(daily_reviews.c.id == parsed.value)
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return None
+        review = _day_to_domain(row)
+        self._uow.track(review)
+        return review
+
     async def by_date(self, day: date) -> DailyReview | None:
         row = (
             (await self._session.execute(select(daily_reviews).where(daily_reviews.c.date == day)))
@@ -213,8 +244,84 @@ def _day_columns(review: DailyReview) -> dict[str, Any]:
         "closed_at": review.closed_at,
         "closing": review.closing,
         "reopened_at": review.reopened_at,
+        "facts": [
+            {
+                "id": f.id,
+                "kind": f.kind.value,
+                "text": f.text,
+                "chips": list(f.chips),
+                "weight": f.weight,
+            }
+            for f in review.facts
+        ],
+        "suggestions": [_suggestion_json(x) for x in review.suggestions],
+        "coach": _coach_json(review.coach),
         "version": review.version,
     }
+
+
+def _suggestion_json(s: Suggestion) -> dict[str, Any]:
+    a = s.action
+    return {
+        "id": s.id,
+        "title": s.title,
+        "why": s.why,
+        "facts": list(s.fact_ids),
+        "state": s.state.value,
+        "made": s.made,
+        "action": {
+            "kind": a.kind.value,
+            "title": a.title,
+            "priority": a.priority,
+            "period": a.period.value,
+            "target": a.target,
+        },
+    }
+
+
+def _suggestion(raw: dict[str, Any]) -> Suggestion:
+    a = raw["action"]
+    return Suggestion(
+        raw["id"],
+        raw["title"],
+        raw["why"],
+        tuple(raw["facts"]),
+        SuggestionAction(
+            ActionKind(a["kind"]),
+            a["title"],
+            priority=a["priority"],
+            period=PeriodKind(a["period"]),
+            target=a["target"],
+        ),
+        SuggestionState(raw["state"]),
+        raw.get("made"),
+    )
+
+
+def _coach_json(c: CoachState) -> dict[str, Any]:
+    return {
+        "status": c.status.value,
+        "source": c.source.value if c.source else None,
+        "run_id": c.run_id,
+        "runs": c.runs,
+        "cost_usd": c.cost_usd,
+        "started_at": c.started_at.isoformat() if c.started_at else None,
+        "note": c.note,
+    }
+
+
+def _coach(raw: dict[str, Any]) -> CoachState:
+    if not raw:
+        return CoachState()
+    return CoachState(
+        CoachStatus(raw["status"]),
+        CoachSource(raw["source"]) if raw.get("source") else None,
+        raw.get("run_id"),
+        raw.get("runs", 0),
+        raw.get("cost_usd", 0.0),
+        datetime.fromisoformat(raw["started_at"]) if raw.get("started_at") else None,
+        raw.get("note"),
+    )
 
 
 def _day_to_domain(row: RowMapping) -> DailyReview:
@@ -238,6 +345,12 @@ def _day_to_domain(row: RowMapping) -> DailyReview:
         closed_at=row["closed_at"],
         closing=row["closing"],
         reopened_at=row["reopened_at"],
+        facts=tuple(
+            Fact(f["id"], FactKind(f["kind"]), f["text"], tuple(f["chips"]), f["weight"])
+            for f in row["facts"]
+        ),
+        suggestions=tuple(_suggestion(x) for x in row["suggestions"]),
+        coach=_coach(row["coach"]),
         version=row["version"],
     )
 

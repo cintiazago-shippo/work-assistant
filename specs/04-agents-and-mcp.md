@@ -72,7 +72,7 @@ Profiles are data (YAML in `backend/agent_profiles/`, user-overridable in
 | `pr-reviewer` | Reviews | Review a PR diff for correctness, security, style | github (read), fs | AiReview findings |
 | `researcher` | Study | Search the web, fetch & summarize sources | web search/fetch | Sources + summaries |
 | `synthesizer` | Study | Merge source summaries into a study guide | none | Subject summary |
-| `day-coach` | Performance | Analyze activity, suggest improvements | none (data passed in) | Suggestions |
+| `day-coach` | Performance | Turn the day's facts into 3–5 suggestions for tomorrow (S4.3: Sonnet, workspace none, no tools, $0.08 a run; F6 "The day coach") | none (data passed in) | Suggestions citing fact ids |
 
 Agents can spawn **sub-agents** (e.g. `researcher` fans out one sub-agent per source);
 the runtime tracks the tree (`parent_run_id`).

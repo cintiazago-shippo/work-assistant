@@ -405,9 +405,11 @@ class TodoCommandsHandler(_Handler):
             await uow.commit()
         return AppliedChanges(changed, skipped)
 
-    async def add(self, title: str, due: date) -> TodoView:
+    async def add(self, title: str, due: date, priority: str = "medium") -> TodoView:
         """A plain todo (no quick-add parsing: the title is kept as typed)."""
-        quick_add = QuickAdd(title=title, priority=Priority.MEDIUM, tags=(), due_date=due, links=())
+        quick_add = QuickAdd(
+            title=title, priority=Priority(priority), tags=(), due_date=due, links=()
+        )
         async with self._uow() as uow:
             order_key = key_between(await uow.todos.last_order_key(), None)
             todo = Todo.add(quick_add, order_key=order_key, at=self._clock.now())

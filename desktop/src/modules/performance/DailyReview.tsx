@@ -21,6 +21,7 @@ import {
   useRefreshGitHub,
   useReopenDay,
 } from './days'
+import { DayCoach } from './DayCoach'
 import { clockTime, dayTitle, localToday, nextMonday, shiftDay } from './format'
 
 const SAVE_AFTER_MS = 800
@@ -100,22 +101,11 @@ function DayPage({ day, route }: { day: Day; route: string }) {
           {day.status !== 'none' && <Reflections {...fields} />}
         </div>
         <div className="min-w-[300px] flex-[1_1_340px] space-y-4">
-          <section
-            aria-label="Day coach"
-            className={cn(
-              card,
-              'border-indigo-200 bg-indigo-50/40 dark:border-indigo-900 dark:bg-indigo-950/20',
-            )}
-          >
-            <h3 className={cn(sectionTitle, 'text-indigo-700 dark:text-indigo-300')}>
-              Day coach · for tomorrow
-            </h3>
-            <p className="mt-2 text-[13px] text-zinc-600 dark:text-zinc-400">
-              Suggestions from the day's data arrive in the next update.
-            </p>
-          </section>
+          {day.status !== 'none' && <DayCoach day={day} route={route} beforeRun={autosave.flush} />}
           {day.status !== 'none' && <TopThree day={day} {...fields} />}
-          {day.status !== 'none' && <CloseOrReopen day={day} route={route} />}
+          {day.status !== 'none' && (
+            <CloseOrReopen day={day} route={route} beforeClose={autosave.flush} />
+          )}
         </div>
       </div>
     </div>
@@ -444,43 +434,37 @@ function useAutosave(day: Day, route: string) {
   const dirty = useRef<DayChanges>({})
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
-  const flush = () => {
+  const save = async (changes: DayChanges) => {
+    try {
+      return await edit.mutateAsync({ changes, version: version.current })
+    } catch (error) {
+      // Another window saved first: keep what I typed and send it again on top.
+      if (error instanceof ApiError && error.problem.status === 412) {
+        return await edit.mutateAsync({ changes })
+      }
+      throw error
+    }
+  }
+
+  /** Saves what's pending now; resolves once it's stored (e.g. before Regenerate). */
+  const flush = async () => {
+    if (timer.current) clearTimeout(timer.current)
     const changes = dirty.current
     if (Object.keys(changes).length === 0) return
     dirty.current = {}
     setSaved('saving')
-    edit.mutate(
-      { changes, version: version.current },
-      {
-        onSuccess: (next) => {
-          version.current = next.version
-          setSaved('saved')
-        },
-        onError: (error) => {
-          // Another window saved first: keep what I typed and send it again on top.
-          if (error instanceof ApiError && error.problem.status === 412) {
-            edit.mutate(
-              { changes },
-              {
-                onSuccess: (next) => {
-                  version.current = next.version
-                  setSaved('saved')
-                },
-                onError: () => setSaved('error'),
-              },
-            )
-            return
-          }
-          setSaved('error')
-        },
-      },
-    )
+    try {
+      const next = await save(changes)
+      version.current = next.version
+      setSaved('saved')
+    } catch {
+      setSaved('error')
+    }
   }
 
   useEffect(
     () => () => {
-      if (timer.current) clearTimeout(timer.current)
-      flush()
+      void flush()
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- save once on leaving
     [],
@@ -488,10 +472,11 @@ function useAutosave(day: Day, route: string) {
 
   const change = (changes: DayChanges) => {
     dirty.current = { ...dirty.current, ...changes }
+    setSaved('idle')
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(flush, SAVE_AFTER_MS)
+    timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS)
   }
-  return { change, saved }
+  return { change, saved, flush }
 }
 
 function useDraft(day: Day): [Draft, (patch: Partial<Draft>) => void] {
@@ -698,7 +683,16 @@ function closingLine(day: Day): string {
   return parts.length ? parts.join(' · ') : 'Nothing to move'
 }
 
-function CloseOrReopen({ day, route }: { day: Day; route: string }) {
+function CloseOrReopen({
+  day,
+  route,
+  beforeClose,
+}: {
+  day: Day
+  route: string
+  /** Saves pending reflections first: a closed day can't change. */
+  beforeClose: () => Promise<void>
+}) {
   const close = useCloseDay(route)
   const reopen = useReopenDay(route)
   const [confirming, setConfirming] = useState(false)
@@ -734,7 +728,7 @@ function CloseOrReopen({ day, route }: { day: Day; route: string }) {
   const undecided = day.summary.todos.unfinished.filter((t) => !(t.id in day.choices))
   const doClose = () => {
     setConfirming(false)
-    close.mutate()
+    void beforeClose().then(() => close.mutate())
   }
   return (
     <div className="space-y-1.5">

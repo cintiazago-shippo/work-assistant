@@ -10,6 +10,8 @@ export type TopItem = components['schemas']['TopItemModel']
 export type Choice = components['schemas']['ChoiceModel']
 export type ChoiceKind = Choice['kind']
 export type DayChanges = components['schemas']['EditDayRequest']
+export type Suggestion = components['schemas']['SuggestionResponse']
+export type Fact = components['schemas']['FactResponse']
 export type History = components['schemas']['HistoryResponse']
 export type HistoryRow = components['schemas']['HistoryRowResponse']
 
@@ -26,6 +28,8 @@ export function useDay(date: string) {
     queryKey: dayKeys.day(date),
     queryFn: () =>
       unwrap(api().GET('/api/v1/performance/days/{day}', { params: { path: { day: date } } })),
+    // While the day coach writes suggestions, look again until they arrive (S4.3).
+    refetchInterval: (query) => (query.state.data?.coach.status === 'running' ? 1500 : false),
   })
 }
 
@@ -103,5 +107,45 @@ export function useReopenDay(date: string) {
 export function useRefreshGitHub() {
   return useDayMutation('today', () =>
     unwrap(api().POST('/api/v1/performance/days/today:refresh-github')),
+  )
+}
+
+/** *Regenerate* (S4.3): 3 runs and $0.20 a day, then rules. */
+export function useRunCoach(date: string) {
+  return useDayMutation(date, () =>
+    unwrap(
+      api().POST('/api/v1/performance/days/{day}/coach:run', { params: { path: { day: date } } }),
+    ),
+  )
+}
+
+export function useAddSuggestion(date: string) {
+  const queryClient = useQueryClient()
+  const mutation = useDayMutation(date, (id: string) =>
+    unwrap(
+      api().POST('/api/v1/performance/days/{day}/suggestions/{suggestion_id}:add', {
+        params: { path: { day: date, suggestion_id: id } },
+      }),
+    ),
+  )
+  return {
+    ...mutation,
+    mutate: (id: string) =>
+      mutation.mutate(id, {
+        onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: ['todos'] })
+          void queryClient.invalidateQueries({ queryKey: ['performance', 'goals'] })
+        },
+      }),
+  }
+}
+
+export function useDismissSuggestion(date: string) {
+  return useDayMutation(date, (id: string) =>
+    unwrap(
+      api().POST('/api/v1/performance/days/{day}/suggestions/{suggestion_id}:dismiss', {
+        params: { path: { day: date, suggestion_id: id } },
+      }),
+    ),
   )
 }

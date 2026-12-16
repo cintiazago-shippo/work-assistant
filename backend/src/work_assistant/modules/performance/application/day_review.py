@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from work_assistant.modules.performance.application import day_snapshot
+from work_assistant.modules.performance.application.coach import _CoachService, runs_left
 from work_assistant.modules.performance.application.days import (
     RUN_KIND,
     AfterClose,
@@ -15,12 +16,12 @@ from work_assistant.modules.performance.application.days import (
     HistoryMonth,
     HistoryRow,
     TodoItem,
-    _DayService,
 )
 from work_assistant.modules.performance.application.ports import (
     GitHubUnavailable,
     PerformanceUnitOfWork,
 )
+from work_assistant.modules.performance.domain.coach import CoachStatus, SuggestionState
 from work_assistant.modules.performance.domain.day import (
     ChoiceKind,
     DailyReview,
@@ -32,9 +33,14 @@ from work_assistant.modules.performance.domain.day import (
 from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
 
 
-class GetDayHandler(_DayService):
+class GetDayHandler(_CoachService):
     async def __call__(self, raw_date: str, *, fresh_github: bool = False) -> DayView:
         day, review = await self._load(raw_date)
+        if review is not None and review.status is DayStatus.OPEN:
+            review = await self._settle_stale(review)
+            if review.coach.runs == 0 and review.coach.status is CoachStatus.IDLE:
+                # Suggestions come when I first open an open day's review (C4).
+                review = await self._coach(day)
         return await self._view(day, review, fresh_github=fresh_github)
 
     async def _load(self, raw_date: str) -> tuple[date, DailyReview | None]:
@@ -83,6 +89,10 @@ class GetDayHandler(_DayService):
             can_reopen=review.status is DayStatus.CLOSED and not next_closed,
             applied=applied,
             after_close=after,
+            facts=list(review.facts),
+            suggestions=list(review.suggestions),
+            coach=review.coach,
+            coach_runs_left=runs_left(review) if review.status is DayStatus.OPEN else 0,
         )
 
     async def _after_close(
@@ -310,6 +320,8 @@ class ListDaysHandler(GetDayHandler):
             energy=review.energy,
             went_well=review.went_well.strip().splitlines()[0] if review.went_well.strip() else "",
             after_close=after,
+            suggestions_added=sum(s.state is SuggestionState.ADDED for s in review.suggestions),
+            suggestions_shown=len(review.suggestions),
         )
 
 

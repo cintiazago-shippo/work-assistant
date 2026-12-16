@@ -18,7 +18,7 @@ dashboard, an agent run with an approval, integrations, the app MCP server, and 
 Jira import → context documents → planner → approve → _Start all_ (scripted implementer
 commits on stacked branches) → draft PR card → PR opened → In review → Refresh → merged →
 "mark done?" → cleanup, and the end of the day: End day (⌘⇧E) → choices for unfinished
-todos and a reflection → close → History → the moved todo shows up tomorrow. Screenshots land
+todos and a reflection → the day coach's suggestion added as a todo → close → History → the moved todo shows up tomorrow. Screenshots land
 in `out/e2e/`.
 
 ## Layout

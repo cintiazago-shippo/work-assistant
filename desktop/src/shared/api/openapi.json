@@ -695,6 +695,47 @@
         "title": "ClaudeTokenRequest",
         "type": "object"
       },
+      "CoachResponse": {
+        "properties": {
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["status", "source", "runs", "cost_usd", "note"],
+        "title": "CoachResponse",
+        "type": "object"
+      },
       "CommitResponse": {
         "properties": {
           "sha": {
@@ -978,6 +1019,13 @@
             ],
             "title": "Closed At"
           },
+          "coach": {
+            "$ref": "#/components/schemas/CoachResponse"
+          },
+          "coach_runs_left": {
+            "title": "Coach Runs Left",
+            "type": "integer"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -998,6 +1046,13 @@
               }
             ],
             "title": "Energy"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FactResponse"
+            },
+            "title": "Facts",
+            "type": "array"
           },
           "planned": {
             "items": {
@@ -1038,6 +1093,13 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionResponse"
+            },
+            "title": "Suggestions",
+            "type": "array"
           },
           "summary": {
             "$ref": "#/components/schemas/DaySummaryResponse"
@@ -1089,7 +1151,11 @@
           "reopened_at",
           "can_reopen",
           "applied",
-          "after_close"
+          "after_close",
+          "facts",
+          "suggestions",
+          "coach",
+          "coach_runs_left"
         ],
         "title": "DayResponse",
         "type": "object"
@@ -1475,6 +1541,32 @@
         "enum": ["jira", "github", "slack", "newrelic", "incidentio", "confluence", "url"],
         "title": "ExternalSystem",
         "type": "string"
+      },
+      "FactResponse": {
+        "properties": {
+          "chips": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chips",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": ["id", "kind", "text", "chips"],
+        "title": "FactResponse",
+        "type": "object"
       },
       "FailedRunResponse": {
         "properties": {
@@ -1937,6 +2029,14 @@
             "title": "Status",
             "type": "string"
           },
+          "suggestions_added": {
+            "title": "Suggestions Added",
+            "type": "integer"
+          },
+          "suggestions_shown": {
+            "title": "Suggestions Shown",
+            "type": "integer"
+          },
           "todos_added": {
             "title": "Todos Added",
             "type": "integer"
@@ -1964,7 +2064,9 @@
           "reviews",
           "energy",
           "went_well",
-          "after_close"
+          "after_close",
+          "suggestions_added",
+          "suggestions_shown"
         ],
         "title": "HistoryRowResponse",
         "type": "object"
@@ -4013,6 +4115,83 @@
         "enum": ["not_started", "queued", "running", "waiting", "done", "failed", "cancelled"],
         "title": "StepStatus",
         "type": "string"
+      },
+      "SuggestionActionResponse": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodKind"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "title", "priority", "period", "target"],
+        "title": "SuggestionActionResponse",
+        "type": "object"
+      },
+      "SuggestionResponse": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/SuggestionActionResponse"
+          },
+          "fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fact Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": ["id", "title", "why", "fact_ids", "action", "state", "made"],
+        "title": "SuggestionResponse",
+        "type": "object"
       },
       "SummaryResponse": {
         "properties": {
@@ -6728,6 +6907,167 @@
           }
         },
         "summary": "Edit Item",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}/coach:run": {
+      "post": {
+        "description": "*Regenerate*: new suggestions from the day coach (3 runs and $0.20 a day, then rules).",
+        "operationId": "runDayCoach",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Coach",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}/suggestions/{suggestion_id}:add": {
+      "post": {
+        "description": "Turn a suggestion into tomorrow's todo or a goal (PRF-FR-14).",
+        "operationId": "addSuggestion",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "suggestion_id",
+            "required": true,
+            "schema": {
+              "title": "Suggestion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Add",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/days/{day}/suggestions/{suggestion_id}:dismiss": {
+      "post": {
+        "operationId": "dismissSuggestion",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "`YYYY-MM-DD` or `today` (the work day running now)",
+              "title": "Day",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "suggestion_id",
+            "required": true,
+            "schema": {
+              "title": "Suggestion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Dismiss",
         "tags": ["performance"]
       }
     },

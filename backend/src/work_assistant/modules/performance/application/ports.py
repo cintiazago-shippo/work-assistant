@@ -38,6 +38,8 @@ class DailyReviewRepository(Protocol):
 
     async def by_date(self, day: date) -> DailyReview | None: ...
 
+    async def by_id(self, review_id: str) -> DailyReview | None: ...
+
     async def in_range(self, first: date, last: date) -> list[DailyReview]:
         """Records with ``first <= date <= last``, latest first (read-only views)."""
         ...
@@ -94,7 +96,7 @@ class TodoLists(Protocol):
 
     async def drop(self, ids: Sequence[str]) -> TodoChanges: ...
 
-    async def add(self, title: str, due: date) -> TodoRow: ...
+    async def add(self, title: str, due: date, priority: str = "medium") -> TodoRow: ...
 
     async def today_list(self, day: date) -> list[TodoRow]:
         """Open todos due on or before ``day``, in list order."""
@@ -159,6 +161,14 @@ class GitHubUnavailable(Exception):
     """gh signed out, GitHub unreachable or rate-limited: the message says which."""
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewRequestRow:
+    label: str  # "webhooks #418"
+    url: str
+    #: When the PR was opened: how long it has waited for reviews.
+    since: datetime
+
+
 class GitHubDay(Protocol):
     """What I did on GitHub in a time range (adapter over the ``GITHUB`` facade, M4-D4)."""
 
@@ -166,8 +176,38 @@ class GitHubDay(Protocol):
         """Cached for a few minutes unless ``fresh``. Raises ``GitHubUnavailable``."""
         ...
 
+    async def review_requests(self) -> list[ReviewRequestRow]:
+        """Open PRs waiting for my review (cached 10 min). Raises ``GitHubUnavailable``."""
+        ...
+
 
 class RunReasons(Protocol):
     async def reason(self, run_id: str) -> str | None:
         """Why an agent run failed, if the agents platform knows."""
         ...
+
+
+# ----------------------------------------------------------------------------- the coach (S4.3)
+
+
+class CoachUnavailable(Exception):
+    """The day coach can't run now (agents off, no Claude login…): rules make the suggestions."""
+
+
+@dataclass(frozen=True, slots=True)
+class CoachRunResult:
+    #: succeeded | failed | cancelled | interrupted | running…
+    status: str
+    output: Mapping[str, object] | None
+    cost_usd: float
+    reason: str | None
+
+
+class CoachRuns(Protocol):
+    """The ``day-coach`` agent run (adapter over the agents platform's facades)."""
+
+    async def start(self, *, review_id: str, title: str, instructions: str) -> str:
+        """The run's id. Raises ``CoachUnavailable``."""
+        ...
+
+    async def result(self, run_id: str) -> CoachRunResult: ...

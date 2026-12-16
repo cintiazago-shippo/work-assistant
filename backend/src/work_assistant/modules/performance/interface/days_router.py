@@ -6,6 +6,11 @@ from typing import Annotated
 from fastapi import APIRouter, Header, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from work_assistant.modules.performance.application.coach import (
+    AcceptSuggestionHandler,
+    DismissSuggestionHandler,
+    RunCoachHandler,
+)
 from work_assistant.modules.performance.application.day_review import (
     ChooseTodoHandler,
     CloseDayHandler,
@@ -171,6 +176,39 @@ class AfterCloseResponse(_Model):
     count: int
 
 
+class FactResponse(_Model):
+    id: str
+    kind: str
+    text: str
+    chips: list[str]
+
+
+class SuggestionActionResponse(_Model):
+    kind: str  # todo | goal
+    title: str
+    priority: str
+    period: PeriodKind
+    target: int | None
+
+
+class SuggestionResponse(_Model):
+    id: str
+    title: str
+    why: str
+    fact_ids: list[str]
+    action: SuggestionActionResponse
+    state: str  # open | added | dismissed
+    made: str | None
+
+
+class CoachResponse(_Model):
+    status: str  # idle | running | done
+    source: str | None  # ai | rules
+    runs: int
+    cost_usd: float
+    note: str | None
+
+
 class DayResponse(_Model):
     date: date
     start: datetime
@@ -191,6 +229,10 @@ class DayResponse(_Model):
     can_reopen: bool
     applied: AppliedResponse | None
     after_close: AfterCloseResponse | None
+    facts: list[FactResponse]
+    suggestions: list[SuggestionResponse]
+    coach: CoachResponse
+    coach_runs_left: int
 
     @staticmethod
     def of(view: DayView) -> "DayResponse":
@@ -228,6 +270,8 @@ class HistoryRowResponse(_Model):
     energy: int | None
     went_well: str
     after_close: int
+    suggestions_added: int
+    suggestions_shown: int
 
 
 class HistoryResponse(_Model):
@@ -251,6 +295,9 @@ def build_days_router(
     close_day: CloseDayHandler,
     reopen_day: ReopenDayHandler,
     list_days: ListDaysHandler,
+    run_coach: RunCoachHandler,
+    accept_suggestion: AcceptSuggestionHandler,
+    dismiss_suggestion: DismissSuggestionHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -315,5 +362,30 @@ def build_days_router(
     async def reopen(day: DayPath) -> DayResponse:
         """Closed → open, until the next day is closed (P5)."""
         return DayResponse.of(await reopen_day(day))
+
+    @router.post("/days/{day}/coach:run", response_model=DayResponse, operation_id="runDayCoach")
+    async def coach(day: DayPath) -> DayResponse:
+        """*Regenerate*: new suggestions from the day coach (3 runs and $0.20 a day, then rules)."""
+        await run_coach(day)
+        return DayResponse.of(await get_day(day))
+
+    @router.post(
+        "/days/{day}/suggestions/{suggestion_id}:add",
+        response_model=DayResponse,
+        operation_id="addSuggestion",
+    )
+    async def add(day: DayPath, suggestion_id: str) -> DayResponse:
+        """Turn a suggestion into tomorrow's todo or a goal (PRF-FR-14)."""
+        await accept_suggestion(day, suggestion_id)
+        return DayResponse.of(await get_day(day))
+
+    @router.post(
+        "/days/{day}/suggestions/{suggestion_id}:dismiss",
+        response_model=DayResponse,
+        operation_id="dismissSuggestion",
+    )
+    async def dismiss(day: DayPath, suggestion_id: str) -> DayResponse:
+        await dismiss_suggestion(day, suggestion_id)
+        return DayResponse.of(await get_day(day))
 
     return router

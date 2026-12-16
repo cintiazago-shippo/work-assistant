@@ -55,5 +55,9 @@ daily_reviews = Table(
     Column("closed_at", DateTime(timezone=True), nullable=True),
     Column("closing", JSONB, nullable=True),  # the summary when the day closed (M4-D10)
     Column("reopened_at", DateTime(timezone=True), nullable=True),
+    # S4.3: the day coach's facts, suggestions and runs.
+    Column("facts", JSONB, nullable=False, server_default="[]"),
+    Column("suggestions", JSONB, nullable=False, server_default="[]"),
+    Column("coach", JSONB, nullable=False, server_default="{}"),
     Column("version", Integer, nullable=False),
 )

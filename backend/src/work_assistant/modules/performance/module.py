@@ -15,6 +15,7 @@ from work_assistant.modules.performance.interface.days_router import build_days_
 from work_assistant.modules.performance.interface.mcp import goal_tools
 from work_assistant.modules.performance.interface.router import build_router
 from work_assistant.platform.activity.api import ActivityRecorded
+from work_assistant.platform.agents.api import RunFinished
 from work_assistant.shared_kernel.application.mcp_tools import McpTool
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
@@ -51,6 +52,9 @@ class PerformanceModule(Module[PerformanceContainer]):
                 close_day=container.close_day(),
                 reopen_day=container.reopen_day(),
                 list_days=container.list_days(),
+                run_coach=container.run_coach(),
+                accept_suggestion=container.accept_suggestion(),
+                dismiss_suggestion=container.dismiss_suggestion(),
             ),
         ]
 
@@ -60,10 +64,21 @@ class PerformanceModule(Module[PerformanceContainer]):
     def event_handlers(self, container: PerformanceContainer) -> Sequence[EventSubscription[Any]]:
         count_todos = container.count_todos()
 
+        coach_finished = container.coach_finished()
+
         async def on_activity(event: ActivityRecorded) -> None:
             await count_todos(event.kind, event.happened_at)
 
-        return [EventSubscription(ActivityRecorded, on_activity)]
+        async def on_run_finished(event: RunFinished) -> None:
+            owner = event.owner
+            if owner is None or owner.module != "performance" or owner.type != "day":
+                return
+            await coach_finished(owner.id, event.aggregate_id)  # S4.3
+
+        return [
+            EventSubscription(ActivityRecorded, on_activity),
+            EventSubscription(RunFinished, on_run_finished),
+        ]
 
     def jobs(self, container: PerformanceContainer) -> Sequence[JobDefinition]:
         # At the day boundary (WA_DAY_STARTS_AT, user's timezone): today's record and its
