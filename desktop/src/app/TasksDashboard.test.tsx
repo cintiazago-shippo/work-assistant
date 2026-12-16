@@ -51,6 +51,7 @@ beforeEach(() => {
             url: null,
             error: null,
             opened_at: null,
+            rewritten: false,
           },
         },
       ],

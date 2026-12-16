@@ -12,6 +12,7 @@ import { RepoPicker } from './RepoPicker'
 import { ContextTab } from './ContextTab'
 import { PlanTab } from './PlanTab'
 import { ProgressTab } from './ProgressTab'
+import { CleanupDialog, DoneHint } from './PrStatus'
 import { AgentsTab, NotesTab, OutcomesTab } from './TaskTabs'
 
 type TabId = 'plan' | 'progress' | 'agents' | 'outcomes' | 'context' | 'notes'
@@ -44,6 +45,25 @@ function Loaded({ task }: { task: Task }) {
   const picking = params.has('repos')
   const move = useChangeStatus()
   const [moveError, setMoveError] = useState<string | null>(null)
+  // Done or cancelled from here: ask about the worktrees (TSK-FR-14, M3-D34).
+  const [cleanup, setCleanup] = useState(false)
+  const moveTo = (status: Task['status']) => {
+    setMoveError(null)
+    move.mutate(
+      { task, status },
+      {
+        onError: (e) => setMoveError(e.message),
+        onSuccess: (moved) => {
+          if (
+            (status === 'done' || status === 'cancelled') &&
+            !moved.cleaned_up_at &&
+            moved.steps.some((s) => s.run_ids.length > 0)
+          )
+            setCleanup(true)
+        },
+      },
+    )
+  }
 
   const update = (key: string, value: string | null) =>
     setParams(
@@ -81,15 +101,10 @@ function Loaded({ task }: { task: Task }) {
         </nav>
         <div className="flex flex-wrap items-center gap-3">
           <Title task={task} />
-          <MoveMenu
-            task={task}
-            variant="badge"
-            onMove={(status) => {
-              setMoveError(null)
-              move.mutate({ task, status }, { onError: (e) => setMoveError(e.message) })
-            }}
-          />
+          <MoveMenu task={task} variant="badge" onMove={moveTo} />
         </div>
+        <DoneHint task={task} onDone={() => moveTo('done')} />
+        {cleanup && <CleanupDialog task={task} onClose={() => setCleanup(false)} />}
         {moveError && (
           <p role="alert" className="text-xs text-red-600 dark:text-red-400">
             {moveError}

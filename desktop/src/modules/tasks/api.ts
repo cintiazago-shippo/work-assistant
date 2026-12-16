@@ -464,3 +464,56 @@ export function useProposePr() {
     ),
   )
 }
+
+// ----------------------------------------------------------------------------- after the PRs (S3.7)
+
+/** *Refresh*: read the task's open PRs from GitHub now (M3-D4). */
+export function useSyncPrs() {
+  return useTaskMutation((taskId: string) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/prs:sync', { params: { path: { task_id: taskId } } }),
+    ),
+  )
+}
+
+/** My approval of "Retarget #124 to main?" (M3-D32). */
+export function useRetargetPr() {
+  return useTaskMutation(({ taskId, n }: { taskId: string; n: number }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/steps/{n}/pr:retarget', {
+        params: { path: { task_id: taskId, n } },
+      }),
+    ),
+  )
+}
+
+/** *Rebase onto main*: a follow-up to the step's implementer (M3-D33). */
+export function useRebaseStep() {
+  return useTaskMutation(
+    ({ taskId, n, contextIds }: { taskId: string; n: number; contextIds?: string[] }) =>
+      unwrap(
+        api().POST('/api/v1/tasks/{task_id}/steps/{n}:rebase', {
+          params: { path: { task_id: taskId, n } },
+          body: contextIds ? { context_ids: contextIds } : {},
+        }),
+      ),
+  )
+}
+
+/** *Not yet* on "All PRs merged — mark done?". */
+export function useDismissDone() {
+  return useTaskMutation((taskId: string) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}:dismiss-done', { params: { path: { task_id: taskId } } }),
+    ),
+  )
+}
+
+/** After I confirm: its worktrees and merged local branches (TSK-FR-14, M3-D34). */
+export function useCleanUp() {
+  return useTaskMutation((taskId: string) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}:cleanup', { params: { path: { task_id: taskId } } }),
+    ),
+  )
+}

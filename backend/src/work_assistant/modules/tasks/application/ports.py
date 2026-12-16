@@ -7,7 +7,7 @@ from typing import Protocol
 
 from work_assistant.modules.tasks.domain.context import ContextKind
 from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
-from work_assistant.modules.tasks.domain.steps import Commit
+from work_assistant.modules.tasks.domain.steps import Commit, PrSync
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 
@@ -181,6 +181,10 @@ class AgentRuns(Protocol):
 
     async def cancel(self, run_id: str) -> None: ...
 
+    async def discard(self, run_id: str) -> bool:
+        """Remove a finished run's worktree (TSK-FR-14); ``True`` if it had one."""
+        ...
+
     async def finished(self, run_id: str) -> FinishedRun: ...
 
 
@@ -249,8 +253,36 @@ class PullRequests(Protocol):
         ...
 
     async def open(
-        self, repo_path: str, *, head: str, base: str, title: str, body: str
+        self,
+        repo_path: str,
+        *,
+        head: str,
+        base: str,
+        title: str,
+        body: str,
+        force_with_lease: bool = False,
     ) -> OpenedPullRequest:
-        """``git push -u origin <head>`` (never forced), then ``gh pr create --draft``; an
-        open PR for ``head`` is reused. Raises ``InvalidValue`` with git's or gh's reason."""
+        """``git push -u origin <head>``, then ``gh pr create --draft``; an open PR for
+        ``head`` is reused. A rewritten branch is refused unless ``force_with_lease`` (my
+        approval of the force-push card, M3-D33). Raises ``InvalidValue`` with git's or
+        gh's reason."""
         ...
+
+    async def rewritten(self, repo_path: str, head: str) -> bool:
+        """The local branch no longer contains what was pushed (a rebase)."""
+        ...
+
+    async def retarget(self, repo_path: str, number: int, base: str) -> None:
+        """``gh pr edit <number> --base <base>`` (M3-D32, after my approval)."""
+        ...
+
+    async def delete_branch(self, repo_path: str, branch: str) -> bool:
+        """``git branch -d`` a merged local ``wa/…`` branch (M3-D34); ``False`` if git
+        refuses (not merged locally) or it's gone."""
+        ...
+
+
+class PullRequestStatus(Protocol):
+    """GitHub's view of an open PR (S3.7), read with my ``gh`` login."""
+
+    async def read(self, url: str, at: datetime) -> PrSync: ...

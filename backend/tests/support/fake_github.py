@@ -30,6 +30,11 @@ class FakeGitHubState:
     #: The token the fake accepts (change it to make gh's token "expire").
     token: str = TOKEN
     mcp_headers: list[dict[str, str]] = field(default_factory=list)
+    #: Pull requests the REST API serves (S3.7 sync), by number: state (open | closed |
+    #: merged), base, head, ci (success | failure | pending | none), reviews [states].
+    #: Unknown numbers get an open draft PR with passing CI. ``POST /_test/pulls/{number}``
+    #: changes one (no token needed), e.g. ``{"state": "merged"}``.
+    pulls: dict[int, dict[str, Any]] = field(default_factory=dict)
 
 
 def build_app(state: FakeGitHubState) -> Any:
@@ -106,11 +111,68 @@ def build_app(state: FakeGitHubState) -> Any:
             + "</p><ul><li>USPS: SCAN form</li><li>UPS: end of day</li></ul></body></html>"
         )
 
+    def pull(number: int) -> dict[str, Any]:
+        return {
+            "state": "open",
+            "base": "main",
+            "head": f"wa/branch-{number}",
+            "ci": "success",
+            "reviews": [],
+            **state.pulls.get(number, {}),
+        }
+
+    async def pull_request(request: Request) -> Response:
+        number = int(request.path_params["number"])
+        p = pull(number)
+        merged = p["state"] == "merged"
+        return JSONResponse(
+            {
+                "number": number,
+                "title": f"PR {number}",
+                "state": "closed" if merged else p["state"],
+                "merged_at": "2026-12-16T12:00:00Z" if merged else None,
+                "draft": True,
+                "user": {"login": "cintia"},
+                "html_url": f"https://github.com/{request.path_params['owner']}/"
+                f"{request.path_params['repo']}/pull/{number}",
+                "base": {"ref": p["base"]},
+                "head": {"ref": p["head"], "sha": f"sha{number}"},
+                "updated_at": "2026-12-16T12:00:00Z",
+            }
+        )
+
+    async def check_runs(request: Request) -> Response:
+        number = int(request.path_params["sha"].removeprefix("sha") or 0)
+        ci = pull(number)["ci"]
+        if ci == "none":
+            return JSONResponse({"check_runs": []})
+        status, conclusion = ("in_progress", None) if ci == "pending" else ("completed", ci)
+        return JSONResponse(
+            {"check_runs": [{"name": "ci", "status": status, "conclusion": conclusion}]}
+        )
+
+    async def commit_status(request: Request) -> Response:
+        return JSONResponse({"statuses": []})
+
+    async def reviews(request: Request) -> Response:
+        states = pull(int(request.path_params["number"]))["reviews"]
+        return JSONResponse(
+            [
+                {"user": {"login": f"r{i}"}, "state": st, "submitted_at": "2026-12-16T11:00:00Z"}
+                for i, st in enumerate(states)
+            ]
+        )
+
+    async def set_pull(request: Request) -> Response:
+        number = int(request.path_params["number"])
+        state.pulls[number] = {**state.pulls.get(number, {}), **(await request.json())}
+        return JSONResponse(pull(number))
+
     class RequireToken(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next: Any) -> Response:
             if request.url.path.startswith("/mcp"):
                 state.mcp_headers.append(dict(request.headers))
-            if request.url.path.startswith("/pages/"):  # a public web page (S3.4b)
+            if request.url.path.startswith(("/pages/", "/_test/")):  # public page, test control
                 return await call_next(request)  # type: ignore[no-any-return]
             if request.headers.get("authorization") != f"Bearer {state.token}":
                 return JSONResponse({"message": "Bad credentials"}, status_code=401)
@@ -120,6 +182,11 @@ def build_app(state: FakeGitHubState) -> Any:
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}", issue))
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}/comments", comments))
     app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/files", pull_files))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}", pull_request))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/reviews", reviews))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/commits/{sha}/check-runs", check_runs))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/commits/{sha}/status", commit_status))
+    app.router.routes.append(Route("/_test/pulls/{number}", set_pull, methods=["POST"]))
     app.router.routes.append(Route("/repos/{owner}/{repo}/contents/{path:path}", contents))
     app.router.routes.append(Route("/pages/{name}", page))
     app.add_middleware(RequireToken)

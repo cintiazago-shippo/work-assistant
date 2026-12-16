@@ -7,7 +7,13 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
-from work_assistant.platform.agents.api import AGENT_CANCEL, AGENT_MESSAGE, AGENT_RUN, AGENT_RUNS
+from work_assistant.platform.agents.api import (
+    AGENT_CANCEL,
+    AGENT_DISCARD,
+    AGENT_MESSAGE,
+    AGENT_RUN,
+    AGENT_RUNS,
+)
 from work_assistant.platform.agents.container import AgentsContainer
 from work_assistant.platform.agents.domain.events import RunLogged
 from work_assistant.platform.agents.domain.run import EVENT_TYPES
@@ -56,6 +62,7 @@ class AgentsModule(Module[AgentsContainer]):
             AGENT_RUN: container.get_run(),
             AGENT_MESSAGE: container.send_message(),
             AGENT_CANCEL: container.cancel_run(),
+            AGENT_DISCARD: container.discard_workspace(),
         }
 
     async def on_startup(self, container: AgentsContainer) -> None:

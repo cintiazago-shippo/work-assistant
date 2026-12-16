@@ -154,12 +154,10 @@ class StepsService:
         return await self._view(cmd.task_id)
 
     async def start_all(self, cmd: StartAllSteps) -> TaskView:
-        task_id = TaskId.parse(cmd.task_id)
-        async with self._uow() as uow:
-            task = await uow.tasks.get(task_id)
-            first = task.queue_steps(cmd.context_ids, self._clock.now())
-            await uow.tasks.save(task)
-            await uow.commit()
+        first = await self.update_task(
+            TaskId.parse(cmd.task_id),
+            lambda t: t.queue_steps(cmd.context_ids, self._clock.now()),
+        )
         try:
             await self._start(cmd.task_id, first, cmd.context_ids)
         except Exception as error:
@@ -189,7 +187,7 @@ class StepsService:
             task_id=str(task.id),
             title=f"{task.jira_key or task.title} · step {cmd.n} · follow-up",
             instructions=text,
-            repo=_repo(task, cmd.n),
+            repo=step_repo(task, cmd.n),
             branch=step.branch,
             start_point=step.start_point,
             context=context,
@@ -206,11 +204,11 @@ class StepsService:
         the card in *failed* with the reason, to try again."""
         task_id = TaskId.parse(cmd.task_id)
         now = self._clock.now
-        opening = await self._update(
+        opening = await self.update_task(
             task_id, lambda t: t.pr_opening(cmd.n, cmd.title, cmd.body, now())
         )
         async with self._uow() as uow:
-            repo = _repo(await uow.tasks.get(task_id), cmd.n)
+            repo = step_repo(await uow.tasks.get(task_id), cmd.n)
         try:
             opened = await self._prs.open(
                 repo.path,
@@ -218,17 +216,20 @@ class StepsService:
                 base=opening.base,
                 title=opening.title,
                 body=opening.body,
+                force_with_lease=opening.rewritten,
             )
         except Exception as error:
             log.info("tasks.pr_failed", task_id=cmd.task_id, step=cmd.n, error=str(error))
             reason = _why(error) if isinstance(error, DomainError) else str(error)[:300]
-            await self._update(task_id, lambda t: t.pr_failed(cmd.n, reason, now()))
+            await self.update_task(task_id, lambda t: t.pr_failed(cmd.n, reason, now()))
             return await self._view(cmd.task_id)
-        await self._update(task_id, lambda t: t.pr_opened(cmd.n, opened.number, opened.url, now()))
+        await self.update_task(
+            task_id, lambda t: t.pr_opened(cmd.n, opened.number, opened.url, now())
+        )
         return await self._view(cmd.task_id)
 
     async def dismiss_pr(self, task_id: str, n: int) -> TaskView:
-        await self._update(TaskId.parse(task_id), lambda t: t.dismiss_pr(n, self._clock.now()))
+        await self.update_task(TaskId.parse(task_id), lambda t: t.dismiss_pr(n, self._clock.now()))
         return await self._view(task_id)
 
     async def propose_pr(self, task_id: str, n: int) -> TaskView:
@@ -247,12 +248,21 @@ class StepsService:
         step = task.step_run(n)
         if step is None or step.status is not StepStatus.DONE or task.plan is None:
             return False
-        repo = _repo(task, n)
-        base = step.start_point or repo.base_branch or await self._prs.default_branch(repo.path)
+        repo = step_repo(task, n)
+        earlier = step.pr
+        # An open PR keeps the base it has on GitHub now (it may have been retargeted).
+        base = (
+            (earlier.base if earlier and earlier.number else None)
+            or step.start_point
+            or repo.base_branch
+            or await self._prs.default_branch(repo.path)
+        )
         changes = await self._prs.changes(repo.path, step.branch, base)
         if not changes.commits:
             return False
-        earlier = step.pr
+        rewritten = bool(earlier and earlier.number) and await self._prs.rewritten(
+            repo.path, step.branch
+        )
         step_title = task.plan.steps[n - 1].title
         title = _text(output, "pr_title") or (earlier.title if earlier else "")
         body = _text(output, "pr_body") or (earlier.body if earlier else "")
@@ -264,22 +274,24 @@ class StepsService:
             head=step.branch,
             diff_stat=changes.diff_stat,
             commits=changes.commits,
+            sync=earlier.sync if earlier else None,
+            rewritten=rewritten,
         )
-        await self._update(parsed, lambda t: t.propose_pr(n, proposal, self._clock.now()))
+        await self.update_task(parsed, lambda t: t.propose_pr(n, proposal, self._clock.now()))
         return True
 
     async def tick(self, cmd: TickCriterion) -> TaskView:
-        async with self._uow() as uow:
-            task = await uow.tasks.get(TaskId.parse(cmd.task_id))
-            task.tick_criterion(cmd.index, cmd.checked, self._clock.now())
-            await uow.tasks.save(task)
-            await uow.commit()
-        return TaskView.of(task)
+        # Retried: a step's run can save the task at the same moment.
+        await self.update_task(
+            TaskId.parse(cmd.task_id),
+            lambda t: t.tick_criterion(cmd.index, cmd.checked, self._clock.now()),
+        )
+        return await self._view(cmd.task_id)
 
     # ------------------------------------------------------------------ agents' events
 
     async def run_status_changed(self, task_id: str, run_id: str, *, waiting: bool) -> None:
-        await self._update(
+        await self.update_task(
             TaskId.parse(task_id),
             lambda t: t.step_waiting(run_id, waiting, self._clock.now()),
         )
@@ -310,7 +322,7 @@ class StepsService:
         context = await self._context(task, context_ids)
         title = (task.plan.steps[n - 1].title if task.plan else "") or task.title
         instructions = implementer_instructions(task, n, branch, start_point)
-        repo = _repo(task, n)
+        repo = step_repo(task, n)
 
         async def start(reuse_of: str | None) -> str:
             return await self._runs.start_implementer(
@@ -335,7 +347,7 @@ class StepsService:
             run_id = await start(None)
         await self._started(parsed, n, run_id)
 
-    async def _update[T](self, task_id: TaskId, change: Callable[[Task], T]) -> T:
+    async def update_task[T](self, task_id: TaskId, change: Callable[[Task], T]) -> T:
         """Load, change and save the task; again on a concurrent change (a run's end can be
         handled by its event and by the catch-up after starting it at the same time)."""
         for attempt in range(3):
@@ -352,7 +364,7 @@ class StepsService:
         raise AssertionError("unreachable")
 
     async def _started(self, task_id: TaskId, n: int, run_id: str) -> None:
-        await self._update(task_id, lambda t: t.step_started(n, run_id, self._clock.now()))
+        await self.update_task(task_id, lambda t: t.step_started(n, run_id, self._clock.now()))
         # A quick run may have ended before the task knew it was its run.
         state = await self._runs.finished(run_id)
         if state.finished:
@@ -385,7 +397,7 @@ class StepsService:
                 done_step.append(step.n)
             return next_step, context_ids
 
-        next_step, context_ids = await self._update(TaskId.parse(task_id), finish)
+        next_step, context_ids = await self.update_task(TaskId.parse(task_id), finish)
         if done_step:
             # The draft PR card (M3-D29); a problem reading the branch only skips the card.
             try:
@@ -401,14 +413,16 @@ class StepsService:
             await self._stop(task_id, f"step {next_step} couldn't start: {_why(error)}")
 
     async def _stop(self, task_id: str, reason: str) -> None:
-        await self._update(TaskId.parse(task_id), lambda t: t.stop_queue(self._clock.now(), reason))
+        await self.update_task(
+            TaskId.parse(task_id), lambda t: t.stop_queue(self._clock.now(), reason)
+        )
 
     async def _view(self, task_id: str) -> TaskView:
         async with self._uow() as uow:
             return TaskView.of(await uow.tasks.get(TaskId.parse(task_id)))
 
 
-def _repo(task: Task, n: int) -> TaskRepo:
+def step_repo(task: Task, n: int) -> TaskRepo:
     plan = task.plan
     path = plan.steps[n - 1].repo_path if plan else ""
     for repo in task.repos:

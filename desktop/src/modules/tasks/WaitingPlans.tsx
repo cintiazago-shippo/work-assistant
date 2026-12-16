@@ -1,4 +1,4 @@
-import { GitPullRequest, ListChecks } from 'lucide-react'
+import { GitMerge, GitPullRequest, ListChecks } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { useTasks } from './api'
@@ -22,8 +22,25 @@ export function WaitingPlans() {
     .slice()
     .sort(byUpdated)
     .flatMap((task) => prReady(task).map((step) => ({ task, step })))
+  const done = (tasks.data ?? []).filter((t) => t.done_suggested).sort(byUpdated)
   return (
     <>
+      {done.map((task) => (
+        <li
+          key={`${task.id}-done`}
+          className="rounded-lg border border-violet-200 bg-violet-50/60 px-3 py-2 dark:border-violet-900 dark:bg-violet-950/30"
+        >
+          <Link to={`/tasks/${task.id}`} className="group flex items-start gap-2">
+            <GitMerge className="mt-0.5 size-4 shrink-0 text-violet-600" aria-hidden />
+            <span className="min-w-0">
+              <span className="block font-medium group-hover:underline">
+                All PRs merged — mark done? · {task.jira?.key ?? task.title}
+              </span>
+              <span className="block truncate text-xs text-zinc-500">{task.title}</span>
+            </span>
+          </Link>
+        </li>
+      ))}
       {prs.map(({ task, step }) => (
         <li
           key={`${task.id}-${step.n}`}

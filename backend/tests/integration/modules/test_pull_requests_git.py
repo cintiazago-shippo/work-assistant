@@ -89,3 +89,52 @@ async def test_failures_say_why(repo: tuple[Path, Path, Path]) -> None:
         await prs.open(str(path), head="wa/CET-88-1-keys", base="main", title="t", body="")
     with pytest.raises(InvalidValue, match="git push failed"):
         await prs.open(str(path), head="wa/nope", base="main", title="t", body="")
+
+
+def remote_sha(bare: Path, branch: str) -> str:
+    done = subprocess.run(  # noqa: S603
+        ["git", "rev-parse", branch],  # noqa: S607
+        cwd=bare,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+async def test_m3_d33_a_rebased_branch_is_pushed_only_with_force_with_lease(
+    repo: tuple[Path, Path, Path],
+) -> None:
+    path, bare, gh = repo
+    prs = GitPullRequests({"WA_GH_CLI": str(gh), "PATH": "/usr/bin:/bin"})
+    await prs.open(str(path), head="wa/CET-88-2-warm", base="main", title="t", body="")
+    assert not await prs.rewritten(str(path), "wa/CET-88-2-warm")
+
+    # Rebase step 2 onto main, dropping step 1's commit.
+    git(path, "checkout", "-q", "wa/CET-88-2-warm")
+    git(path, "rebase", "-q", "--onto", "main", "wa/CET-88-1-keys")
+    git(path, "checkout", "-q", "main")
+    assert await prs.rewritten(str(path), "wa/CET-88-2-warm")
+
+    with pytest.raises(InvalidValue, match="was rewritten"):
+        await prs.open(str(path), head="wa/CET-88-2-warm", base="main", title="t", body="")
+    await prs.open(
+        str(path), head="wa/CET-88-2-warm", base="main", title="t", body="", force_with_lease=True
+    )
+    local = await asyncio.to_thread(remote_sha, path, "wa/CET-88-2-warm")
+    assert await asyncio.to_thread(remote_sha, bare, "wa/CET-88-2-warm") == local
+
+
+async def test_m3_d32_retarget_and_m3_d34_delete_merged_branches(
+    repo: tuple[Path, Path, Path],
+) -> None:
+    path, _, gh = repo
+    prs = GitPullRequests({"WA_GH_CLI": str(gh), "PATH": "/usr/bin:/bin"})
+    await prs.retarget(str(path), 124, "main")
+    assert "pr edit 124 --base main" in (gh.parent / "gh.log").read_text()
+
+    # Not merged into the checked-out branch: git branch -d refuses it.
+    assert not await prs.delete_branch(str(path), "wa/CET-88-1-keys")
+    git(path, "merge", "-q", "--ff-only", "wa/CET-88-1-keys")
+    assert await prs.delete_branch(str(path), "wa/CET-88-1-keys")
+    assert not await prs.delete_branch(str(path), "main")  # never a non-step branch

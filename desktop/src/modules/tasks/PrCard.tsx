@@ -12,6 +12,7 @@ import {
   useOpenPr,
   useProposePr,
 } from './api'
+import { AfterMerge, PrBadges } from './PrStatus'
 
 const FIELD =
   'w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-[13px] outline-none focus:border-indigo-500 dark:border-zinc-700'
@@ -21,39 +22,59 @@ const FIELD =
  * body editable, base branch, diff stat and commits — then the open PR. Each *Approve*
  * opens this one PR: the app pushes the step's branch and runs `gh pr create --draft`.
  */
-export function StepPr({ task, run }: { task: Task; run: StepRun }) {
+export function StepPr({
+  task,
+  run,
+  contextIds,
+}: {
+  task: Task
+  run: StepRun
+  contextIds?: string[]
+}) {
   const pr = run.pr
   const propose = useProposePr()
   if (run.status !== 'done') return null
-  if (pr?.status === 'proposed' || pr?.status === 'failed' || pr?.status === 'opening') {
+  const closedTask = task.status === 'done' || task.status === 'cancelled'
+  if (closedTask && !pr?.number) return null // a finished task opens no new PRs
+  if (
+    !closedTask &&
+    (pr?.status === 'proposed' || pr?.status === 'failed' || pr?.status === 'opening')
+  ) {
     return <PrCard key={`${pr.head}-${pr.status}`} task={task} n={run.n} pr={pr} />
   }
+  const closed = pr?.sync?.state === 'merged' || pr?.sync?.state === 'closed'
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      {pr?.number && pr.url && (
-        <a
-          href={pr.url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-        >
-          <GitPullRequest className="size-3.5" aria-hidden />#{pr.number} · Draft
-          <ExternalLink className="size-3" aria-hidden />
-        </a>
-      )}
-      <Button
-        variant="ghost"
-        className="h-6 px-2 text-xs"
-        disabled={propose.isPending}
-        onClick={() => propose.mutate({ taskId: task.id, n: run.n })}
-      >
-        {pr?.number ? 'Push new commits' : 'Open PR'}
-      </Button>
-      {propose.isError && (
-        <span role="alert" className="text-red-600 dark:text-red-400">
-          {propose.error.message}
-        </span>
-      )}
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {pr?.number && pr.url && (
+          <a
+            href={pr.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+          >
+            <GitPullRequest className="size-3.5" aria-hidden />#{pr.number}
+            <ExternalLink className="size-3" aria-hidden />
+          </a>
+        )}
+        {pr?.number && <PrBadges pr={pr} />}
+        {!closed && (
+          <Button
+            variant="ghost"
+            className="h-6 px-2 text-xs"
+            disabled={propose.isPending}
+            onClick={() => propose.mutate({ taskId: task.id, n: run.n })}
+          >
+            {pr?.number ? 'Push new commits' : 'Open PR'}
+          </Button>
+        )}
+        {propose.isError && (
+          <span role="alert" className="text-red-600 dark:text-red-400">
+            {propose.error.message}
+          </span>
+        )}
+      </div>
+      <AfterMerge task={task} run={run} contextIds={contextIds} />
     </div>
   )
 }
@@ -77,7 +98,11 @@ function PrCard({ task, n, pr }: { task: Task; n: number; pr: PullRequest }) {
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
         <GitPullRequest className="size-3.5" aria-hidden />
-        {update ? `Push the new commits to #${pr.number}?` : 'Open a draft PR?'}
+        {pr.rewritten
+          ? `Force-push the rebased branch to #${pr.number}?`
+          : update
+            ? `Push the new commits to #${pr.number}?`
+            : 'Open a draft PR?'}
       </p>
       {!update && (
         <>
@@ -117,6 +142,12 @@ function PrCard({ task, n, pr }: { task: Task; n: number; pr: PullRequest }) {
           </pre>
         )}
       </details>
+      {pr.rewritten && (
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          The branch was rebased, so it replaces what&apos;s on GitHub (with a lease: only if nobody
+          pushed to it since).
+        </p>
+      )}
       {waitsFor !== null && (
         <p className="text-xs text-zinc-600 dark:text-zinc-400">
           Open step {waitsFor}&apos;s PR first: this one targets its branch.
@@ -144,11 +175,13 @@ function PrCard({ task, n, pr }: { task: Task; n: number; pr: PullRequest }) {
         >
           {opening
             ? 'Opening…'
-            : update
-              ? `Approve and push to #${pr.number}`
-              : pr.status === 'failed'
-                ? 'Try again'
-                : 'Approve and open draft PR'}
+            : pr.rewritten
+              ? `Approve force-push to #${pr.number}`
+              : update
+                ? `Approve and push to #${pr.number}`
+                : pr.status === 'failed'
+                  ? 'Try again'
+                  : 'Approve and open draft PR'}
         </Button>
       </div>
     </section>

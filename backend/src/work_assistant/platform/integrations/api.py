@@ -23,6 +23,7 @@ from work_assistant.platform.integrations.application.ports import (
     JiraNotConnected,
     PullRequest,
     PullRequestSummary,
+    Review,
     WebPage,
     WebPages,
 )
@@ -63,6 +64,7 @@ __all__ = [
     "PullRequestSummary",
     "ResolvedServer",
     "ResolvedServers",
+    "Review",
     "ServerSummary",
     "WebPage",
     "WebPages",

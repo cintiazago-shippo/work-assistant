@@ -23,6 +23,7 @@ from work_assistant.modules.tasks.application.steps import (
     StepsService,
     TickCriterion,
 )
+from work_assistant.modules.tasks.application.sync import PrSyncService, RebaseStep
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
@@ -66,8 +67,12 @@ from work_assistant.modules.tasks.domain.plan import (
 )
 from work_assistant.modules.tasks.domain.repos import MAX_REPOS_PER_TASK
 from work_assistant.modules.tasks.domain.steps import (
+    CiState,
+    PrState,
     PrStatus,
+    PrSync,
     PullRequestProposal,
+    ReviewState,
     StepRun,
     StepStatus,
 )
@@ -171,6 +176,10 @@ class PullRequestResponse(BaseModel):
     url: str | None
     error: str | None
     opened_at: datetime | None
+    #: The branch was rebased: approving force-pushes it with a lease (M3-D33).
+    rewritten: bool = False
+    #: GitHub's view, once open (S3.7).
+    sync: "PrSyncResponse | None" = None
 
     @staticmethod
     def of(pr: PullRequestProposal) -> "PullRequestResponse":
@@ -186,6 +195,28 @@ class PullRequestResponse(BaseModel):
             url=pr.url,
             error=pr.error,
             opened_at=pr.opened_at,
+            rewritten=pr.rewritten,
+            sync=PrSyncResponse.of(pr.sync) if pr.sync else None,
+        )
+
+
+class PrSyncResponse(BaseModel):
+    state: PrState
+    ci: CiState
+    review: ReviewState
+    base: str
+    synced_at: datetime
+    merged_at: datetime | None
+
+    @staticmethod
+    def of(sync: PrSync) -> "PrSyncResponse":
+        return PrSyncResponse(
+            state=sync.state,
+            ci=sync.ci,
+            review=sync.review,
+            base=sync.base,
+            synced_at=sync.synced_at,
+            merged_at=sync.merged_at,
         )
 
 
@@ -338,6 +369,16 @@ class TaskResponse(BaseModel):
     step_queue: list[int] = []
     #: The steps' runs, in total.
     cost_usd: float = 0.0
+    #: S3.7: steps whose PR needs retargeting (M3-D32) or can be rebased (M3-D33).
+    retarget_steps: list[int] = []
+    rebase_steps: list[int] = []
+    #: "All PRs merged — mark done?" (M3-D5, D35).
+    done_suggested: bool = False
+    prs_synced_at: datetime | None = None
+    prs_sync_error: str | None = None
+    #: The merged local branches cleanup would delete (M3-D34).
+    cleanup_branches: list[str] = []
+    cleaned_up_at: datetime | None = None
 
     @staticmethod
     def of(view: TaskView) -> "TaskResponse":
@@ -364,6 +405,13 @@ class TaskResponse(BaseModel):
             steps=[StepRunResponse.of(r) for r in view.steps],
             step_queue=list(view.step_queue),
             cost_usd=view.cost_usd,
+            retarget_steps=list(view.retarget_steps),
+            rebase_steps=list(view.rebase_steps),
+            done_suggested=view.done_suggested,
+            prs_synced_at=view.prs_synced_at,
+            prs_sync_error=view.prs_sync_error,
+            cleanup_branches=list(view.cleanup_branches),
+            cleaned_up_at=view.cleaned_up_at,
         )
 
 
@@ -537,6 +585,7 @@ def build_router(
     read_context_again: ReadContextAgainHandler,
     preview_context: PreviewContextHandler,
     steps: StepsService,
+    sync: PrSyncService,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -656,6 +705,7 @@ def build_router(
         return TaskResponse.of(await approve_plan(task_id, if_match))
 
     _step_routes(router, steps)
+    _sync_routes(router, sync)
 
     # ------------------------------------------------------------------ context (S3.4b)
 
@@ -793,3 +843,42 @@ def _step_routes(router: APIRouter, steps: StepsService) -> None:
     async def tick_route(task_id: str, index: int, body: TickRequest) -> TaskResponse:
         """Tick an acceptance criterion on the Progress tab (TSK-FR-05)."""
         return TaskResponse.of(await steps.tick(TickCriterion(task_id, index, body.checked)))
+
+
+def _sync_routes(router: APIRouter, sync: PrSyncService) -> None:
+    """After the draft PRs (S3.7)."""
+
+    @router.post("/{task_id}/prs:sync", response_model=TaskResponse, operation_id="syncTaskPrs")
+    async def sync_route(task_id: str) -> TaskResponse:
+        """*Refresh*: read the task's open PRs from GitHub now (M3-D4)."""
+        return TaskResponse.of(await sync.sync(task_id))
+
+    @router.post(
+        "/{task_id}/steps/{n}/pr:retarget",
+        response_model=TaskResponse,
+        operation_id="retargetStepPullRequest",
+    )
+    async def retarget_route(task_id: str, n: int) -> TaskResponse:
+        """My approval of "Retarget #124 to main?" (M3-D32)."""
+        return TaskResponse.of(await sync.retarget(task_id, n))
+
+    @router.post(
+        "/{task_id}/steps/{n}:rebase", response_model=TaskResponse, operation_id="rebaseTaskStep"
+    )
+    async def rebase_route(
+        task_id: str, n: int, body: StartStepRequest | None = None
+    ) -> TaskResponse:
+        """*Rebase onto main*: a follow-up to the step's implementer (M3-D33)."""
+        return TaskResponse.of(await sync.rebase(RebaseStep(task_id, n, _ids(body))))
+
+    @router.post(
+        "/{task_id}:dismiss-done", response_model=TaskResponse, operation_id="dismissTaskDoneHint"
+    )
+    async def dismiss_done_route(task_id: str) -> TaskResponse:
+        """*Not yet* on "All PRs merged — mark done?" (M3-D5)."""
+        return TaskResponse.of(await sync.dismiss_done(task_id))
+
+    @router.post("/{task_id}:cleanup", response_model=TaskResponse, operation_id="cleanUpTask")
+    async def cleanup_route(task_id: str) -> TaskResponse:
+        """After I confirm: its worktrees and merged local branches (TSK-FR-14, M3-D34)."""
+        return TaskResponse.of(await sync.cleanup(task_id))

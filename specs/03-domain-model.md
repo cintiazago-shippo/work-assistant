@@ -110,6 +110,13 @@ Status: Draft
   `summary` outcome per step (M3-D31). Events `Tasks.PullRequestProposed`,
   `PullRequestChanged`, `PullRequestOpened` (activity "Draft PR #123 opened: CET-88 step
   1"), `OutcomeChanged`.
+- As built in S3.7: `PullRequestProposal.sync: PrSync?` (state open|merged|closed, ci
+  passing|failing|running|none, review approved|changes_requested|review_required, base,
+  synced_at, merged_at?) and `rewritten` (a rebased branch: its push needs force-with-lease
+  after its card); `Task.prs_synced_at?`, `prs_sync_error?`, `done_hint_dismissed`,
+  `cleaned_up_at?`. Derived: `needs_retarget(n)`, `can_rebase(n)`, `done_suggested`,
+  `cleanup_targets()` (step runs, merged step branches). Events `Tasks.PullRequestMerged`
+  and `CiFailing` (activity), `PullRequestsSynced`, `TaskCleanedUp` (activity).
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)

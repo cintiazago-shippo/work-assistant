@@ -52,14 +52,28 @@ class GitPullRequests:
         return BranchChanges(stat.strip()[:MAX_DIFF_STAT], commits)
 
     async def open(
-        self, repo_path: str, *, head: str, base: str, title: str, body: str
+        self,
+        repo_path: str,
+        *,
+        head: str,
+        base: str,
+        title: str,
+        body: str,
+        force_with_lease: bool = False,
     ) -> OpenedPullRequest:
         if not head.startswith("wa/") or head == base:
             raise InvalidValue(f"only a step's wa/… branch is pushed, not {head}")
-        code, out = await self._git(
-            repo_path, "push", "--set-upstream", "origin", f"refs/heads/{head}:refs/heads/{head}",
-            limit_s=PUSH_TIMEOUT_S,
-        )  # fmt: skip
+        remote = await self._remote_sha(repo_path, head)
+        refspec = f"refs/heads/{head}:refs/heads/{head}"
+        args = ["push", "--set-upstream", "origin", refspec]
+        if remote and not await self._contains(repo_path, head, remote):
+            if not force_with_lease:
+                raise InvalidValue(
+                    f"{head} was rewritten (rebased): approve the force-push card to push it"
+                )
+            # Only what was there when I approved (M3-D33); never a plain --force.
+            args.insert(1, f"--force-with-lease=refs/heads/{head}:{remote}")
+        code, out = await self._git(repo_path, *args, limit_s=PUSH_TIMEOUT_S)
         if code != 0:
             raise InvalidValue(f"git push failed: {_last(out)}")
         gh = self._gh()
@@ -86,7 +100,42 @@ class GitPullRequests:
             raise InvalidValue(f"gh pr create failed: {_last(out)}")
         return OpenedPullRequest(int(found.group(1)), found.group(0))
 
+    async def rewritten(self, repo_path: str, head: str) -> bool:
+        remote = await self._remote_sha(repo_path, head)
+        return remote is not None and not await self._contains(repo_path, head, remote)
+
+    async def retarget(self, repo_path: str, number: int, base: str) -> None:
+        code, out = await self._run(
+            [self._gh(), "pr", "edit", str(int(number)), "--base", base], repo_path, GH_TIMEOUT_S
+        )
+        if code != 0:
+            raise InvalidValue(f"gh pr edit failed: {_last(out)}")
+
+    async def delete_branch(self, repo_path: str, branch: str) -> bool:
+        if not branch.startswith("wa/"):
+            return False
+        # -d, never -D: git refuses a branch that isn't merged.
+        code, _ = await self._git(repo_path, "branch", "-d", branch)
+        return code == 0
+
     # ------------------------------------------------------------------ helpers
+
+    async def _remote_sha(self, repo_path: str, head: str) -> str | None:
+        """The branch's SHA on origin now (``git ls-remote``), or ``None`` if not pushed."""
+        code, out = await self._git(
+            repo_path, "ls-remote", "origin", f"refs/heads/{head}", limit_s=PUSH_TIMEOUT_S
+        )
+        sha = out.split()[0] if code == 0 and out.strip() else ""
+        return sha or None
+
+    async def _contains(self, repo_path: str, head: str, sha: str) -> bool:
+        code, _ = await self._git(repo_path, "merge-base", "--is-ancestor", sha, head)
+        if code == 0:
+            return True
+        # Not in the local history (or unknown here): fetch it, then ask again.
+        await self._git(repo_path, "fetch", "--quiet", "origin", head, limit_s=PUSH_TIMEOUT_S)
+        code, _ = await self._git(repo_path, "merge-base", "--is-ancestor", sha, head)
+        return code == 0
 
     async def _base_ref(self, repo_path: str, base: str) -> str:
         if base.startswith("wa/"):

@@ -715,6 +715,46 @@ export interface paths {
     patch: operations['editTask']
     trace?: never
   }
+  '/api/v1/tasks/{task_id}:cleanup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Cleanup Route
+     * @description After I confirm: its worktrees and merged local branches (TSK-FR-14, M3-D34).
+     */
+    post: operations['cleanUpTask']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}:dismiss-done': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Dismiss Done Route
+     * @description *Not yet* on "All PRs merged — mark done?" (M3-D5).
+     */
+    post: operations['dismissTaskDoneHint']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks/{task_id}:plan': {
     parameters: {
       query?: never
@@ -941,6 +981,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/tasks/{task_id}/prs:sync': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Sync Route
+     * @description *Refresh*: read the task's open PRs from GitHub now (M3-D4).
+     */
+    post: operations['syncTaskPrs']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks/{task_id}/repos': {
     parameters: {
       query?: never
@@ -1012,6 +1072,26 @@ export interface paths {
      * @description To the running agent, or continuing a finished step's conversation (TSK-FR-08).
      */
     post: operations['followUpTaskStep']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps/{n}:rebase': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Rebase Route
+     * @description *Rebase onto main*: a follow-up to the step's implementer (M3-D33).
+     */
+    post: operations['rebaseTaskStep']
     delete?: never
     options?: never
     head?: never
@@ -1092,6 +1172,26 @@ export interface paths {
      * @description *Open PR*: the card again, with the branch's changes read again.
      */
     post: operations['proposeStepPullRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps/{n}/pr:retarget': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Retarget Route
+     * @description My approval of "Retarget #124 to main?" (M3-D32).
+     */
+    post: operations['retargetStepPullRequest']
     delete?: never
     options?: never
     head?: never
@@ -1467,6 +1567,11 @@ export interface components {
     ChangeStatusRequest: {
       status: components['schemas']['TaskStatus']
     }
+    /**
+     * CiState
+     * @enum {string}
+     */
+    CiState: 'passing' | 'failing' | 'running' | 'none'
     /** ClaudeCodeCommandsResponse */
     ClaudeCodeCommandsResponse: {
       /** Http */
@@ -2138,10 +2243,30 @@ export interface components {
       progress?: number | null
     }
     /**
+     * PrState
+     * @enum {string}
+     */
+    PrState: 'open' | 'merged' | 'closed'
+    /**
      * PrStatus
      * @enum {string}
      */
     PrStatus: 'proposed' | 'dismissed' | 'opening' | 'open' | 'failed'
+    /** PrSyncResponse */
+    PrSyncResponse: {
+      /** Base */
+      base: string
+      ci: components['schemas']['CiState']
+      /** Merged At */
+      merged_at: string | null
+      review: components['schemas']['ReviewState']
+      state: components['schemas']['PrState']
+      /**
+       * Synced At
+       * Format: date-time
+       */
+      synced_at: string
+    }
     /**
      * PullRequestResponse
      * @description A done step's draft PR (S3.6, M3-D28): the card, then the PR.
@@ -2163,7 +2288,13 @@ export interface components {
       number: number | null
       /** Opened At */
       opened_at: string | null
+      /**
+       * Rewritten
+       * @default false
+       */
+      rewritten: boolean
       status: components['schemas']['PrStatus']
+      sync?: components['schemas']['PrSyncResponse'] | null
       /** Title */
       title: string
       /** Url */
@@ -2222,6 +2353,11 @@ export interface components {
       /** Score */
       score: number
     }
+    /**
+     * ReviewState
+     * @enum {string}
+     */
+    ReviewState: 'approved' | 'changes_requested' | 'review_required'
     /** RunDocumentResponse */
     RunDocumentResponse: {
       /** File Name */
@@ -2472,6 +2608,13 @@ export interface components {
     TaskResponse: {
       /** Active Run Ids */
       active_run_ids: string[]
+      /** Cleaned Up At */
+      cleaned_up_at?: string | null
+      /**
+       * Cleanup Branches
+       * @default []
+       */
+      cleanup_branches: string[]
       /**
        * Context
        * @default []
@@ -2489,6 +2632,11 @@ export interface components {
       created_at: string
       /** Description Md */
       description_md: string
+      /**
+       * Done Suggested
+       * @default false
+       */
+      done_suggested: boolean
       /** Id */
       id: string
       jira: components['schemas']['JiraResponse'] | null
@@ -2501,8 +2649,22 @@ export interface components {
       planner_run_id?: string | null
       /** Planning Error */
       planning_error?: string | null
+      /** Prs Sync Error */
+      prs_sync_error?: string | null
+      /** Prs Synced At */
+      prs_synced_at?: string | null
+      /**
+       * Rebase Steps
+       * @default []
+       */
+      rebase_steps: number[]
       /** Repos */
       repos: components['schemas']['TaskRepoResponse'][]
+      /**
+       * Retarget Steps
+       * @default []
+       */
+      retarget_steps: number[]
       status: components['schemas']['TaskStatus']
       /**
        * Step Queue
@@ -2694,6 +2856,7 @@ export type SchemaApprovalResponse = components['schemas']['ApprovalResponse']
 export type SchemaAtlassianStatusResponse = components['schemas']['AtlassianStatusResponse']
 export type SchemaBodyAddContextFile = components['schemas']['Body_addContextFile']
 export type SchemaChangeStatusRequest = components['schemas']['ChangeStatusRequest']
+export type SchemaCiState = components['schemas']['CiState']
 export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCodeCommandsResponse']
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
@@ -2744,13 +2907,16 @@ export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
 export type SchemaProfileResponse = components['schemas']['ProfileResponse']
 export type SchemaProgressRequest = components['schemas']['ProgressRequest']
+export type SchemaPrState = components['schemas']['PrState']
 export type SchemaPrStatus = components['schemas']['PrStatus']
+export type SchemaPrSyncResponse = components['schemas']['PrSyncResponse']
 export type SchemaPullRequestResponse = components['schemas']['PullRequestResponse']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
 export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
+export type SchemaReviewState = components['schemas']['ReviewState']
 export type SchemaRunDocumentResponse = components['schemas']['RunDocumentResponse']
 export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
 export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
@@ -4289,6 +4455,70 @@ export interface operations {
       }
     }
   }
+  cleanUpTask: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  dismissTaskDoneHint: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   planTask: {
     parameters: {
       query?: never
@@ -4715,6 +4945,38 @@ export interface operations {
       }
     }
   }
+  syncTaskPrs: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   setTaskRepos: {
     parameters: {
       query?: never
@@ -4859,6 +5121,43 @@ export interface operations {
       }
     }
   }
+  rebaseTaskStep: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['StartStepRequest'] | null
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   startTaskStep: {
     parameters: {
       query?: never
@@ -4967,6 +5266,39 @@ export interface operations {
     }
   }
   proposeStepPullRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  retargetStepPullRequest: {
     parameters: {
       query?: never
       header?: never

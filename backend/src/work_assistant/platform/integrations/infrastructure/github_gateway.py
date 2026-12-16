@@ -18,6 +18,7 @@ from work_assistant.platform.integrations.application.ports import (
     GitHubUser,
     PullRequest,
     PullRequestSummary,
+    Review,
 )
 from work_assistant.platform.integrations.infrastructure.github_cli import GhTokenAuth
 from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
@@ -124,6 +125,20 @@ class RestGitHubGateway:
                 )
             )
         return found
+
+    async def reviews(self, owner: str, repo: str, number: int) -> list[Review]:
+        items = await self._get(
+            f"/repos/{_part(owner)}/{_part(repo)}/pulls/{number}/reviews",
+            params={"per_page": str(MAX_ITEMS)},
+        )
+        return [
+            Review(
+                (item.get("user") or {}).get("login", ""),
+                item.get("state", ""),
+                _time(item["submitted_at"]) if item.get("submitted_at") else None,
+            )
+            for item in items
+        ]
 
     async def file(self, owner: str, repo: str, path: str, ref: str | None = None) -> GitHubFile:
         clean = "/".join(p for p in path.split("/") if p not in ("", ".", ".."))

@@ -9,6 +9,7 @@ import { Button } from '@/shared/ui/Button'
 import { UndoToast } from '@/shared/ui/UndoToast'
 
 import {
+  type PullRequest,
   type Outcome,
   type OutcomeKind,
   type Task,
@@ -18,6 +19,7 @@ import {
   useTaskRuns,
 } from './api'
 import { ago, OUTCOME_KINDS } from './format'
+import { PrBadges } from './PrStatus'
 
 const FIELD =
   'w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 outline-none focus:border-indigo-500 dark:border-zinc-700'
@@ -259,11 +261,7 @@ export function OutcomesTab({ task }: { task: Task }) {
                 ) : (
                   <span className="font-medium">{o.title}</span>
                 )}
-                {o.kind === 'pull_request' && stepRun(o.step)?.pr && (
-                  <p className="font-mono text-xs text-zinc-500">
-                    {stepRun(o.step)?.pr?.head} → {stepRun(o.step)?.pr?.base} · Draft
-                  </p>
-                )}
+                {o.kind === 'pull_request' && <PrLine pr={stepRun(o.step)?.pr} />}
                 {o.content_md &&
                   (o.kind === 'summary' && o.source === 'agent' ? (
                     <details className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -365,6 +363,18 @@ export function NotesTab({ task }: { task: Task }) {
         className={FIELD}
       />
       <SaveState pending={edit.isPending} dirty={dirty} error={conflict(edit.error)} />
+    </div>
+  )
+}
+
+function PrLine({ pr }: { pr: PullRequest | null | undefined }) {
+  if (!pr) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="font-mono text-xs text-zinc-500">
+        {pr.head} → {pr.base}
+      </span>
+      <PrBadges pr={pr} />
     </div>
   )
 }

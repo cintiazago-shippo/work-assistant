@@ -21,6 +21,8 @@ from tests.conftest import TEST_TOKEN
 from tests.integration.platform.test_agent_runs import make_settings
 from tests.support.fake_github import TOKEN, FakeGitHubState, fake_gh, running_fake_github
 from tests.support.fake_oauth_mcp import free_port
+from work_assistant.modules.tasks.domain.steps import CiState, PrState, ReviewState
+from work_assistant.modules.tasks.infrastructure.pr_status import GitHubPullRequestStatus
 from work_assistant.platform.integrations.api import GITHUB, MCP_SERVERS, McpServers
 from work_assistant.platform.integrations.application.ports import (
     GitHubNotConnected,
@@ -29,6 +31,7 @@ from work_assistant.platform.integrations.application.ports import (
 from work_assistant.platform.integrations.infrastructure.github_cli import InstalledGhCli
 from work_assistant.platform.integrations.infrastructure.github_gateway import RestGitHubGateway
 from work_assistant.platform.integrations.infrastructure.web_pages import HttpWebPages
+from work_assistant.shared_kernel.application.facades import FacadeRegistry
 from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
 from work_assistant.shared_kernel.infrastructure.db import Database
 
@@ -375,3 +378,36 @@ async def test_s3_4b_web_pages_become_text() -> None:
             await HttpWebPages().fetch(f"{fake.base_url}/repos/x/y/issues/1")
     with pytest.raises(InvalidValue, match="http"):
         await HttpWebPages().fetch("file:///etc/passwd")
+
+
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+
+
+async def test_s3_7_a_step_pr_is_read_with_ci_and_review() -> None:
+    with running_fake_github() as fake:
+        gateway = RestGitHubGateway(StaticGh([TOKEN]), api_url=fake.base_url)
+        facades = FacadeRegistry()
+        facades.register(GITHUB, gateway)
+        status = GitHubPullRequestStatus(facades)
+        url = "https://github.com/goshippo/rating/pull/124"
+        fake.pulls[124] = {
+            "base": "wa/CET-88-1-keys",
+            "ci": "failure",
+            "reviews": ["CHANGES_REQUESTED", "APPROVED"],
+        }
+
+        sync = await status.read(url, NOW)
+        assert (sync.state, sync.ci, sync.review, sync.base) == (
+            PrState.OPEN,
+            CiState.FAILING,
+            ReviewState.CHANGES_REQUESTED,  # two reviewers: one still asks for changes
+            "wa/CET-88-1-keys",
+        )
+        [review, *_] = await gateway.reviews("goshippo", "rating", 124)
+        assert review.state == "CHANGES_REQUESTED"
+
+        fake.pulls[124] = {"state": "merged", "base": "main"}
+        merged = await status.read(url, NOW)
+        assert (merged.state, merged.merged_at, merged.ci) == (PrState.MERGED, NOW, CiState.NONE)
+        with pytest.raises(InvalidValue):
+            await status.read("https://example.com/x", NOW)

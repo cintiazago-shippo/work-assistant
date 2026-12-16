@@ -18,6 +18,7 @@ from work_assistant.modules.tasks.application.ports import (
     TaskRepository,
 )
 from work_assistant.modules.tasks.application.steps import StepsService
+from work_assistant.modules.tasks.application.sync import PrSyncService
 from work_assistant.modules.tasks.application.use_cases import (
     AddOutcome,
     AddOutcomeHandler,
@@ -43,7 +44,13 @@ from work_assistant.modules.tasks.application.use_cases import (
 )
 from work_assistant.modules.tasks.domain.plan import PlanDraft, StepDraft
 from work_assistant.modules.tasks.domain.repos import LocalRepo, RepoUse, TaskRepo
-from work_assistant.modules.tasks.domain.steps import Commit
+from work_assistant.modules.tasks.domain.steps import (
+    CiState,
+    Commit,
+    PrState,
+    PrSync,
+    ReviewState,
+)
 from work_assistant.modules.tasks.domain.task import Task, TaskId, TaskStatus
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import (
@@ -161,6 +168,8 @@ class FakeAgentRuns:
         self.results: dict[str, FinishedRun] = {}
         self.messages: list[tuple[str, str]] = []
         self.cancelled: list[str] = []
+        self.discarded: list[str] = []
+        self.no_worktree: set[str] = set()
         #: An error code ``start_implementer`` raises when asked to reuse a worktree.
         self.refuse_reuse: str | None = None
 
@@ -222,6 +231,10 @@ class FakeAgentRuns:
     async def cancel(self, run_id: str) -> None:
         self.cancelled.append(run_id)
 
+    async def discard(self, run_id: str) -> bool:
+        self.discarded.append(run_id)
+        return run_id not in self.no_worktree
+
     async def finished(self, run_id: str) -> FinishedRun:
         return self.results.get(run_id, FinishedRun(succeeded=False, finished=False))
 
@@ -274,6 +287,9 @@ class FakePullRequests:
         self.commits: dict[str, tuple[Commit, ...]] = {}
         self.opened: list[dict[str, str]] = []
         self.fail: str | None = None
+        self.rewritten_heads: set[str] = set()
+        self.retargeted: list[tuple[int, str]] = []
+        self.deleted: list[str] = []
 
     async def default_branch(self, repo_path: str) -> str:
         return "main"
@@ -283,15 +299,65 @@ class FakePullRequests:
         return BranchChanges(f" a.py | 2 +-\n base={base}", commits)
 
     async def open(
-        self, repo_path: str, *, head: str, base: str, title: str, body: str
+        self,
+        repo_path: str,
+        *,
+        head: str,
+        base: str,
+        title: str,
+        body: str,
+        force_with_lease: bool = False,
     ) -> OpenedPullRequest:
         if self.fail:
             raise InvalidValue(self.fail)
+        if head in self.rewritten_heads and not force_with_lease:
+            raise InvalidValue(f"{head} was rewritten")
         self.opened.append(
-            {"repo": repo_path, "head": head, "base": base, "title": title, "body": body}
+            {
+                "repo": repo_path,
+                "head": head,
+                "base": base,
+                "title": title,
+                "body": body,
+                **({"force": "lease"} if force_with_lease else {}),
+            }
         )
-        number = 100 + len(self.opened)
+        existing = next(
+            (i for i, o in enumerate(self.opened[:-1]) if o["head"] == head), len(self.opened) - 1
+        )
+        number = 101 + existing
         return OpenedPullRequest(number, f"https://github.com/goshippo/rating/pull/{number}")
+
+    async def rewritten(self, repo_path: str, head: str) -> bool:
+        return head in self.rewritten_heads
+
+    async def retarget(self, repo_path: str, number: int, base: str) -> None:
+        self.retargeted.append((number, base))
+
+    async def delete_branch(self, repo_path: str, branch: str) -> bool:
+        self.deleted.append(branch)
+        return True
+
+
+class FakePrStatus:
+    """GitHub's view of PRs by link (S3.7); a link in ``fail`` can't be read."""
+
+    def __init__(self) -> None:
+        self.prs: dict[str, dict[str, str]] = {}
+        self.fail: set[str] = set()
+
+    async def read(self, url: str, at: datetime) -> PrSync:
+        if url in self.fail:
+            raise InvariantViolation("GitHub said no")
+        p = {"state": "open", "ci": "passing", "review": "review_required", "base": "main"}
+        p |= self.prs.get(url, {})
+        return PrSync(
+            state=PrState(p["state"]),
+            ci=CiState(p["ci"]),
+            review=ReviewState(p["review"]),
+            base=p["base"],
+            synced_at=at,
+        )
 
 
 class World:
@@ -322,6 +388,15 @@ class World:
         self.approve_plan = ApprovePlanHandler(*deps)
         self.prs = FakePullRequests()
         self.steps = StepsService(*deps, runs=self.runs, context=no_context, prs=self.prs)
+        self.github = FakePrStatus()
+        self.sync = PrSyncService(
+            uow=deps[0],
+            clock=deps[1],
+            status=self.github,
+            prs=self.prs,
+            runs=self.runs,
+            steps=self.steps,
+        )
 
 
 @pytest.fixture

@@ -12,6 +12,7 @@ from work_assistant.modules.tasks.domain.task import EVENT_TYPES
 from work_assistant.modules.tasks.infrastructure.tables import metadata
 from work_assistant.modules.tasks.interface.router import build_router
 from work_assistant.platform.agents.api import RunFinished, RunStatus, RunStatusChanged
+from work_assistant.shared_kernel.application.jobs import JobDefinition
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
 from work_assistant.shared_kernel.module import EventSubscription, Module
@@ -48,11 +49,16 @@ class TasksModule(Module[TasksContainer]):
                 read_context_again=container.read_context_again(),
                 preview_context=container.preview_context(),
                 steps=container.steps(),
+                sync=container.pr_sync(),
             )
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
         return EVENT_TYPES
+
+    def jobs(self, container: TasksContainer) -> Sequence[JobDefinition]:
+        # Every 5 min: the PRs of tasks in review (CI, reviews, merged; S3.7, M3-D4).
+        return [JobDefinition("tasks.sync_prs", container.pr_sync().sync_all, cron="*/5 * * * *")]
 
     def event_handlers(self, container: TasksContainer) -> Sequence[EventSubscription[Any]]:
         handler = container.run_finished()

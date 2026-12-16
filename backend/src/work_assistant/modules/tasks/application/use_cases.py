@@ -124,6 +124,15 @@ class TaskView:
     steps: tuple[StepRun, ...] = ()
     step_queue: tuple[int, ...] = ()
     cost_usd: float = 0.0
+    #: PR sync (S3.7): steps needing a retarget or able to rebase, the done hint, the
+    #: last sync, and what cleanup would remove.
+    retarget_steps: tuple[int, ...] = ()
+    rebase_steps: tuple[int, ...] = ()
+    done_suggested: bool = False
+    prs_synced_at: datetime | None = None
+    prs_sync_error: str | None = None
+    cleanup_branches: tuple[str, ...] = ()
+    cleaned_up_at: datetime | None = None
 
     @staticmethod
     def of(task: Task) -> "TaskView":
@@ -147,6 +156,13 @@ class TaskView:
             steps=task.steps,
             step_queue=task.step_queue,
             cost_usd=task.total_cost_usd,
+            retarget_steps=tuple(s.n for s in task.steps if task.needs_retarget(s.n)),
+            rebase_steps=tuple(s.n for s in task.steps if task.can_rebase(s.n)),
+            done_suggested=task.done_suggested,
+            prs_synced_at=task.prs_synced_at,
+            prs_sync_error=task.prs_sync_error,
+            cleanup_branches=task.cleanup_targets()[1],
+            cleaned_up_at=task.cleaned_up_at,
         )
 
 

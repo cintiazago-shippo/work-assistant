@@ -27,6 +27,13 @@ export function makeTask(id: string, title: string, extra: Partial<Task> = {}): 
     steps: [],
     step_queue: [],
     cost_usd: 0,
+    retarget_steps: [],
+    rebase_steps: [],
+    done_suggested: false,
+    prs_synced_at: null,
+    prs_sync_error: null,
+    cleanup_branches: [],
+    cleaned_up_at: null,
     created_at: '2026-12-14T15:00:00Z',
     updated_at: '2026-12-14T15:00:00Z',
     version: 1,
@@ -112,6 +119,8 @@ export function fakeTasks(initial: Task[] = []) {
     approvals: new Map<string, Approval[]>(),
     /** Makes `pr:open` fail with this reason (S3.6). */
     prFails: null as string | null,
+    /** What `prs:sync` changes on the task (S3.7). */
+    synced: {} as Partial<Task>,
   }
 
   /** A step's run ends (what the agents' events would do, S3.5). */
@@ -142,6 +151,7 @@ export function fakeTasks(initial: Task[] = []) {
                     url: null,
                     error: null,
                     opened_at: null,
+                    rewritten: false,
                   }
                 : s.pr,
           }
@@ -565,6 +575,24 @@ export function fakeTasks(initial: Task[] = []) {
       )
     }
     if (rest === '/steps:stop-queue') return json(save(task, { step_queue: [] }))
+    // S3.7: the server's answers are set by the test on `state`; these just record.
+    if (rest === '/prs:sync') {
+      return json(save(task, { prs_synced_at: new Date().toISOString(), ...state.synced }))
+    }
+    const retarget = /^\/steps\/(\d+)\/pr:retarget$/.exec(rest ?? '')
+    if (retarget) {
+      const n = Number(retarget[1])
+      const steps = task.steps.map((s) =>
+        s.n === n && s.pr ? { ...s, pr: { ...s.pr, base: 'main' } } : s,
+      )
+      return json(save(task, { steps, retarget_steps: [], rebase_steps: [n] }))
+    }
+    const rebase = /^\/steps\/(\d+):rebase$/.exec(rest ?? '')
+    if (rebase) return startStep(task, Number(rebase[1]))
+    if (rest === ':dismiss-done') return json(save(task, { done_suggested: false }))
+    if (rest === ':cleanup') {
+      return json(save(task, { cleaned_up_at: new Date().toISOString() }))
+    }
     const criterion = /^\/plan\/criteria\/(\d+)$/.exec(rest ?? '')
     if (criterion && task.plan) {
       const index = Number(criterion[1])
