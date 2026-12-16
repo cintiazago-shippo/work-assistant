@@ -30,6 +30,7 @@ a spec is a bug in either the code or the spec — fix one of them, never leave 
 | F5 | [Study](features/F5-study.md) | Research subjects with agents, summaries of sources |
 | F6 | [Performance & Goals](features/F6-performance.md) | End-of-day review, suggestions, day/week/month goals |
 | F7 | [Todos](features/F7-todos.md) | Simple, fast daily todo list |
+| F8 | [Impact](features/F8-impact.md) | What I delivered and how complex it was; present it to my manager or export a deck |
 
 ### Process
 | # | Spec | What it covers |

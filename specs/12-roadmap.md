@@ -11,6 +11,7 @@ A milestone is closed by a docs PR that updates the READMEs (10 §5).
 | **M1 — Daily core** | F7 Todos (P0), F1 Dashboard (P0 widgets for todos/goals), F6 Goals (P0), activity log | Can plan the day with todos & goals from the dashboard | Done (2026-12-08, PRs #21–#28) |
 | **M2 — Agents platform** | Agent runtime (Claude Agent SDK adapter), profiles, approvals, live log panel, MCP hub + settings UI, GitHub & Atlassian gateways, app MCP server (todos tools) | Can run a profile against a worktree and approve a side effect | Done (2026-12-14, PRs #30–#40) |
 | **M3 — Tasks** | F3 P0 (Jira import, planner, implementer, outcomes, draft PR) | Ticket → draft PR flow works end-to-end | Done (2026-12-16, PRs #41–#54) |
+| **M3.5 — Impact** | F8 Impact (new section ⌘9): delivered work from GitHub, Jira and the app with size, flow and AI complexity ratings; curated highlights; present mode; .pptx export ([plan](../docs/plans/M3.5-impact.md)) | I present last month to my manager from the app and export the deck | In progress |
 | **M4 — End of day** | F6 daily review + day-coach suggestions, start-of-day flow | Close the day and get actionable suggestions | Planned |
 | **M5 — Reviews** | F4 P0 | Review queue + AI review + submit | Planned |
 | **M6 — Incidents** | F2 P0 | Investigation with signals, hypotheses, fix task | Planned |

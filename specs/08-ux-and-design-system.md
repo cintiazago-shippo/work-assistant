@@ -30,6 +30,8 @@ appears there. First user: the task's Progress tab (a step's live log, approvals
 |----------|--------|
 | `⌘K` | Command palette (navigate, search everything, run commands) |
 | `⌘1…⌘7` | Jump to section (Dashboard, Todos, Tasks, Incidents, Reviews, Study, Performance) |
+| `⌘9` | Impact (F8, M3.5-D3) |
+| `⌘⇧P` | Impact: present mode (F8 IMP-FR-20) |
 | `⌘,` | Settings |
 | `⌘⇧T` (global) | Quick-add todo from anywhere (even app in background) |
 | `⌘N` | New item in current section (Tasks and the dashboard: New task, M3-D13) |
