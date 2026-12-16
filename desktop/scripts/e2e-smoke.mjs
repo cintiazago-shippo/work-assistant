@@ -52,6 +52,11 @@ for (const name of ['manifestService', 'rating']) {
   writeFileSync(join(repo, 'README.md'), name)
   git('add', 'README.md')
   git('commit', '-q', '-m', 'init')
+  // A local bare origin, so a step's draft PR (S3.6) can push its branch.
+  execFileSync('git', ['init', '-q', '--bare', `${repo}.git`], { stdio: 'ignore' })
+  git('remote', 'add', 'origin', `${repo}.git`)
+  git('push', '-q', 'origin', 'main')
+  git('fetch', '-q', 'origin')
 }
 
 // A data folder with a scripted planner (no AI) in place of the built-in one (S3.4): it
@@ -118,6 +123,10 @@ script:
     exec: true
   - cost: 0.2
   - say: "Tests pass; committed."
+  - output:
+      summary: "Added the step's change; tests pass."
+      pr_title: "feat(manifests): the step (CET-88)"
+      pr_body: "## What\\nThe step's change.\\n\\n## How verified\\n- [x] tests"
   - summary: "Committed the step"
 `,
 )
@@ -145,7 +154,16 @@ if (canImport) {
   fakeGitHubUrl = String(line).trim()
   writeFileSync(
     join(claudeConfigDir, 'gh'),
-    '#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo gho_fake_token_123 && exit 0\nexit 1\n',
+    [
+      '#!/bin/sh',
+      // S2.6: the token it accepts; S3.6: records `pr create` and prints the new PR's link.
+      `printf '%s\\n' "$*" >> "${join(claudeConfigDir, 'gh.log')}"`,
+      '[ "$1 $2" = "auth token" ] && echo gho_fake_token_123 && exit 0',
+      '[ "$1 $2" = "pr list" ] && exit 0',
+      '[ "$1 $2" = "pr create" ] && echo https://github.com/goshippo/manifestService/pull/123 && exit 0',
+      'exit 1',
+      '',
+    ].join('\n'),
     { mode: 0o755 },
   )
 }
@@ -669,7 +687,10 @@ try {
       .getByRole('listitem', { name: 'Step 1' })
       .getByText('Done', { exact: true })
       .waitFor()
-    await second.getByText(/wa\/CET-88-2-.* → wa\/CET-88-1-/).waitFor()
+    await second
+      .getByText(/wa\/CET-88-2-.* → wa\/CET-88-1-/)
+      .first()
+      .waitFor()
     check(true, "Start all runs step 1, then step 2 from step 1's branch")
     const log = execFileSync('git', ['log', '--format=%s', '--all'], {
       cwd: join(reposRoot, 'manifestService'),
@@ -688,6 +709,39 @@ try {
     for (let i = 0; i < 50 && !(await criterion.isChecked()); i++) await sleep(100)
     check(true, 'an acceptance criterion is ticked by hand')
     await screenshot(window, 'tasks-progress.png')
+
+    // Draft PR (S3.6, M3-D28): step 1's card; approving pushes and opens a draft PR.
+    const prCard = window.getByRole('region', { name: 'Draft PR for step 1' })
+    await prCard.getByRole('textbox', { name: 'PR title' }).waitFor()
+    check(
+      (await prCard.getByRole('textbox', { name: 'PR title' }).inputValue()) ===
+        'feat(manifests): the step (CET-88)',
+      "the card shows the implementer's PR title",
+    )
+    await prCard.getByText(/→ main/).waitFor()
+    await screenshot(window, 'tasks-pr-card.png')
+    await prCard.getByRole('button', { name: 'Approve and open draft PR' }).click()
+    await progress.getByRole('link', { name: /#123 · Draft/ }).waitFor()
+    const ghCalls = execFileSync('cat', [join(claudeConfigDir, 'gh.log')]).toString()
+    check(
+      /pr create --draft --base main --head wa\/CET-88-1-/.test(ghCalls),
+      'the app opened a draft PR against main with my gh login',
+    )
+    const pushed = execFileSync('git', ['branch', '--list', 'wa/CET-88-1-*'], {
+      cwd: join(reposRoot, 'manifestService.git'),
+    }).toString()
+    check(pushed.includes('wa/CET-88-1-'), "step 1's branch was pushed")
+    await window
+      .getByRole('button', { name: 'Move CET-88' })
+      .filter({ hasText: 'In review' })
+      .waitFor()
+    check(true, 'the first PR moves the task to In review')
+    await window.getByRole('tab', { name: 'Outcomes' }).click()
+    const outcomesList = window.getByRole('list', { name: 'Outcomes' })
+    await outcomesList.getByRole('link', { name: /#123 feat\(manifests\)/ }).waitFor()
+    await outcomesList.getByText('Step 2 · Add the Manifests tab to the dashboard').waitFor()
+    check(true, 'Outcomes lists the draft PR and the step summaries')
+    await screenshot(window, 'tasks-outcomes.png')
     await window.keyboard.press(`${modifier}+1`)
     await window
       .getByRole('list', { name: 'Active tasks' })

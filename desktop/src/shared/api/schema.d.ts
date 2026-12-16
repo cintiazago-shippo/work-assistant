@@ -1038,6 +1038,66 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/tasks/{task_id}/steps/{n}/pr:dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Dismiss Pr Route
+     * @description *Not now*: the step keeps an *Open PR* button (M3-D29).
+     */
+    post: operations['dismissStepPullRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps/{n}/pr:open': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Open Pr Route
+     * @description My approval of this one draft PR: push the step's branch and open it (M3-D28).
+     */
+    post: operations['openStepPullRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tasks/{task_id}/steps/{n}/pr:propose': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Propose Pr Route
+     * @description *Open PR*: the card again, with the branch's changes read again.
+     */
+    post: operations['proposeStepPullRequest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks/repos': {
     parameters: {
       query?: never
@@ -1449,6 +1509,13 @@ export interface components {
        * @description From `claude setup-token`
        */
       token: string
+    }
+    /** CommitResponse */
+    CommitResponse: {
+      /** Sha */
+      sha: string
+      /** Subject */
+      subject: string
     }
     /** ContextDocResponse */
     ContextDocResponse: {
@@ -1874,6 +1941,16 @@ export interface components {
       /** Before Id */
       before_id?: string | null
     }
+    /** OpenPullRequestRequest */
+    OpenPullRequestRequest: {
+      /**
+       * Body
+       * @default
+       */
+      body: string
+      /** Title */
+      title: string
+    }
     /**
      * OutcomeKind
      * @enum {string}
@@ -1894,6 +1971,8 @@ export interface components {
       /** Run Id */
       run_id: string | null
       source: components['schemas']['OutcomeSource']
+      /** Step */
+      step?: number | null
       /** Title */
       title: string
       /** Url */
@@ -2057,6 +2136,38 @@ export interface components {
       done?: boolean | null
       /** Progress */
       progress?: number | null
+    }
+    /**
+     * PrStatus
+     * @enum {string}
+     */
+    PrStatus: 'proposed' | 'dismissed' | 'opening' | 'open' | 'failed'
+    /**
+     * PullRequestResponse
+     * @description A done step's draft PR (S3.6, M3-D28): the card, then the PR.
+     */
+    PullRequestResponse: {
+      /** Base */
+      base: string
+      /** Body */
+      body: string
+      /** Commits */
+      commits: components['schemas']['CommitResponse'][]
+      /** Diff Stat */
+      diff_stat: string
+      /** Error */
+      error: string | null
+      /** Head */
+      head: string
+      /** Number */
+      number: number | null
+      /** Opened At */
+      opened_at: string | null
+      status: components['schemas']['PrStatus']
+      /** Title */
+      title: string
+      /** Url */
+      url: string | null
     }
     /** QuickAddRequest */
     QuickAddRequest: {
@@ -2315,6 +2426,7 @@ export interface components {
       finished_at: string | null
       /** N */
       n: number
+      pr?: components['schemas']['PullRequestResponse'] | null
       /** Reason */
       reason: string | null
       /** Run Id */
@@ -2586,6 +2698,7 @@ export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCode
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
+export type SchemaCommitResponse = components['schemas']['CommitResponse']
 export type SchemaContextDocResponse = components['schemas']['ContextDocResponse']
 export type SchemaContextFileResponse = components['schemas']['ContextFileResponse']
 export type SchemaContextKind = components['schemas']['ContextKind']
@@ -2616,6 +2729,7 @@ export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
+export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
 export type SchemaOutcomeResponse = components['schemas']['OutcomeResponse']
 export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
@@ -2630,6 +2744,8 @@ export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
 export type SchemaProfileResponse = components['schemas']['ProfileResponse']
 export type SchemaProgressRequest = components['schemas']['ProgressRequest']
+export type SchemaPrStatus = components['schemas']['PrStatus']
+export type SchemaPullRequestResponse = components['schemas']['PullRequestResponse']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
 export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
@@ -4758,6 +4874,109 @@ export interface operations {
         'application/json': components['schemas']['StartStepRequest'] | null
       }
     }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  dismissStepPullRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  openStepPullRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpenPullRequestRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TaskResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  proposeStepPullRequest: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        n: number
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
     responses: {
       /** @description Successful Response */
       200: {

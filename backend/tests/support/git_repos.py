@@ -54,3 +54,54 @@ def make_projects(root: Path) -> Path:
     (root / "notes").mkdir()
     (root / "link-to-rating").symlink_to(root / "rating")
     return root
+
+
+def with_bare_origin(repo: Path, bare: Path) -> Path:
+    """Gives ``repo`` a local bare ``origin`` with its branch pushed (S3.6 PR tests)."""
+    subprocess.run(  # noqa: S603 - test helper
+        ["git", "init", "-q", "--bare", str(bare)],  # noqa: S607
+        check=True,
+        capture_output=True,
+    )
+    git(repo, "remote", "remove", "origin") if _has_origin(repo) else None
+    git(repo, "remote", "add", "origin", str(bare))
+    git(repo, "push", "-q", "origin", "HEAD")
+    git(repo, "fetch", "-q", "origin")
+    return bare
+
+
+def _has_origin(repo: Path) -> bool:
+    done = subprocess.run(
+        ["git", "remote"],  # noqa: S607
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return "origin" in done.stdout.split()
+
+
+FAKE_GH = """#!/bin/sh
+# A stand-in for gh (S3.6): records its arguments; "pr create" prints a PR link.
+printf '%s\\n' "$*" >> "{log}"
+case "$1 $2" in
+  "pr list") [ -f "{existing}" ] && cat "{existing}"; exit 0 ;;
+  "pr create")
+    if [ -f "{fail}" ]; then echo "GraphQL: not allowed" >&2; exit 1; fi
+    n=$(( $(grep -c '^pr create' "{log}") + 40 ))
+    echo "https://github.com/goshippo/rating/pull/$n" ;;
+esac
+"""
+
+
+def make_fake_gh(folder: Path) -> Path:
+    """A fake ``gh`` in ``folder``; its calls go to ``folder/gh.log``. Create
+    ``folder/existing`` (a PR link) to have ``pr list`` find a PR, ``folder/fail`` to make
+    ``pr create`` fail."""
+    folder.mkdir(parents=True, exist_ok=True)
+    gh = folder / "gh"
+    gh.write_text(
+        FAKE_GH.format(log=folder / "gh.log", existing=folder / "existing", fail=folder / "fail")
+    )
+    gh.chmod(0o755)
+    return gh

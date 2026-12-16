@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from tests.integration.modules.test_tasks_api import TASKS, activity, wait_for_plan
 from tests.integration.platform.test_atlassian import (  # noqa: F401 - fixtures
@@ -16,9 +17,17 @@ from tests.integration.platform.test_atlassian import (  # noqa: F401 - fixtures
     keychain,
     served,
 )
-from tests.support.git_repos import make_projects
+from tests.support.git_repos import make_fake_gh, make_projects, with_bare_origin
 
 RUNS = "/api/v1/agents/runs"
+
+
+@pytest.fixture(autouse=True)
+def fake_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Draft PRs (S3.6) go through this gh; set before the app starts."""
+    gh = make_fake_gh(tmp_path / "bin")
+    monkeypatch.setenv("WA_GH_CLI", str(gh))
+    return gh
 
 
 def git_log(repo: Path, branch: str) -> list[str]:
@@ -54,6 +63,7 @@ async def approved_two_steps_in_one_repo(
     task = (await api.post(TASKS, json={"jira_key": "CET-88"})).json()
     url = f"{TASKS}/{task['id']}"
     repo = root / "manifestService"
+    await asyncio.to_thread(with_bare_origin, repo, tmp_path / "origin.git")
     both = [{"path": str(repo)}, {"path": str(root / "rating")}]  # the scripted planner's
     await api.put(f"{url}/repos", json={"repos": both})
     await api.post(f"{url}:plan")
@@ -137,3 +147,57 @@ async def test_steps_need_an_approved_plan(
     assert (response.status_code, response.json()["code"]) == (409, "PLAN_NOT_APPROVED")
     follow = await client.post(f"{url}/steps/1:follow-up", json={"text": "x"})
     assert (follow.status_code, follow.json()["code"]) == (409, "STEP_NOT_STARTED")
+
+
+async def test_exit_criterion_ticket_plan_step_run_approved_draft_pr_under_outcomes(
+    client: httpx.AsyncClient,  # noqa: F811
+    tmp_path: Path,
+    fake_gh: Path,
+) -> None:
+    url, _ = await approved_two_steps_in_one_repo(client, tmp_path)
+    await client.post(f"{url}/steps:start-all")
+    done = await wait_steps(client, url, ["done", "done"])
+    for _ in range(100):  # the card comes right after the step is saved as done
+        if all(s["pr"] for s in done["steps"]):
+            break
+        await asyncio.sleep(0.05)
+        done = (await client.get(url)).json()
+    one, two = done["steps"]
+    assert one["pr"]["status"] == "proposed"
+    assert one["pr"]["title"] == "feat: the step (CET-88)"
+    assert (one["pr"]["head"], one["pr"]["base"]) == (one["branch"], "main")
+    assert [c["subject"] for c in one["pr"]["commits"]] == ["step"]
+    assert two["pr"]["base"] == one["branch"]
+    summaries = [o for o in done["outcomes"] if o["kind"] == "summary"]
+    assert [(o["step"], o["content_md"]) for o in summaries] == [
+        (1, "Committed the step"),
+        (2, "Committed the step"),
+    ]
+
+    early = await client.post(f"{url}/steps/2/pr:open", json={"title": "two", "body": ""})
+    assert (early.status_code, early.json()["code"]) == (409, "BASE_NOT_PUSHED")
+
+    opened = await client.post(
+        f"{url}/steps/1/pr:open", json={"title": "feat: endpoint (CET-88)", "body": "Body"}
+    )
+    assert opened.status_code == 200, opened.text
+    task = opened.json()
+    assert task["status"] == "in_review"
+    assert task["steps"][0]["pr"]["status"] == "open"
+    assert task["steps"][0]["pr"]["number"] == 41
+    [pr] = [o for o in task["outcomes"] if o["kind"] == "pull_request"]
+    assert (pr["title"], pr["step"], pr["source"]) == ("#41 feat: endpoint (CET-88)", 1, "agent")
+    log = (fake_gh.parent / "gh.log").read_text()
+    assert f"pr create --draft --base main --head {one['branch']}" in log
+    [line] = await activity(client, "tasks.pull_request_opened")
+    assert line["summary"] == "Draft PR #41 opened: CET-88 step 1"
+
+    second = await client.post(f"{url}/steps/2/pr:open", json={"title": "two", "body": ""})
+    assert second.json()["steps"][1]["pr"]["number"] == 42
+    assert (
+        f"--base {one['branch']} --head {two['branch']}" in (fake_gh.parent / "gh.log").read_text()
+    )
+
+    # Not now, and Open PR again on a step whose PR is open: the card offers its new pushes.
+    dismissed = await client.post(f"{url}/steps/1/pr:dismiss")
+    assert dismissed.json()["steps"][0]["pr"]["status"] == "open"  # nothing to dismiss

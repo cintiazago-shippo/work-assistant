@@ -9,13 +9,19 @@ import structlog
 from work_assistant.modules.tasks.application.ports import (
     AgentRuns,
     FinishedRun,
+    PullRequests,
     RunContext,
     TasksUnitOfWork,
 )
 from work_assistant.modules.tasks.application.use_cases import TaskView
 from work_assistant.modules.tasks.domain.plan import repo_folders
 from work_assistant.modules.tasks.domain.repos import TaskRepo
-from work_assistant.modules.tasks.domain.steps import StepStatus
+from work_assistant.modules.tasks.domain.steps import (
+    PrStatus,
+    PullRequestProposal,
+    StepStatus,
+    pr_title,
+)
 from work_assistant.modules.tasks.domain.task import Task, TaskId
 from work_assistant.shared_kernel.application.ports import Clock
 from work_assistant.shared_kernel.domain.errors import (
@@ -54,6 +60,16 @@ class FollowUpStep:
     text: str
     #: For a finished step: the documents its continuing run gets (M3-D25).
     context_ids: Sequence[str] | None = None
+
+
+@dataclass(frozen=True)
+class OpenPullRequest:
+    """I approved this one draft PR (M3-D28), with the title and body as I left them."""
+
+    task_id: str
+    n: int
+    title: str
+    body: str
 
 
 @dataclass(frozen=True)
@@ -118,12 +134,18 @@ def _step_of(task: Task, branch: str) -> int | str:
 
 class StepsService:
     def __init__(
-        self, uow: UowFactory, clock: Clock, runs: AgentRuns, context: ContextBuilder
+        self,
+        uow: UowFactory,
+        clock: Clock,
+        runs: AgentRuns,
+        context: ContextBuilder,
+        prs: PullRequests,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._runs = runs
         self._context = context
+        self._prs = prs
 
     # ------------------------------------------------------------------ commands
 
@@ -176,6 +198,75 @@ class StepsService:
         )
         await self._started(task_id, cmd.n, new_run)
         return await self._view(cmd.task_id)
+
+    # ------------------------------------------------------------------ draft PRs (S3.6)
+
+    async def open_pr(self, cmd: OpenPullRequest) -> TaskView:
+        """Push the step's branch and open its draft PR (M3-D28). A git or gh failure leaves
+        the card in *failed* with the reason, to try again."""
+        task_id = TaskId.parse(cmd.task_id)
+        now = self._clock.now
+        opening = await self._update(
+            task_id, lambda t: t.pr_opening(cmd.n, cmd.title, cmd.body, now())
+        )
+        async with self._uow() as uow:
+            repo = _repo(await uow.tasks.get(task_id), cmd.n)
+        try:
+            opened = await self._prs.open(
+                repo.path,
+                head=opening.head,
+                base=opening.base,
+                title=opening.title,
+                body=opening.body,
+            )
+        except Exception as error:
+            log.info("tasks.pr_failed", task_id=cmd.task_id, step=cmd.n, error=str(error))
+            reason = _why(error) if isinstance(error, DomainError) else str(error)[:300]
+            await self._update(task_id, lambda t: t.pr_failed(cmd.n, reason, now()))
+            return await self._view(cmd.task_id)
+        await self._update(task_id, lambda t: t.pr_opened(cmd.n, opened.number, opened.url, now()))
+        return await self._view(cmd.task_id)
+
+    async def dismiss_pr(self, task_id: str, n: int) -> TaskView:
+        await self._update(TaskId.parse(task_id), lambda t: t.dismiss_pr(n, self._clock.now()))
+        return await self._view(task_id)
+
+    async def propose_pr(self, task_id: str, n: int) -> TaskView:
+        """*Open PR* on a done step: the card again, with its branch's changes read again."""
+        proposed = await self._propose(task_id, n, None)
+        if not proposed:
+            raise InvariantViolation(
+                f"step {n}'s branch has no commits to open a PR for", code="NO_CHANGES"
+            )
+        return await self._view(task_id)
+
+    async def _propose(self, task_id: str, n: int, output: dict[str, object] | None) -> bool:
+        parsed = TaskId.parse(task_id)
+        async with self._uow() as uow:
+            task = await uow.tasks.get(parsed)
+        step = task.step_run(n)
+        if step is None or step.status is not StepStatus.DONE or task.plan is None:
+            return False
+        repo = _repo(task, n)
+        base = step.start_point or repo.base_branch or await self._prs.default_branch(repo.path)
+        changes = await self._prs.changes(repo.path, step.branch, base)
+        if not changes.commits:
+            return False
+        earlier = step.pr
+        step_title = task.plan.steps[n - 1].title
+        title = _text(output, "pr_title") or (earlier.title if earlier else "")
+        body = _text(output, "pr_body") or (earlier.body if earlier else "")
+        proposal = PullRequestProposal(
+            status=PrStatus.PROPOSED,
+            title=pr_title(title or f"{task.jira_key or task.title}: {step_title}"),
+            body=body or (step.summary or ""),
+            base=base,
+            head=step.branch,
+            diff_stat=changes.diff_stat,
+            commits=changes.commits,
+        )
+        await self._update(parsed, lambda t: t.propose_pr(n, proposal, self._clock.now()))
+        return True
 
     async def tick(self, cmd: TickCriterion) -> TaskView:
         async with self._uow() as uow:
@@ -275,19 +366,32 @@ class StepsService:
         else:
             status = StepStatus.FAILED
 
+        summary = _text(state.output, "summary") or state.summary
+        done_step: list[int] = []
+
         def finish(task: Task) -> tuple[int | None, tuple[str, ...] | None]:
             context_ids = task.queue_context_ids
+            step = task.step_for_run(run_id)
+            was_active = run_id in task.active_run_ids
             next_step = task.step_run_finished(
                 run_id,
                 self._clock.now(),
                 status=status,
                 cost_usd=state.cost_usd,
-                summary=state.summary,
+                summary=summary,
                 reason=None if state.succeeded else state.reason,
             )
+            if step is not None and was_active and step.run_id == run_id and state.succeeded:
+                done_step.append(step.n)
             return next_step, context_ids
 
         next_step, context_ids = await self._update(TaskId.parse(task_id), finish)
+        if done_step:
+            # The draft PR card (M3-D29); a problem reading the branch only skips the card.
+            try:
+                await self._propose(task_id, done_step[-1], state.output)
+            except Exception as error:
+                log.info("tasks.pr_proposal_skipped", task_id=task_id, error=str(error))
         if next_step is None:
             return
         try:
@@ -313,6 +417,11 @@ def _repo(task: Task, n: int) -> TaskRepo:
     raise InvariantViolation(
         f"step {n}'s repository isn't on the task any more: add it back", code="STEP_NO_REPO"
     )
+
+
+def _text(data: dict[str, object] | None, key: str) -> str:
+    value = (data or {}).get(key)
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _why(error: Exception) -> str:

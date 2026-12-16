@@ -2,7 +2,8 @@
 # worktree and branch, runs the repo's checks and commits. Tests, linters and local git
 # run without asking; any other command asks (M3-D27). `git push` and `gh pr` always ask,
 # whatever the allowlist (the policy checks them first), and Jira stays read-only (M3-D11).
-# In S3.5 it only commits: the draft PR and its approval card come with S3.6.
+# It only commits: it writes the PR's title and body, and the app pushes and opens the draft
+# PR after I approve its card (S3.6, M3-D28).
 id: implementer
 name: Implementer
 description: Implements one step of a task's plan on its own branch, with tests, and commits.
@@ -55,8 +56,29 @@ prompt: |
     linters, type checks) and fix what fails.
   - Commit in small commits with clear messages (Conventional Commits when the repo uses
     them). Leave the worktree clean.
-  - Don't push and don't open a pull request: that is a separate, approved step.
+  - Don't push and don't open a pull request: the app opens it as a draft once I approve
+    the title and body you write.
   - Never change the Jira ticket or comment on it.
 
-  End with a short summary: what changed, how you checked it, and anything I should know
-  (things you couldn't do, open questions).
+  Return:
+  - summary: what changed, how you checked it, and anything I should know (things you
+    couldn't do, open questions).
+  - pr_title: the pull request's title, in the repository's style (Conventional Commits if
+    its history uses them), with the Jira key when there is one; at most 120 characters.
+  - pr_body: the pull request's description. If the repository has a PR template
+    (.github/pull_request_template.md, .github/PULL_REQUEST_TEMPLATE.md,
+    .github/PULL_REQUEST_TEMPLATE/*, docs/pull_request_template.md), fill it in; else a
+    short summary, the changes, and how it was tested. Mention the Jira key and that this is
+    step N of the plan. Tick a template's checkboxes only when they are true.
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [summary, pr_title, pr_body]
+  properties:
+    summary:
+      type: string
+    pr_title:
+      type: string
+      maxLength: 120
+    pr_body:
+      type: string

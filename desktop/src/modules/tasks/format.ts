@@ -1,4 +1,4 @@
-import type { OutcomeKind, StepStatus, Task, TaskStatus } from './api'
+import type { OutcomeKind, StepRun, StepStatus, Task, TaskStatus } from './api'
 
 /** Board columns, in order (F3 lifecycle). Cancelled is only in the list. */
 export const BOARD: TaskStatus[] = ['backlog', 'planning', 'in_progress', 'in_review', 'done']
@@ -107,12 +107,24 @@ function stepLine(task: Task): { text: string; tone: Tone } | null {
     task.steps.at(-1)
   if (!current) return null
   const where = `Step ${current.n} of ${total}`
+  const ready = prReady(task)[0]
+  if (ready && current.status !== 'waiting') {
+    return { text: `Step ${ready.n} of ${total} · PR ready`, tone: 'attention' }
+  }
   if (current.status === 'waiting') return { text: `${where} · waiting for you`, tone: 'attention' }
   if (current.status === 'running') return { text: `${where} · running`, tone: 'active' }
   if (current.status === 'failed') return { text: `${where} · failed`, tone: 'attention' }
   const done = task.steps.filter((s) => s.status === 'done').length
   if (done === total) return { text: `All ${total} steps done`, tone: 'muted' }
   return { text: `${where} · ${STEP_STATUS[current.status].label.toLowerCase()}`, tone: 'muted' }
+}
+
+/** Done steps whose draft PR card waits for me (S3.6). */
+export function prReady(task: Task): StepRun[] {
+  if (task.status === 'done' || task.status === 'cancelled') return []
+  return task.steps.filter(
+    (s) => s.status === 'done' && (s.pr?.status === 'proposed' || s.pr?.status === 'failed'),
+  )
 }
 
 export const STEP_STATUS: Record<StepStatus, { label: string; badge: string }> = {

@@ -74,6 +74,8 @@ class OutcomeView:
     source: OutcomeSource
     run_id: str | None
     created_at: datetime
+    #: The plan step it came from (S3.6).
+    step: int | None = None
 
     @staticmethod
     def of(item: TaskOutcome) -> "OutcomeView":
@@ -87,6 +89,7 @@ class OutcomeView:
             source=item.source,
             run_id=item.run_id,
             created_at=outcome.created_at,
+            step=item.step,
         )
 
 

@@ -10,6 +10,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
+from work_assistant.shared_kernel.domain.errors import InvalidValue
+
 MAX_SLUG = 30
 MAX_SUMMARY = 4_000
 MAX_REASON = 500
@@ -48,6 +50,8 @@ class StepRun:
     summary: str | None = None
     #: Why the last run failed or stopped.
     reason: str | None = None
+    #: Its draft PR (S3.6): proposed when the step is done, then opened on my approval.
+    pr: "PullRequestProposal | None" = None
 
     @property
     def run_id(self) -> str | None:
@@ -91,3 +95,57 @@ def step_branch(*, n: int, title: str, jira_key: str | None, task_id: str) -> st
     """``wa/<KEY>-<n>-<slug>`` (M3-D1); without a Jira key ``wa/task-<6 chars>-<n>-<slug>``."""
     key = jira_key or f"task-{re.sub(r'[^a-z0-9]', '', task_id.lower())[-6:]}"
     return f"wa/{key}-{n}-{slug(title)}"
+
+
+MAX_PR_TITLE = 120
+MAX_PR_BODY = 60_000
+MAX_DIFF_STAT = 20_000
+MAX_COMMITS = 100
+
+
+class PrStatus(StrEnum):
+    #: The card waits for my approval (M3-D29).
+    PROPOSED = "proposed"
+    #: *Not now*: the step keeps an *Open PR* button.
+    DISMISSED = "dismissed"
+    #: Approved: the app is pushing and opening it.
+    OPENING = "opening"
+    OPEN = "open"
+    #: Pushing or opening failed: *Try again*.
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class Commit:
+    sha: str
+    subject: str
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestProposal:
+    """A done step's draft PR (M3-D28): what the card shows and, once open, the PR."""
+
+    status: PrStatus
+    title: str
+    body: str
+    #: The branch it targets: the previous step's (stacked, M3-D2) or the repo's base.
+    base: str
+    head: str
+    diff_stat: str = ""
+    commits: tuple[Commit, ...] = ()
+    number: int | None = None
+    url: str | None = None
+    error: str | None = None
+    opened_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if not self.title.strip():
+            raise InvalidValue("a pull request needs a title")
+        if len(self.title) > MAX_PR_TITLE:
+            raise InvalidValue(f"a PR title has at most {MAX_PR_TITLE} characters")
+        if len(self.body) > MAX_PR_BODY:
+            raise InvalidValue(f"a PR body has at most {MAX_PR_BODY} characters")
+
+
+def pr_title(text: str) -> str:
+    return " ".join(text.split())[:MAX_PR_TITLE]

@@ -110,6 +110,8 @@ export function fakeTasks(initial: Task[] = []) {
     repos: REPOS,
     /** Pending approvals of agent runs, by run id (S3.5). */
     approvals: new Map<string, Approval[]>(),
+    /** Makes `pr:open` fail with this reason (S3.6). */
+    prFails: null as string | null,
   }
 
   /** A step's run ends (what the agents' events would do, S3.5). */
@@ -126,6 +128,22 @@ export function fakeTasks(initial: Task[] = []) {
             finished_at: new Date().toISOString(),
             summary: status === 'done' ? (text ?? s.summary) : s.summary,
             reason: status === 'done' ? null : (text ?? 'failed'),
+            pr:
+              status === 'done'
+                ? {
+                    status: 'proposed' as const,
+                    title: `feat: ${s.branch}`,
+                    body: '## What\nThe step.',
+                    head: s.branch,
+                    base: s.start_point ?? 'main',
+                    diff_stat: ' a.py | 2 +-',
+                    commits: [{ sha: 'abc1234def', subject: 'feat: the step' }],
+                    number: null,
+                    url: null,
+                    error: null,
+                    opened_at: null,
+                  }
+                : s.pr,
           }
         : s,
     )
@@ -497,6 +515,54 @@ export function fakeTasks(initial: Task[] = []) {
       const [first, ...queue] = remaining
       if (first === undefined) return problem(409, 'STEPS_DONE', 'every step is done')
       return startStep(task, first, queue)
+    }
+    const prPath = /^\/steps\/(\d+)\/pr:(open|dismiss|propose)$/.exec(rest ?? '')
+    if (prPath) {
+      const n = Number(prPath[1])
+      const step = task.steps.find((s) => s.n === n)
+      if (!step?.pr) return problem(409, 'PR_NOT_PROPOSED', `step ${n} has no PR waiting`)
+      const pr = step.pr
+      let next = pr
+      if (prPath[2] === 'dismiss') next = { ...pr, status: 'dismissed' }
+      if (prPath[2] === 'propose') next = { ...pr, status: 'proposed' }
+      if (prPath[2] === 'open') {
+        if (state.prFails) {
+          next = { ...pr, status: 'failed', error: state.prFails }
+        } else {
+          const number = 40 + state.nextId++
+          const url = `https://github.com/goshippo/rating/pull/${number}`
+          next = {
+            ...pr,
+            status: 'open',
+            number,
+            url,
+            title: String(body?.['title'] ?? pr.title),
+            opened_at: new Date().toISOString(),
+          }
+          const steps = task.steps.map((s) => (s.n === n ? { ...s, pr: next } : s))
+          const outcome = {
+            id: `o${state.nextId++}`,
+            kind: 'pull_request' as const,
+            title: `#${number} ${next.title}`,
+            url,
+            content_md: null,
+            source: 'agent' as const,
+            run_id: step.run_id,
+            step: n,
+            created_at: new Date().toISOString(),
+          }
+          return json(
+            save(task, {
+              steps,
+              outcomes: [...task.outcomes, outcome],
+              status: task.status === 'in_progress' ? 'in_review' : task.status,
+            }),
+          )
+        }
+      }
+      return json(
+        save(task, { steps: task.steps.map((s) => (s.n === n ? { ...s, pr: next } : s)) }),
+      )
     }
     if (rest === '/steps:stop-queue') return json(save(task, { step_queue: [] }))
     const criterion = /^\/plan\/criteria\/(\d+)$/.exec(rest ?? '')

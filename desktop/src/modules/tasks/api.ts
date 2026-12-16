@@ -19,6 +19,7 @@ export type ContextDoc = components['schemas']['ContextDocResponse']
 export type ContextPreview = components['schemas']['ContextPreviewResponse']
 export type StepRun = components['schemas']['StepRunResponse']
 export type StepStatus = StepRun['status']
+export type PullRequest = components['schemas']['PullRequestResponse']
 export type Approval = components['schemas']['ApprovalResponse']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
@@ -425,4 +426,41 @@ export function useAnswerApproval() {
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: taskKeys.all }),
   })
+}
+
+// ----------------------------------------------------------------------------- draft PRs (S3.6)
+
+/** My approval of one draft PR, with the title and body as I left them (M3-D28). */
+export function useOpenPr() {
+  return useTaskMutation(
+    ({ taskId, n, title, body }: { taskId: string; n: number; title: string; body: string }) =>
+      unwrap(
+        api().POST('/api/v1/tasks/{task_id}/steps/{n}/pr:open', {
+          params: { path: { task_id: taskId, n } },
+          body: { title, body },
+        }),
+      ),
+  )
+}
+
+/** *Not now* (M3-D29). */
+export function useDismissPr() {
+  return useTaskMutation(({ taskId, n }: { taskId: string; n: number }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/steps/{n}/pr:dismiss', {
+        params: { path: { task_id: taskId, n } },
+      }),
+    ),
+  )
+}
+
+/** *Open PR*: the card again, the branch's changes read again. */
+export function useProposePr() {
+  return useTaskMutation(({ taskId, n }: { taskId: string; n: number }) =>
+    unwrap(
+      api().POST('/api/v1/tasks/{task_id}/steps/{n}/pr:propose', {
+        params: { path: { task_id: taskId, n } },
+      }),
+    ),
+  )
 }

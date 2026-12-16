@@ -22,7 +22,39 @@ beforeEach(() => {
       status: 'in_progress',
       active_run_ids: ['r1'],
     }),
-    makeTask('2', 'Webhook signature v2', { jira: jira('CET-90'), status: 'in_review' }),
+    makeTask('2', 'Webhook signature v2', {
+      jira: jira('CET-90'),
+      status: 'in_review',
+      // Step 2's draft PR waits for my approval (S3.6).
+      steps: [
+        {
+          n: 2,
+          branch: 'wa/CET-90-2-verify',
+          start_point: null,
+          status: 'done',
+          run_ids: ['r2'],
+          run_id: 'r2',
+          started_at: '2026-12-15T13:00:00Z',
+          finished_at: '2026-12-15T13:10:00Z',
+          cost_usd: 0.5,
+          summary: null,
+          reason: null,
+          pr: {
+            status: 'proposed',
+            title: 'feat: verify signatures v2',
+            body: '',
+            head: 'wa/CET-90-2-verify',
+            base: 'main',
+            diff_stat: '',
+            commits: [],
+            number: null,
+            url: null,
+            error: null,
+            opened_at: null,
+          },
+        },
+      ],
+    }),
     makeTask('3', 'Still in backlog', { jira: jira('CET-131') }),
     makeTask('4', 'Shipped', { jira: jira('CET-79'), status: 'done' }),
     makeTask('5', 'Partner instrumentation', {
@@ -92,4 +124,8 @@ it('DSH-FR-02: a plan to approve waits for me next to agent approvals', async ()
   const waiting = await screen.findByRole('list', { name: 'Waiting for you' })
   const item = await within(waiting).findByRole('link', { name: /Plan ready to approve · CET-77/ })
   expect(item).toHaveAttribute('href', '/tasks/5')
+  // S3.6: a draft PR to approve too.
+  const pr = within(waiting).getByRole('link', { name: /PR ready to open · CET-90 step 2/ })
+  expect(pr).toHaveAttribute('href', '/tasks/2?tab=progress')
+  expect(pr).toHaveTextContent('feat: verify signatures v2')
 })

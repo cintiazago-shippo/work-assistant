@@ -59,7 +59,9 @@ keeps the task in Planning. Context documents (M3-D20..D23): kept on the task, c
 run; Confluence, GitHub, Jira and web links read by the app (refused when unreadable),
 text, PDF and image files. Steps (M3-D24..D27): *Start all* stops when a step fails or is
 cancelled; a follow-up to a finished step continues its conversation on its branch; the
-implementer is Opus with a $10 cap; commands outside its allowlist ask.
+implementer is Opus with a $10 cap; commands outside its allowlist ask. Draft PRs
+(M3-D28..D31): the app opens each one after one card, shown as soon as a step is done;
+*Start all* doesn't wait for PRs; PRs and step summaries become outcomes.
 
 ## As built
 - **S3.1 backend**
@@ -265,6 +267,37 @@ implementer is Opus with a $10 cap; commands outside its allowlist ask.
     the cost of all step runs). **Card / Active tasks**: "Step 2 of 3 · running", "· waiting
     for you" (amber), "· failed" (amber), "All 3 steps done".
 
+- **S3.6 draft PR + outcomes** (TSK-FR-06, 07; M3-D28..D31; SEC-NFR-14 unchanged)
+  - **Implementer output**: `summary`, `pr_title`, `pr_body` (04 §3). Without usable output
+    the card falls back to "<KEY>: <step title>" and the run's final message.
+  - **Card** (M3-D29): when a step is done and its branch has commits (`base..head`), the
+    step shows "Open a draft PR?": title and description (editable), `head → base`,
+    "N commits · files changed" (commits and `git diff --stat`, collapsed), ***Approve and
+    open draft PR*** and *Not now*. No commits: no card. The base is the previous step's
+    branch for a stacked step (M3-D2), else the repo's base branch.
+  - **Approve** (`POST /tasks/{id}/steps/{n}/pr:open {title, body}`, M3-D28): one approval
+    opens that one PR. The app runs `git push --set-upstream origin <head>` (never forced,
+    only a `wa/…` branch) and `gh pr create --draft --base <base> --head <head> --title …
+    --body-file …` in the repo with my `gh` login (`WA_GH_CLI`, else `gh` on PATH or the
+    usual places); an open PR for the head is **reused**. A stacked PR waits for the previous
+    step's PR ("Open step 1's PR first"; 409 `BASE_NOT_PUSHED`). A failure (push rejected,
+    gh not signed in) keeps the card with the reason and *Try again*. Nothing is written to
+    Jira.
+  - **Not now** (`…/pr:dismiss`) hides the card; ***Open PR*** (`…/pr:propose`) brings it
+    back with the branch read again (409 `NO_CHANGES` when there are no commits). On a step
+    whose PR is open, a later done run (re-run or follow-up) offers ***Approve and push to
+    #123*** (the PR's title and body aren't changed).
+  - **When it's open**: the step shows "#123 · Draft ↗"; an outcome `pull_request` "#123
+    <title>" (source agent, step); the first PR moves the task to **In review**; activity
+    "Draft PR #123 opened: CET-88 step 1".
+  - ***Start all*** doesn't wait for PR cards (M3-D30).
+  - **Summaries** (M3-D31): a done step adds the outcome "Step 1 · <step title>" with its
+    summary (collapsed); a newer done run of the step replaces the text.
+  - **Outcomes tab**: PRs first (with `head → base · Draft`, "Step 1 · From an agent"), then
+    step summaries, then the rest; adding by hand is unchanged. CI and review status: S3.7.
+  - **Elsewhere**: card and Active tasks "Step 2 of 3 · PR ready" (amber); dashboard
+    *Waiting for you* "PR ready to open · CET-88 step 1" linking to the Progress tab.
+
 ## Agent pipeline (default)
 `planner` → (user approves plan) → `implementer` (per step or all) → run tests →
 self-review with `pr-reviewer` profile → user reviews diff → approval → draft PR →
@@ -303,6 +336,12 @@ Design demo made before the milestone starts (2026-12-14) to show what's next: s
 **Plan tab — as built in S3.4** — The planner's plan waiting for approval: steps with their repo, "done when" and files; acceptance criteria and risks; *Edit*, *Re-plan with my notes* and *Approve plan* (TSK-FR-03, M3-D17, D19).
 
 ![Plan tab as built in S3.4](images/F3-plan-as-built.png)
+
+**Draft PR card and Outcomes — as built in S3.6** — Each done step proposes its draft PR with the implementer's title and description, the branch it targets and its commits; step 2's card waits for step 1's PR. After approval the step links "#123 · Draft", the task is In review, and Outcomes lists the PR and the step summaries (TSK-FR-06, 07, M3-D28..D31).
+
+![Draft PR card as built in S3.6](images/F3-pr-card-as-built.png)
+
+![Outcomes as built in S3.6](images/F3-outcomes-as-built.png)
 
 **Progress tab — as built in S3.5** — Both steps of CET-88 done with the scripted implementer: step 2 on `wa/CET-88-2-…` made from step 1's branch, their cost and summary, a ticked acceptance criterion, and step 1's log with the follow-up box in the right panel (TSK-FR-04, 05, 08, M3-D1, D2, D24, D25). The draft-PR card of the target above arrives with S3.6.
 

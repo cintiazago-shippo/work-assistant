@@ -33,6 +33,7 @@ from work_assistant.modules.tasks.infrastructure.agent_runs import PlatformAgent
 from work_assistant.modules.tasks.infrastructure.context_store import FileContextStore
 from work_assistant.modules.tasks.infrastructure.jira import IntegrationsJiraTickets
 from work_assistant.modules.tasks.infrastructure.link_reader import IntegrationsLinkReader
+from work_assistant.modules.tasks.infrastructure.pull_requests import GitPullRequests
 from work_assistant.modules.tasks.infrastructure.repo_scanner import GitRepoScanner
 from work_assistant.modules.tasks.infrastructure.repository import SqlTasksUnitOfWork
 
@@ -98,12 +99,14 @@ class TasksContainer(containers.DeclarativeContainer):
     run_finished = providers.Factory(
         RunFinishedHandler, uow=unit_of_work.provider, clock=core.clock, runs=agent_runs
     )
+    pull_requests = providers.Singleton(GitPullRequests)
     steps = providers.Factory(
         StepsService,
         uow=unit_of_work.provider,
         clock=core.clock,
         runs=agent_runs,
         context=run_context,
+        prs=pull_requests,
     )
     edit_plan = providers.Factory(EditPlanHandler, uow=unit_of_work.provider, clock=core.clock)
     approve_plan = providers.Factory(
