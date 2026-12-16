@@ -1,6 +1,6 @@
 # F8 — Impact
 
-Status: Draft (design for review, 2026-12-16) · Module: `impact` · Context prefix: `IMP`
+Status: Approved (plan and design, 2026-12-16) · Module: `impact` · Context prefix: `IMP`
 Milestone: M3.5 ([plan](../../docs/plans/M3.5-impact.md), decisions M3.5-D1…D7)
 
 ## Purpose
