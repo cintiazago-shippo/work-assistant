@@ -49,6 +49,17 @@ DSH-FR-07 start-of-day flow), F7 (TOD-FR-06 bulk carry-over), 04 (`day-coach` pr
 | S4.5 | **Reminder**: the one-time step in the start-of-day flow, Settings → Performance, native notification (click opens Daily review), none once closed | PRF-FR-10 (reminder) | The notification shows at my time and opens the review |
 | — | Close the milestone (`finish-milestone`) | | READMEs, roadmap |
 
+## Design (S4.0, 2026-12-16)
+Boards on the design canvas (row "M4 · End of day"), previews in
+[F6](../../specs/features/F6-performance.md#design-preview-m4): Daily review (updated), Start of
+day, Start of day with yesterday not closed, and History. Waiting for your approval.
+Details the decisions above didn't fix, shown in the design:
+- The review header shows the day's status ("Open · the day ends at 04:00").
+- Each suggestion shows the facts it rests on as small chips; an added one shows "✓ Day goal for Thursday".
+- Close the day says what it will apply ("2 todos move to tomorrow · 1 dropped").
+- The start-of-day panel warns when today's todos exceed a "plan at most N" goal and offers to move one.
+- History has month totals: days closed and skipped, % of planned todos done, suggestions added, average energy.
+
 ## Architecture
 - All in the existing **`performance`** module: `DailyReview` aggregate (date, status,
   planned snapshot, summary snapshot at close, reflections, energy, suggestions with their
