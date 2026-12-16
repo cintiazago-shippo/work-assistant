@@ -35,6 +35,12 @@ tests/            unit/, integration/ (Postgres), architecture/, support/ (fakes
 Each module and context has `domain/` (pure Python), `application/` (use cases + ports),
 `infrastructure/` (SQLAlchemy, adapters), `interface/` (router, MCP tools) and `api.py`.
 
+Built-in agent profiles (`platform/agents/profiles/`): `general`, `demo` (scripted),
+`planner` (Opus, read-only worktrees, structured plan), `implementer` (Opus, $10, one plan
+step on its branch; returns the PR title and body). A YAML with the same id in
+`<WA_DATA_DIR>/agents/` replaces one. Background jobs include `tasks.sync_prs` (every 5 min:
+the PRs of tasks in review).
+
 ## Settings (`WA_` environment variables)
 | Variable | Default | What it does |
 |----------|---------|--------------|
@@ -48,4 +54,8 @@ Each module and context has `domain/` (pure Python), `application/` (use cases +
 | `WA_AGENTS_MAX_PARALLEL` | 3 | Agent runs at once |
 | `WA_AGENTS_DAILY_BUDGET_USD` / `WA_AGENTS_RUN_BUDGET_USD` | 80 / 5 | Budgets (runs pause / fail) |
 | `WA_CLAUDE_CLI` | `claude` on PATH | Claude Code CLI used by agents |
+| `WA_REPOS_ROOT` | `~/dev/projects` | Where Tasks finds git repositories |
+| `WA_GH_CLI` | `gh` on PATH (or Homebrew's) | GitHub CLI for the GitHub gateway and draft PRs |
+| `WA_GITHUB_API_URL` | `https://api.github.com` | GitHub REST API (tests point it at a fake) |
+| `WA_DATA_DIR` | `~/.work-assistant` | Logs, worktrees, run folders, context files, user agent profiles (`agents/*.yaml`) |
 | `WA_TEST_DATABASE_URL` | — | Postgres for integration tests |

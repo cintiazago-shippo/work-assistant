@@ -1,6 +1,6 @@
 # Plan — M3 Tasks
 
-Status: **Approved** (2026-12-14) · Milestone: M3 (specs/12-roadmap.md)
+Status: **Done** (2026-12-16, PRs #41–#54) · Milestone: M3 (specs/12-roadmap.md)
 
 Goal: take a Jira ticket to draft PRs with agents doing the mechanical work, while I see
 progress, running agents and outcomes. Exit criterion from the roadmap:

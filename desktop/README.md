@@ -13,8 +13,11 @@ make e2e          # build + launch the real app and drive every section (needs m
 ```
 
 The e2e smoke (`scripts/e2e-smoke.mjs`) starts fake MCP / OAuth / GitHub / Atlassian
-servers and checks todos, goals, the dashboard, an agent run with an approval, integrations
-and the app MCP server; screenshots land in `out/e2e/`.
+servers, a fake `gh` and local git repos with a bare `origin`, and checks todos, goals, the
+dashboard, an agent run with an approval, integrations, the app MCP server, and a whole task:
+Jira import → context documents → planner → approve → _Start all_ (scripted implementer
+commits on stacked branches) → draft PR card → PR opened → In review → Refresh → merged →
+"mark done?" → cleanup. Screenshots land in `out/e2e/`.
 
 ## Layout
 
@@ -29,8 +32,11 @@ src/modules/<id>/  one folder per section; imports only src/shared and itself
 ```
 
 Server state uses TanStack Query (keys start with the module id, so live events from the
-backend refresh them); UI state uses Zustand. Shortcuts: ⌘1–8 sections, ⌘, settings,
-⌘⇧T quick add from anywhere (a small window), ⌘Z undo after a delete or archive.
+backend refresh them); UI state uses Zustand. Pages can put details in the shell's right
+panel with `<DetailsPanel>` (`src/shared/ui`); Tasks uses it for a step's live log,
+approvals and follow-ups. Shortcuts: ⌘1–8 sections, ⌘, settings, ⌘N new task (Tasks and
+the dashboard), ⌘⇧T quick add from anywhere (a small window), ⌘Z undo after a delete or
+archive.
 
 ## How startup works
 

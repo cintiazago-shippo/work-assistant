@@ -10,7 +10,7 @@ A milestone is closed by a docs PR that updates the READMEs (10 §5).
 | **M0 — Foundation** | Monorepo, tooling, CI; backend skeleton (shared kernel, module registry, outbox, event bus, job queue, SSE); Electron shell spawning backend; Postgres via Docker; generated API client; `make new-module`; architecture tests | App opens, shows empty shell with nav; health green; CI green | Done (2026-12-08, PRs up to #14) |
 | **M1 — Daily core** | F7 Todos (P0), F1 Dashboard (P0 widgets for todos/goals), F6 Goals (P0), activity log | Can plan the day with todos & goals from the dashboard | Done (2026-12-08, PRs #21–#28) |
 | **M2 — Agents platform** | Agent runtime (Claude Agent SDK adapter), profiles, approvals, live log panel, MCP hub + settings UI, GitHub & Atlassian gateways, app MCP server (todos tools) | Can run a profile against a worktree and approve a side effect | Done (2026-12-14, PRs #30–#40) |
-| **M3 — Tasks** | F3 P0 (Jira import, planner, implementer, outcomes, draft PR) | Ticket → draft PR flow works end-to-end | In progress |
+| **M3 — Tasks** | F3 P0 (Jira import, planner, implementer, outcomes, draft PR) | Ticket → draft PR flow works end-to-end | Done (2026-12-16, PRs #41–#54) |
 | **M4 — End of day** | F6 daily review + day-coach suggestions, start-of-day flow | Close the day and get actionable suggestions | Planned |
 | **M5 — Reviews** | F4 P0 | Review queue + AI review + submit | Planned |
 | **M6 — Incidents** | F2 P0 | Investigation with signals, hypotheses, fix task | Planned |
