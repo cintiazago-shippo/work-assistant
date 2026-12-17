@@ -15,6 +15,7 @@ from work_assistant.modules.performance.application.ports import (
     GitHubDayRows,
     GitHubUnavailable,
     PullRequestRow,
+    ReviewRequestRow,
     ReviewRow,
     TodoChanges,
     TodoRow,
@@ -58,6 +59,9 @@ class Days:
 
     async def by_date(self, day: date) -> DailyReview | None:
         return self.store.get(day)
+
+    async def by_id(self, review_id: str) -> DailyReview | None:
+        return next((r for r in self.store.values() if str(r.id) == review_id), None)
 
     async def in_range(self, first: date, last: date) -> list[DailyReview]:
         return sorted(
@@ -130,8 +134,8 @@ class Todos:
         self.dropped.extend(ids)
         return TodoChanges(list(ids), [])
 
-    async def add(self, title: str, due: date) -> TodoRow:
-        row = TodoRow(f"new-{len(self.added)}", title, "medium", due, NOW, None)
+    async def add(self, title: str, due: date, priority: str = "medium") -> TodoRow:
+        row = TodoRow(f"new-{len(self.added)}", title, priority, due, NOW, None)
         self.added.append(row)
         return row
 
@@ -152,6 +156,10 @@ class GitHub:
     def __init__(self) -> None:
         self.rows: GitHubDayRows | None = None
         self.fresh: list[bool] = []
+        self.requests: list[ReviewRequestRow] = []
+
+    async def review_requests(self) -> list[ReviewRequestRow]:
+        return list(self.requests)
 
     async def read(self, start: datetime, end: datetime, *, fresh: bool = False) -> GitHubDayRows:
         self.fresh.append(fresh)
@@ -316,7 +324,8 @@ async def test_m4_d4_github_section_and_its_failure(world: World) -> None:
     assert "gh auth login" in (view.summary.github.reason or "")
     assert view.summary.stats.prs_merged is None
     assert view.summary.todos.planned == 0  # the rest still answers
-    assert world.github.fresh == [False, True]
+    assert world.github.fresh[0] is False
+    assert world.github.fresh[-1] is True
 
 
 async def test_past_future_and_bad_dates(world: World) -> None:

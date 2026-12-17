@@ -1,0 +1,63 @@
+# Day coach (F6 PRF-FR-13, M4-D1, S4.3): turns the facts the rules found in my day into 3-5
+# concrete suggestions for tomorrow. It gets only data (no repos, no tools, no MCP) and every
+# suggestion must cite the facts it rests on (PRF-NFR-02). Capped at $0.08 a run (C3).
+id: day-coach
+name: Day coach
+description: Suggests what to change tomorrow from the facts of my day.
+runtime: claude
+model: sonnet
+workspace: none
+read_only: true
+limits:
+  max_cost_usd: 0.08
+  max_turns: 2
+  timeout_min: 3
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [suggestions]
+  properties:
+    suggestions:
+      type: array
+      minItems: 1
+      maxItems: 5
+      items:
+        type: object
+        additionalProperties: false
+        required: [title, why, facts, action]
+        properties:
+          title:
+            type: string
+            description: What to do tomorrow, imperative, under 80 characters.
+          why:
+            type: string
+            description: One or two sentences tying it to the facts, with their numbers.
+          facts:
+            type: array
+            minItems: 1
+            items: {type: string}
+            description: Ids of the facts this suggestion rests on (from the given facts).
+          action:
+            type: object
+            additionalProperties: false
+            required: [type, title]
+            properties:
+              type: {type: string, enum: [todo, goal]}
+              title: {type: string, description: "The todo or goal to create, under 80 characters."}
+              priority: {type: string, enum: [low, medium, high]}
+              period: {type: string, enum: [day, week], description: "Goals: tomorrow or the week."}
+              target: {type: integer, minimum: 1, description: "Goals with a number to reach."}
+prompt: |
+  You are a calm, practical work coach. Below is data about my work day: facts found by
+  rules (each with an id), counts, my unfinished todos and my own reflections.
+
+  Write 3 to 5 suggestions for tomorrow (fewer if there are fewer facts). Each one:
+  - is one concrete thing I can do or decide tomorrow, not general advice;
+  - cites, in "facts", the ids of the facts it rests on - only ids from the list below;
+  - explains "why" with the facts' numbers, in one or two short sentences;
+  - comes with an action: a todo for tomorrow, or a goal for tomorrow or the week.
+  Put the most useful first. Don't repeat the same advice twice. Use my reflections when
+  they matter, and don't invent facts that aren't in the data.
+
+  Day data (JSON):
+  {{ instructions }}

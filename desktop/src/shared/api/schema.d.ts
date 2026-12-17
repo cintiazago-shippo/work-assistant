@@ -679,6 +679,63 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/performance/days/{day}/coach:run': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Coach
+     * @description *Regenerate*: new suggestions from the day coach (3 runs and $0.20 a day, then rules).
+     */
+    post: operations['runDayCoach']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/days/{day}/suggestions/{suggestion_id}:add': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Add
+     * @description Turn a suggestion into tomorrow's todo or a goal (PRF-FR-14).
+     */
+    post: operations['addSuggestion']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/days/{day}/suggestions/{suggestion_id}:dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Dismiss */
+    post: operations['dismissSuggestion']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/days/{day}/todos/{todo_id}/choice': {
     parameters: {
       query?: never
@@ -1797,6 +1854,19 @@ export interface components {
        */
       token: string
     }
+    /** CoachResponse */
+    CoachResponse: {
+      /** Cost Usd */
+      cost_usd: number
+      /** Note */
+      note: string | null
+      /** Runs */
+      runs: number
+      /** Source */
+      source: string | null
+      /** Status */
+      status: string
+    }
     /** CommitResponse */
     CommitResponse: {
       /** Sha */
@@ -1894,6 +1964,9 @@ export interface components {
       }
       /** Closed At */
       closed_at: string | null
+      coach: components['schemas']['CoachResponse']
+      /** Coach Runs Left */
+      coach_runs_left: number
       /**
        * Date
        * Format: date
@@ -1906,6 +1979,8 @@ export interface components {
       end: string
       /** Energy */
       energy: number | null
+      /** Facts */
+      facts: components['schemas']['FactResponse'][]
       /** Planned */
       planned: components['schemas']['PlannedTodoResponse'][]
       /** Planned At */
@@ -1919,6 +1994,8 @@ export interface components {
       start: string
       /** Status */
       status: string
+      /** Suggestions */
+      suggestions: components['schemas']['SuggestionResponse'][]
       summary: components['schemas']['DaySummaryResponse']
       /** Tomorrow */
       tomorrow: string | null
@@ -2050,6 +2127,17 @@ export interface components {
      * @enum {string}
      */
     ExternalSystem: 'jira' | 'github' | 'slack' | 'newrelic' | 'incidentio' | 'confluence' | 'url'
+    /** FactResponse */
+    FactResponse: {
+      /** Chips */
+      chips: string[]
+      /** Id */
+      id: string
+      /** Kind */
+      kind: string
+      /** Text */
+      text: string
+    }
     /** FailedRunResponse */
     FailedRunResponse: {
       /** Reason */
@@ -2227,6 +2315,10 @@ export interface components {
       reviews: number | null
       /** Status */
       status: string
+      /** Suggestions Added */
+      suggestions_added: number
+      /** Suggestions Shown */
+      suggestions_shown: number
       /** Todos Added */
       todos_added: number
       /** Todos Done Of Planned */
@@ -2996,6 +3088,34 @@ export interface components {
      * @enum {string}
      */
     StepStatus: 'not_started' | 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled'
+    /** SuggestionActionResponse */
+    SuggestionActionResponse: {
+      /** Kind */
+      kind: string
+      period: components['schemas']['PeriodKind']
+      /** Priority */
+      priority: string
+      /** Target */
+      target: number | null
+      /** Title */
+      title: string
+    }
+    /** SuggestionResponse */
+    SuggestionResponse: {
+      action: components['schemas']['SuggestionActionResponse']
+      /** Fact Ids */
+      fact_ids: string[]
+      /** Id */
+      id: string
+      /** Made */
+      made: string | null
+      /** State */
+      state: string
+      /** Title */
+      title: string
+      /** Why */
+      why: string
+    }
     /** SummaryResponse */
     SummaryResponse: {
       /** Active Runs */
@@ -3335,6 +3455,7 @@ export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCode
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
+export type SchemaCoachResponse = components['schemas']['CoachResponse']
 export type SchemaCommitResponse = components['schemas']['CommitResponse']
 export type SchemaContextDocResponse = components['schemas']['ContextDocResponse']
 export type SchemaContextFileResponse = components['schemas']['ContextFileResponse']
@@ -3351,6 +3472,7 @@ export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
+export type SchemaFactResponse = components['schemas']['FactResponse']
 export type SchemaFailedRunResponse = components['schemas']['FailedRunResponse']
 export type SchemaFileType = components['schemas']['FileType']
 export type SchemaFollowUpRequest = components['schemas']['FollowUpRequest']
@@ -3418,6 +3540,8 @@ export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaStartStepRequest = components['schemas']['StartStepRequest']
 export type SchemaStepRunResponse = components['schemas']['StepRunResponse']
 export type SchemaStepStatus = components['schemas']['StepStatus']
+export type SchemaSuggestionActionResponse = components['schemas']['SuggestionActionResponse']
+export type SchemaSuggestionResponse = components['schemas']['SuggestionResponse']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
 export type SchemaTaskEntryResponse = components['schemas']['TaskEntryResponse']
 export type SchemaTaskGroupResponse = components['schemas']['TaskGroupResponse']
@@ -4716,6 +4840,107 @@ export interface operations {
       path: {
         /** @description `YYYY-MM-DD` or `today` (the work day running now) */
         day: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  runDayCoach: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addSuggestion: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+        suggestion_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DayResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  dismissSuggestion: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `YYYY-MM-DD` or `today` (the work day running now) */
+        day: string
+        suggestion_id: string
       }
       cookie?: never
     }

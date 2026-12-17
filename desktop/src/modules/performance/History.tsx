@@ -114,13 +114,16 @@ export function History() {
                 <th scope="col" className={th} style={{ width: '15%' }}>
                   Todos
                 </th>
-                <th scope="col" className={th} style={{ width: '17%' }}>
+                <th scope="col" className={th} style={{ width: '15%' }}>
                   Delivered
+                </th>
+                <th scope="col" className={th} style={{ width: '12%' }}>
+                  Suggestions
                 </th>
                 <th scope="col" className={th} style={{ width: '9%' }}>
                   Energy
                 </th>
-                <th scope="col" className={th} style={{ width: '29%' }}>
+                <th scope="col" className={th} style={{ width: '19%' }}>
                   Went well
                 </th>
               </tr>
@@ -160,6 +163,11 @@ export function History() {
                           +{row.after_close} after closing
                         </div>
                       )}
+                    </td>
+                    <td className={td}>
+                      {row.suggestions_shown
+                        ? `${row.suggestions_added} of ${row.suggestions_shown} added`
+                        : '—'}
                     </td>
                     <td className={td}>{row.energy ?? '—'}</td>
                     <td className={cn(td, 'text-zinc-600 dark:text-zinc-400')}>

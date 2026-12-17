@@ -17,7 +17,13 @@ def catalog(*dirs: Path) -> YamlProfileCatalog:
 def test_built_in_profiles_load() -> None:
     profiles = catalog(BUILT_IN)
 
-    assert [p.id for p in profiles.all()] == ["demo", "general", "implementer", "planner"]
+    assert [p.id for p in profiles.all()] == [
+        "day-coach",
+        "demo",
+        "general",
+        "implementer",
+        "planner",
+    ]
     general = profiles.get("general")
     assert (general.runtime, general.workspace) == (Runtime.CLAUDE, WorkspaceKind.GIT_WORKTREE)
     assert general.limits.max_cost_usd == 5.0  # default run budget (M2-D4)
@@ -133,7 +139,13 @@ def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> 
     profiles = catalog(BUILT_IN, tmp_path)
 
     assert profiles.get("general").name == "My general"
-    assert [p.id for p in profiles.all()] == ["demo", "implementer", "general", "planner"]
+    assert [p.id for p in profiles.all()] == [
+        "day-coach",
+        "demo",
+        "implementer",
+        "general",
+        "planner",
+    ]
     with pytest.raises(NotFound):
         profiles.get("broken")
 

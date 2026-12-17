@@ -34,6 +34,48 @@ function makeDay(extra: Partial<Day> = {}): Day {
     can_reopen: false,
     applied: null,
     after_close: null,
+    facts: [
+      {
+        id: 'overplanned',
+        kind: 'overplanned',
+        text: 'Planned 9, finished 6.',
+        chips: ['planned 9 · done 6'],
+      },
+    ],
+    suggestions: [
+      {
+        id: 's1',
+        title: 'Plan at most 6 todos tomorrow',
+        why: 'You planned 9 and finished 6.',
+        fact_ids: ['overplanned'],
+        action: {
+          kind: 'goal',
+          title: 'Plan at most 6 todos',
+          priority: 'medium',
+          period: 'day',
+          target: null,
+        },
+        state: 'open',
+        made: null,
+      },
+      {
+        id: 's2',
+        title: 'Review #418 first thing',
+        why: 'It has waited 26 h.',
+        fact_ids: ['overplanned'],
+        action: {
+          kind: 'todo',
+          title: 'Review #418',
+          priority: 'high',
+          period: 'day',
+          target: null,
+        },
+        state: 'open',
+        made: null,
+      },
+    ],
+    coach: { status: 'done', source: 'ai', runs: 1, cost_usd: 0.04, note: null },
+    coach_runs_left: 2,
     summary: {
       stats: {
         todos_done_of_planned: 6,
@@ -103,6 +145,8 @@ beforeEach(() => {
         energy: 4,
         went_well: 'The planner got it right',
         after_close: 1,
+        suggestions_added: 1,
+        suggestions_shown: 4,
       },
     ],
     days_closed: 1,
@@ -131,6 +175,27 @@ beforeEach(() => {
     }
     if (path.endsWith(':reopen')) {
       day = { ...day, status: 'open', can_reopen: false }
+      return json(day)
+    }
+    if (path.endsWith(':add') || path.endsWith(':dismiss')) {
+      const id = path.split('/')[7]?.split(':')[0]
+      const added = path.endsWith(':add')
+      day = {
+        ...day,
+        suggestions: day.suggestions.map((x) =>
+          x.id === id
+            ? {
+                ...x,
+                state: added ? 'added' : 'dismissed',
+                made: added ? 'Day goal for Thursday' : null,
+              }
+            : x,
+        ),
+      }
+      return json(day)
+    }
+    if (path.endsWith('coach:run')) {
+      day = { ...day, coach: { ...day.coach, status: 'running', runs: 2 }, coach_runs_left: 1 }
       return json(day)
     }
     if (path.includes('/choice')) {
@@ -238,12 +303,40 @@ describe('Daily review (S4.2)', () => {
   })
 })
 
+describe('Day coach (S4.3)', () => {
+  it('shows suggestions with their facts; Add and Dismiss', async () => {
+    renderShell([featureModule], '/performance/review')
+    const coach = await screen.findByRole('region', { name: 'Day coach' })
+    expect(within(coach).getByText(/AI · \$0.04 of \$0.20 today/)).toBeVisible()
+    const plan = within(coach).getByRole('article', { name: 'Plan at most 6 todos tomorrow' })
+    expect(within(plan).getByText('planned 9 · done 6')).toBeVisible()
+    await userEvent.click(within(plan).getByRole('button', { name: 'Add day goal' }))
+    expect(await within(coach).findByText('Day goal for Thursday')).toBeVisible()
+    const review = within(coach).getByRole('article', { name: 'Review #418 first thing' })
+    expect(within(review).getByRole('button', { name: 'Add todo for tomorrow' })).toBeVisible()
+    await userEvent.click(within(review).getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() =>
+      expect(within(coach).queryByRole('article', { name: 'Review #418 first thing' })).toBeNull(),
+    )
+    expect(calls.map((c) => c.path)).toContain('/api/v1/performance/days/today/suggestions/s1:add')
+  })
+
+  it('regenerates and shows that it is writing', async () => {
+    renderShell([featureModule], '/performance/review')
+    const coach = await screen.findByRole('region', { name: 'Day coach' })
+    await userEvent.click(within(coach).getByRole('button', { name: 'Regenerate (2 left)' }))
+    expect(await within(coach).findByText('Writing suggestions…')).toBeVisible()
+    expect(within(coach).getByRole('button', { name: /Regenerate/ })).toBeDisabled()
+  })
+})
+
 describe('History (S4.2)', () => {
   it('lists the month with its totals', async () => {
     renderShell([featureModule], '/performance/history')
     expect(await screen.findByText('The planner got it right')).toBeVisible()
     expect(screen.getByText('67%')).toBeVisible()
     expect(screen.getByText('+1 after closing')).toBeVisible()
+    expect(screen.getByText('1 of 4 added')).toBeVisible()
     expect(screen.getByText('Closed')).toBeVisible()
   })
 })

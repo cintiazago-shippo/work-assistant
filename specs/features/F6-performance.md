@@ -119,6 +119,37 @@ someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it inste
   /performance/days/{date}/todos/{todo_id}/choice`, `POST /performance/days/{date}:close|:reopen`,
   `GET /performance/days?month=YYYY-MM`.
 
+### The day coach (S4.3, docs/plans/M4-S4.3-day-coach.md)
+- **Facts first** (M4-D1, C1): rules in `domain/coach.py` find what's worth saying, each fact with
+  an id, a sentence and the numbers behind it (the chips):
+  `overplanned` (done < 70 % of planned, or 3+ carried over on 3 of the last 5 closed days),
+  `reviews_waiting` (review requests for me open > 24 h, from GitHub, PR age), `run_failed`
+  (with its reason), `goal_missed` (stronger when missed yesterday too), `carry_over_old`
+  (a todo rescheduled 3+ times, counted from the activity log over 60 days), `tomorrow_heavy`
+  (5+ todos for tomorrow, more than done today), `no_focus` (my blockers mention
+  interruptions, pings, meetings, incidents…), `streak` (everything planned done 3 days running).
+  No facts → "Nothing stands out today", no AI run.
+- **AI** (`day-coach` profile: Sonnet, no workspace, no tools, no MCP, $0.08 a run, C3) gets only
+  the facts, the counts, my unfinished todos' titles, tomorrow's todo count and my reflections
+  as JSON, and returns 3–5 suggestions. A suggestion that cites no fact of the day is dropped
+  (PRF-NFR-02); none left → rules.
+- **When** (C4): the first time I open an open day's review, and on *Regenerate* — at most
+  **3 runs and $0.20 a day** (a run is allowed only if another $0.08 still fits). *Regenerate*
+  and *Close the day* first save what I'm typing, so the coach reads my latest reflections.
+- **Rules fallback** (PRF-NFR-01): AI off or unavailable, over the cap, the run failing or
+  taking over 10 minutes, or an unusable answer → one suggestion per fact, strongest first, with
+  the reason shown ("AI is unavailable…, so these come from rules").
+- New suggestions replace the open ones; added and dismissed ones stay. **Add** makes a todo for
+  the next work day (with its priority) or a goal (a day goal for tomorrow, or the week's goal),
+  and shows what it made ("Todo for Thursday", "Goal for the week of Dec 21"); it is logged as
+  `performance.suggestion_added`. **Dismiss** hides one; an added one can't be dismissed. Only
+  while the day is open.
+- Day-coach runs are agent runs (shown in Agents, counted in the budget) but left out of the
+  day summary's Agents section (C2). History shows "1 of 4 added".
+- **API**: `POST /performance/days/{date}/coach:run`, `POST
+  /performance/days/{date}/suggestions/{id}:add|:dismiss`; the day gains `facts`,
+  `suggestions`, `coach`, `coach_runs_left`.
+
 ## Non-functional
 - PRF-NFR-01: Works without LLM (heuristic suggestions) if the user disables AI for this module.
 - PRF-NFR-02: Suggestions must reference the data they are based on (no generic advice).
@@ -139,7 +170,7 @@ Design for M4, updated in S4.0 (2026-12-16) after the plan's decisions (`docs/pl
 
 ![Daily review (end of day)](images/F6-daily-review.png)
 
-As built in S4.2 (the day coach panel arrives in S4.3):
+As built (S4.2, with the day coach from S4.3):
 
 ![Daily review as built](images/F6-daily-review-as-built.png)
 

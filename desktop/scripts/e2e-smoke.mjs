@@ -102,6 +102,32 @@ script:
 `,
 )
 
+// A scripted day coach (S4.3): suggestions that cite the "no_focus" fact, no AI.
+writeFileSync(
+  join(dataDir, 'agents', 'day-coach.yaml'),
+  `id: day-coach
+name: Day coach (scripted for e2e)
+runtime: scripted
+workspace: none
+prompt: "{{ instructions }}"
+limits: {max_cost_usd: 0.08}
+script:
+  - delay: 0.2
+  - cost: 0.02
+  - output:
+      suggestions:
+        - title: "Block a focus hour tomorrow"
+          why: "You wrote about pings."
+          facts: [no_focus]
+          action: {type: todo, title: "Block a focus hour", priority: high}
+        - title: "Keep pings for the afternoon"
+          why: "Mornings were quieter."
+          facts: [no_focus]
+          action: {type: goal, title: "Pings after 14:00", period: week}
+  - summary: "Two suggestions"
+`,
+)
+
 // A scripted implementer (S3.5): really commits a line in its step's worktree, no AI.
 writeFileSync(
   join(dataDir, 'agents', 'implementer.yaml'),
@@ -816,6 +842,23 @@ try {
     .getByText('Saved')
     .waitFor({ timeout: 10_000 })
   check(true, 'End day opens the review; a choice and a reflection are saved')
+  // Day coach (S4.3): a reflection about pings, Regenerate, Add one suggestion.
+  await window
+    .getByRole('textbox', { name: 'Blockers and interruptions' })
+    .fill('Two incident pings after lunch')
+  await window
+    .getByRole('region', { name: 'Reflections' })
+    .getByText('Saved')
+    .waitFor({ timeout: 10_000 })
+  const coachPanel = window.getByRole('region', { name: 'Day coach' })
+  await coachPanel.getByRole('button', { name: /Regenerate/ }).click()
+  const focus = coachPanel.getByRole('article', { name: 'Block a focus hour tomorrow' })
+  await focus.waitFor({ timeout: 20_000 })
+  await focus.getByText('your reflection').waitFor()
+  check(true, 'the day coach suggests from the facts, each with the facts it cites')
+  await focus.getByRole('button', { name: 'Add todo for tomorrow' }).click()
+  await focus.getByText(/^Todo for /).waitFor()
+  check(true, 'Add turns a suggestion into a todo for tomorrow')
   await screenshot(window, 'daily-review.png')
   await window.getByRole('button', { name: /Close the day/ }).click()
   const closeDialog = window.getByRole('dialog', { name: 'Close the day?' })
@@ -830,6 +873,7 @@ try {
   await window.keyboard.press(`${modifier}+2`)
   await window.getByRole('tab', { name: 'Upcoming' }).click()
   await window.getByRole('listitem', { name: keepTodo }).waitFor()
+  await window.getByRole('listitem', { name: 'Block a focus hour' }).waitFor()
   check(
     (await window.getByRole('listitem', { name: dropTodo }).count()) === 0,
     'the kept todo moved to tomorrow and the dropped one is gone',

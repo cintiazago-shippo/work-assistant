@@ -6,23 +6,28 @@ from datetime import UTC, date, datetime
 
 from work_assistant.modules.performance.application.ports import (
     ActivityRow,
+    CoachRunResult,
+    CoachUnavailable,
     GitHubDayRows,
     GitHubUnavailable,
     PullRequestRow,
+    ReviewRequestRow,
     ReviewRow,
     TodoChanges,
     TodoRow,
 )
 from work_assistant.modules.todos.api import TODO_COMMANDS, TODOS, AppliedChanges, TodoView
 from work_assistant.platform.activity.api import ACTIVITY_QUERIES
-from work_assistant.platform.agents.api import AGENT_RUN
+from work_assistant.platform.agents.api import AGENT_RUN, AGENT_RUNS, StartRun
 from work_assistant.platform.integrations.api import (
     GITHUB,
     GitHubNotConnected,
     GitHubRateLimited,
     PullRequestSummary,
 )
-from work_assistant.shared_kernel.application.facades import FacadeRegistry
+from work_assistant.shared_kernel.application.facades import FacadeNotAvailable, FacadeRegistry
+from work_assistant.shared_kernel.domain.errors import DomainError
+from work_assistant.shared_kernel.domain.values import WorkItemRef
 
 CACHE_TTL_S = 600.0
 MAX_REVIEWED = 30
@@ -62,8 +67,8 @@ class FacadeTodoLists:
     async def drop(self, ids: Sequence[str]) -> TodoChanges:
         return _changes(await self._facades.get(TODO_COMMANDS).drop(ids))
 
-    async def add(self, title: str, due: date) -> TodoRow:
-        return _todo(await self._facades.get(TODO_COMMANDS).add(title, due))
+    async def add(self, title: str, due: date, priority: str = "medium") -> TodoRow:
+        return _todo(await self._facades.get(TODO_COMMANDS).add(title, due, priority))
 
 
 def _changes(applied: AppliedChanges) -> TodoChanges:
@@ -126,6 +131,8 @@ class GitHubDayReader:
     def __init__(self, facades: FacadeRegistry, orgs: Sequence[str]) -> None:
         self._facades = facades
         self._orgs = " ".join(f"org:{o}" for o in orgs if o)
+        self._org_names = {o for o in orgs if o}
+        self._requests: tuple[list[ReviewRequestRow], float] | None = None
         self._cache: dict[tuple[datetime, datetime], tuple[GitHubDayRows, float]] = {}
 
     async def read(self, start: datetime, end: datetime, *, fresh: bool = False) -> GitHubDayRows:
@@ -139,6 +146,22 @@ class GitHubDayReader:
             raise GitHubUnavailable(str(error)) from None
         self._cache = {k: v for k, v in self._cache.items() if v[1] > time.monotonic()}
         self._cache[key] = (rows, time.monotonic() + CACHE_TTL_S)
+        return rows
+
+    async def review_requests(self) -> list[ReviewRequestRow]:
+        cached = self._requests
+        if cached and cached[1] > time.monotonic():
+            return cached[0]
+        try:
+            prs = await self._facades.get(GITHUB).review_requests()
+        except (GitHubNotConnected, GitHubRateLimited) as error:
+            raise GitHubUnavailable(str(error)) from None
+        rows = [
+            ReviewRequestRow(f"{pr.repo} #{pr.number}", pr.url, pr.created_at or pr.updated_at)
+            for pr in prs
+            if pr.owner in self._org_names or not self._org_names
+        ]
+        self._requests = (rows, time.monotonic() + CACHE_TTL_S)
         return rows
 
     async def _read(self, start: datetime, end: datetime) -> GitHubDayRows:
@@ -181,4 +204,36 @@ class GitHubDayReader:
             opened=[_row(pr, pr.created_at) for pr in opened],
             reviews=sorted(reviews, key=lambda r: r.at),
             checked_at=datetime.now(UTC),
+        )
+
+
+class FacadeCoachRuns:
+    """Implements ``CoachRuns`` with the agents platform's ``AGENT_RUNS`` / ``AGENT_RUN``."""
+
+    def __init__(self, facades: FacadeRegistry, profile: str = "day-coach") -> None:
+        self._facades = facades
+        self._profile = profile
+
+    async def start(self, *, review_id: str, title: str, instructions: str) -> str:
+        try:
+            start = self._facades.get(AGENT_RUNS)
+            run = await start(
+                StartRun(
+                    profile=self._profile,
+                    title=title,
+                    instructions=instructions,
+                    owner=WorkItemRef("performance", "day", review_id),
+                )
+            )
+        except (FacadeNotAvailable, DomainError) as error:
+            raise CoachUnavailable(str(error)) from None
+        return run.id
+
+    async def result(self, run_id: str) -> CoachRunResult:
+        run = await self._facades.get(AGENT_RUN)(run_id)
+        return CoachRunResult(
+            status=run.status.value,
+            output=run.output,
+            cost_usd=run.cost_usd,
+            reason=run.status_reason,
         )

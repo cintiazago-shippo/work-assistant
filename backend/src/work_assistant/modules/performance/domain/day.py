@@ -1,12 +1,20 @@
 """The work day and its daily review (F6 PRF-FR-10..15, M4-D6, M4-D7). Pure Python."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
+from work_assistant.modules.performance.domain.coach import (
+    CoachSource,
+    CoachState,
+    CoachStatus,
+    Fact,
+    Suggestion,
+    SuggestionState,
+)
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
@@ -176,12 +184,49 @@ class DaySkipped(DomainEvent):
     event_type: ClassVar[str] = "Performance.DaySkipped"
 
 
+@dataclass(frozen=True, kw_only=True)
+class CoachStarted(DomainEvent):
+    event_type: ClassVar[str] = "Performance.CoachStarted"
+    run_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class SuggestionsProposed(DomainEvent):
+    event_type: ClassVar[str] = "Performance.SuggestionsProposed"
+    source: CoachSource
+    count: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class SuggestionAccepted(ActivityEvent):
+    event_type: ClassVar[str] = "Performance.SuggestionAccepted"
+    title: str
+    made: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            kind="performance.suggestion_added",
+            item=WorkItemRef("performance", "day", self.aggregate_id),
+            summary=f"Added a suggestion: {self.title} ({self.made})",
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class SuggestionDismissed(DomainEvent):
+    event_type: ClassVar[str] = "Performance.SuggestionDismissed"
+    suggestion_id: str
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     DayOpened,
     DayEdited,
     DayClosed,
     DayReopened,
     DaySkipped,
+    CoachStarted,
+    SuggestionsProposed,
+    SuggestionAccepted,
+    SuggestionDismissed,
 )
 
 
@@ -206,6 +251,9 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         closed_at: datetime | None = None,
         closing: Mapping[str, Any] | None = None,
         reopened_at: datetime | None = None,
+        facts: tuple[Fact, ...] = (),
+        suggestions: tuple[Suggestion, ...] = (),
+        coach: CoachState | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -223,6 +271,10 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         #: The summary as it was when the day closed (shown for a closed day, M4-D10).
         self.closing: dict[str, Any] | None = dict(closing) if closing is not None else None
         self.reopened_at = reopened_at
+        #: The day coach (S4.3): the facts the rules found, its suggestions and its runs.
+        self.facts = facts
+        self.suggestions = suggestions
+        self.coach = coach or CoachState()
 
     @staticmethod
     def open(day: date, planned: list[PlannedTodo], at: datetime) -> "DailyReview":
@@ -334,3 +386,92 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         self._ensure_open()
         self.status = DayStatus.SKIPPED
         self._record(DaySkipped(aggregate_id=str(self.id), occurred_at=at))
+
+    # ------------------------------------------------------------------ the coach (S4.3)
+
+    def coach_started(self, run_id: str, at: datetime) -> None:
+        self._ensure_open()
+        c = self.coach
+        self.coach = CoachState(
+            CoachStatus.RUNNING, c.source, run_id, c.runs + 1, c.cost_usd, at, None
+        )
+        self._record(CoachStarted(aggregate_id=str(self.id), occurred_at=at, run_id=run_id))
+
+    def propose(
+        self,
+        facts: list[Fact],
+        suggestions: list[Suggestion],
+        *,
+        source: CoachSource,
+        at: datetime,
+        cost_usd: float = 0.0,
+        note: str | None = None,
+    ) -> None:
+        """New suggestions replace the open ones; added and dismissed ones are kept."""
+        kept = [s for s in self.suggestions if s.state is not SuggestionState.OPEN]
+        taken = {s.id for s in kept}
+        fresh, n = [], 0
+        for suggestion in suggestions:
+            n += 1
+            while f"s{n}" in taken:
+                n += 1
+            fresh.append(_with_id(suggestion, f"s{n}"))
+        c = self.coach
+        self.facts = tuple(facts)
+        self.suggestions = (*kept, *fresh)
+        self.coach = CoachState(
+            CoachStatus.DONE,
+            source,
+            c.run_id,
+            c.runs,
+            round(c.cost_usd + cost_usd, 4),
+            c.started_at,
+            note,
+        )
+        self._record(
+            SuggestionsProposed(
+                aggregate_id=str(self.id), occurred_at=at, source=source, count=len(fresh)
+            )
+        )
+
+    def suggestion(self, suggestion_id: str) -> Suggestion:
+        for s in self.suggestions:
+            if s.id == suggestion_id:
+                return s
+        raise InvalidValue(f"no suggestion {suggestion_id!r} on {self.date}")
+
+    def accept(self, suggestion_id: str, made: str, at: datetime) -> Suggestion:
+        """*Add* (PRF-FR-14): the todo or goal is made by the use case; this marks it."""
+        self._ensure_open()
+        found = self.suggestion(suggestion_id)
+        if found.state is not SuggestionState.OPEN:
+            raise InvariantViolation(f"that suggestion is already {found.state}")
+        accepted = replace(found, state=SuggestionState.ADDED, made=made)
+        self.suggestions = tuple(accepted if s.id == suggestion_id else s for s in self.suggestions)
+        self._record(
+            SuggestionAccepted(
+                aggregate_id=str(self.id), occurred_at=at, title=found.title, made=made
+            )
+        )
+        return accepted
+
+    def dismiss(self, suggestion_id: str, at: datetime) -> None:
+        self._ensure_open()
+        found = self.suggestion(suggestion_id)
+        if found.state is SuggestionState.DISMISSED:
+            return
+        if found.state is SuggestionState.ADDED:
+            raise InvariantViolation("an added suggestion can't be dismissed")
+        dismissed = replace(found, state=SuggestionState.DISMISSED)
+        self.suggestions = tuple(
+            dismissed if s.id == suggestion_id else s for s in self.suggestions
+        )
+        self._record(
+            SuggestionDismissed(
+                aggregate_id=str(self.id), occurred_at=at, suggestion_id=suggestion_id
+            )
+        )
+
+
+def _with_id(s: Suggestion, new_id: str) -> Suggestion:
+    return replace(s, id=new_id)
