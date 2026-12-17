@@ -181,6 +181,8 @@ present it full screen or hand over a PowerPoint deck.
   level*, *Clear my level*, *Re-rate*, the definitions behind an info icon); "Rating 12 of 180 ·
   $1.40 of $5 today" next to *Refresh* while ratings wait.
 
+![Impact complexity rating as built in S3.5.3](images/F8-impact-rating-s3.5.3.png)
+
 ## Functional requirements
 ### Import and rating
 | ID | P | Requirement |
@@ -265,7 +267,8 @@ and keyboard hint; the .pptx export has the same slides (IMP-FR-20 to 22).
 marked "me", *Rating…*, *Rate*, *Rate* with a warning when the last try failed) and the rating
 popover: the reason, "rated by me (AI said …)", model and cost, *My level*, *Clear my level*,
 *Re-rate*, and the level definitions behind the info icon (IMP-FR-04, IMP-FR-05). Board
-"Impact — complexity rating" on the design canvas.
+"Impact — complexity rating" on the design canvas; as built: [The complexity
+rating](#the-complexity-rating-s353-docsplansm35-s353-complexity-ratingmd).
 
 ![Complexity rating](images/F8-impact-rating.png)
 

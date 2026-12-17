@@ -363,7 +363,7 @@ def world() -> World:
 async def test_m3_5_d17_the_job_rates_the_newest_first_3_at_a_time(world: World) -> None:
     world.add(*(pr(n, day=n) for n in range(1, 8)))
 
-    await world.batch()
+    await world.batch(timestamp=1797543000)  # as the scheduled job calls it
 
     assert len(world.rater.started) == AUTO_PARALLEL
     rated = [world.store.deliveries[f"goshippo/rating#{n}"] for n in (7, 6, 5)]

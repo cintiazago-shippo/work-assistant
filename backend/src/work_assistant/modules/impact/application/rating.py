@@ -212,7 +212,7 @@ class RateBatchHandler(_Rating):
         async with self._uow() as uow:
             return await uow.deliveries.auto_rating_cost_since(self._day_start())
 
-    async def __call__(self) -> None:
+    async def __call__(self, **_: object) -> None:  # the job passes its schedule's timestamp
         async with self._lock:
             if self._budget_out_on == self._clock.today():
                 return

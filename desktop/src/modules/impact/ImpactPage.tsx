@@ -19,6 +19,7 @@ import {
   useSummary,
   useTickets,
 } from './api'
+import { RatingChip, ratingLine } from './RatingChip'
 import { ago, duration, type PeriodKind, PERIODS, type Range, rangeLabel, ranges } from './periods'
 
 type Tab = 'prs' | 'tickets' | 'reviews'
@@ -169,9 +170,11 @@ function SyncStatus({ status }: { status?: ImportStatus }) {
     : status.last_success_at
       ? `Synced ${ago(status.last_success_at)}`
       : null
+  const rating = ratingLine(status.rating)
   return (
     <div className="flex items-center gap-2">
       <div className="text-right text-xs" role="status">
+        {rating && <div className="text-zinc-500">{rating}</div>}
         {line && <div className="text-zinc-500">{line}</div>}
         {status.last_error && !status.running && (
           <div className="max-w-80 text-amber-700 dark:text-amber-400">{status.last_error}</div>
@@ -306,6 +309,7 @@ function PrTable({
       <thead>
         <tr>
           <th className={th}>PR</th>
+          <th className={th}>Level</th>
           <th className={th}>Repo</th>
           <th className={cn(th, 'text-right')}>+/−</th>
           <th className={cn(th, 'text-right')}>Files</th>
@@ -336,6 +340,9 @@ function PrTable({
                   {d.task && `task: ${d.task.title}`}
                 </div>
               )}
+            </td>
+            <td className={td}>
+              <RatingChip item={d} />
             </td>
             <td className={cn(td, 'text-zinc-600 dark:text-zinc-400')}>{d.repo.split('/')[1]}</td>
             <td className={cn(td, 'text-right whitespace-nowrap')}>
@@ -431,6 +438,7 @@ function TicketTable({
       <thead>
         <tr>
           <th className={th}>Ticket</th>
+          <th className={th}>Level</th>
           <th className={th}>Type</th>
           <th className={cn(th, 'text-right')}>Points</th>
           <th className={th}>Epic</th>
@@ -447,6 +455,9 @@ function TicketTable({
                 <span className="font-medium">{t.key}</span> {t.title}
               </a>
               {t.task && <div className="text-xs text-zinc-500">task: {t.task.title}</div>}
+            </td>
+            <td className={td}>
+              <RatingChip item={{ ...t, title: `${t.key} ${t.title}` }} />
             </td>
             <td className={td}>{t.issue_type}</td>
             <td className={cn(td, 'text-right')}>{t.points ?? '—'}</td>

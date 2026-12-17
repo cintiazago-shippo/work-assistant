@@ -128,6 +128,23 @@ script:
 `,
 )
 
+// A scripted complexity rater (S3.5.3): every PR and ticket is Medium, no AI.
+writeFileSync(
+  join(dataDir, 'agents', 'complexity-rater.yaml'),
+  `id: complexity-rater
+name: Complexity rater (scripted for e2e)
+runtime: scripted
+workspace: none
+prompt: "{{ instructions }}"
+limits: {max_cost_usd: 0.25}
+script:
+  - delay: 0.2
+  - cost: 0.03
+  - output: {level: medium, reason: "Zone rates in one service: 2 files, a new table, 50% tests"}
+  - summary: "Rated"
+`,
+)
+
 // A scripted implementer (S3.5): really commits a line in its step's worktree, no AI.
 writeFileSync(
   join(dataDir, 'agents', 'implementer.yaml'),
@@ -910,6 +927,24 @@ try {
       'Impact lists my Jira tickets (an Epic I co-piloted, one my PR mentions, with its PR)',
     )
     await screenshot(window, 'impact-tickets.png')
+    // S3.5.3: the job rated what the import added; my level wins, the AI's stays visible.
+    await window.getByRole('tab', { name: /PRs merged/ }).click()
+    const ratedChip = window.getByRole('button', {
+      name: 'Complexity of Rate shopping by zone: Medium',
+    })
+    await ratedChip.waitFor({ timeout: 60_000 })
+    await ratedChip.click()
+    const ratingPopover = window.getByRole('dialog', {
+      name: 'Complexity of Rate shopping by zone',
+    })
+    await ratingPopover.getByRole('button', { name: 'Low', exact: true }).click()
+    await ratingPopover.getByText('rated by me (AI said Medium)').waitFor({ timeout: 10_000 })
+    check(
+      (await ratingPopover.textContent()).includes('Zone rates in one service'),
+      'Impact rates the new PR with the AI, and my level wins (AI said Medium)',
+    )
+    await screenshot(window, 'impact-rating.png')
+    await window.keyboard.press('Escape')
   }
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
