@@ -171,6 +171,11 @@ Status: Draft
   Start of day (S4.4): `started_at?` (set once by start or skip; the panel is due while it is
   null and the day is open); `start(planned)` retakes the snapshot; event `DayStarted`
   (activity `performance.day_started`, metadata `skipped`).
+- **Reminder** (Aggregate, S4.5; one per user, table `performance.reminder`): `enabled, at
+  (local time), weekdays (0 = Monday), answered_at?, last_shown_on?`; `set(...)`,
+  `shown(day)` (once per work day), `next_at(now, today_closed)` (F6 "The reminder to close
+  the day"). Events `ReminderChanged` (activity `performance.reminder_changed`),
+  `ReminderShown`.
 - **FocusSession** (Entity, P1): start/end, linked item.
 
 ### Platform: Agents
@@ -206,6 +211,8 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Study.SubjectReady` | research finished | Activity, notifications |
 | `Performance.DayClosed` | day closed (activity `performance.day_closed`) | Dashboard, activity |
 | `Performance.DayStarted` | start-of-day panel confirmed or skipped (activity `performance.day_started`) | activity |
+| `Performance.ReminderChanged` | reminder to close the day set or turned off (activity) | activity; the main process looks again |
+| `Performance.ReminderShown` | the reminder showed for a work day | — |
 | `Performance.GoalProgressed` | | Dashboard |
 | `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 

@@ -44,12 +44,20 @@ export interface WorkAssistantBridge {
   closeWindow(): void
   /** Called each time this window is shown again (e.g. by the quick-add shortcut). */
   onWindowShown(listener: () => void): () => void
+  /** The main process asks to open a page (a notification was clicked); one of OPEN_ROUTES. */
+  onOpenRoute(listener: (route: OpenRoute) => void): () => void
   platform: 'darwin' | 'win32' | 'linux'
 }
 
 /** Small windows modules open, addressed as `<module>/<name>` (e.g. `todos/quick-add`). */
 export const WINDOW_ROUTE_PREFIX = '#/window/'
 export const QUICK_ADD_WINDOW = 'todos/quick-add'
+
+/** Pages the main process may open in the window (SEC-NFR-03: nothing else is accepted). */
+export const OPEN_ROUTES = ['/performance/review'] as const
+export type OpenRoute = (typeof OPEN_ROUTES)[number]
+/** Today's Daily review: what the reminder to close the day opens (S4.5). */
+export const REVIEW_ROUTE: OpenRoute = '/performance/review'
 
 export const IPC = {
   getStartupStatus: 'startup:get-status',
@@ -61,4 +69,5 @@ export const IPC = {
   showQuickAdd: 'window:show-quick-add',
   chooseFolder: 'dialog:choose-folder',
   windowShown: 'window:shown',
+  openRoute: 'window:open-route',
 } as const

@@ -53,7 +53,7 @@ visible and measurable. Private to me.
 ## End-of-day review
 | ID | P | Requirement |
 |----|---|-------------|
-| PRF-FR-10 | P0 | "End day" (button / `⌘⇧E` / optional reminder at configured time) opens the Daily Review. |
+| PRF-FR-10 | P0 | "End day" (button / `⌘⇧E` / optional reminder at configured time) opens the Daily Review. *(S4.5: the reminder, see "The reminder to close the day")* |
 | PRF-FR-11 | P0 | **Day summary** auto-generated: accomplishments grouped by section, outcomes with links, goals hit/missed, todos done vs planned, carried-over items, agent runs and cost. |
 | PRF-FR-12 | P0 | I can add reflections: blockers, what went well, energy/mood (1–5, optional), interruptions. |
 | PRF-FR-13 | P0 | `day-coach` produces **3–5 concrete, actionable suggestions** for tomorrow with rationale based on data (e.g. "3 reviews waited > 24 h — block 30 min at 10:00 for reviews"; "planned 9 todos, finished 4 — plan max 5"; "2 agent runs failed on missing test setup — add CLAUDE.md test instructions to repo X"). |
@@ -118,6 +118,32 @@ someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it inste
 - **API**: `PATCH /performance/days/{date}` (If-Match; 412 when stale), `PUT
   /performance/days/{date}/todos/{todo_id}/choice`, `POST /performance/days/{date}:close|:reopen`,
   `GET /performance/days?month=YYYY-MM`.
+
+### The reminder to close the day (S4.5, docs/plans/M4-S4.5-reminder.md)
+- **Asked once** (M4-D5, D16): the start-of-day panel's *Remind me to close the day* step
+  (time, default 18:00; seven day toggles, default Mon–Fri; *No reminder*) shows until
+  *Start the day* saves an answer; *Skip for today* asks again next time. Changeable in
+  **Settings → Performance** (saved as I change it, with "Next: today at 18:00"); Settings
+  counts as an answer too. Turning it off keeps the time and days for next time.
+- **When it shows**: on my days at my time, if the day is still open (closed or skipped: not
+  that day), once per work day — also across a relaunch (`last_shown_on`). A time on or after
+  the day start (04:00) belongs to that date; an earlier time (e.g. 01:00) to the night after.
+  A **missed time** (Mac asleep, app not running) shows once when the app is back, while the
+  day is open and before 04:00 (M4-D14).
+- **The notification** (native, from the Electron main process): "Time to close the day" ·
+  "6 of 9 planned todos done" (or "Close it to get tomorrow's suggestions" when nothing was
+  planned). Click → the window opens on today's Daily review. No snooze or action buttons
+  (M4-D15). In e2e runs it's recorded instead of shown.
+- **API**: `GET /performance/reminder` → `{enabled, at, weekdays (0 = Monday), answered, day,
+  today_closed, next_at, message}` (`next_at` now or earlier = due; `message` only while due);
+  `PUT /performance/reminder` `{enabled, at?, weekdays?}` (422: on with no day); `POST
+  /performance/reminder:shown` `{day}` (409: already shown that day; 422: reminder off);
+  `POST /performance/start` takes `reminder` and the panel returns `reminder_asked`.
+- Activity: `performance.reminder_changed` ("Reminder to close the day: 18:00, Mon–Fri" /
+  "… turned off"). The day-closed line now reads "Closed the day: 2 of 4 planned todos done,
+  plus 1 added" ("3 todos done" when nothing was planned).
+
+![Settings → Performance as built](images/F6-settings-performance.png)
 
 ### The start of the day (S4.4, docs/plans/M4-S4.4-start-of-day.md)
 - The day record gains `started_at`: set by *Start the day* or *Skip for today* in the
@@ -189,7 +215,7 @@ As built (S4.2, with the day coach from S4.3):
 
 ![Start of day, yesterday not closed](images/F6-start-of-day-unclosed.png)
 
-As built in S4.4 (the reminder step arrives in S4.5; details in F1 "Start of day"):
+As built (S4.4, with the S4.5 reminder step; details in F1 "Start of day"):
 
 ![Start of day as built](images/F6-start-of-day-as-built.png)
 

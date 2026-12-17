@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useConnection } from '@/shared/api/connection'
+import type { WorkAssistantBridge } from '@/shared/bridge'
 import { fakeBackend, renderShell } from '@/test/render'
 
 import { modules } from './modules'
@@ -24,6 +25,23 @@ afterEach(() => {
 })
 
 describe('Shell', () => {
+  it('opens a page the main process asks for, only from the allowed list (S4.5)', async () => {
+    let open: ((route: string) => void) | undefined
+    window.workAssistant = {
+      onOpenRoute: (listener: (route: string) => void) => {
+        open = listener
+        return () => {}
+      },
+    } as unknown as WorkAssistantBridge
+    const { router } = renderShell(modules)
+    await waitFor(() => expect(open).toBeDefined())
+    act(() => open?.('/agents'))
+    expect(router.state.location.pathname).toBe('/dashboard')
+    act(() => open?.('/performance/review'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/performance/review'))
+    window.workAssistant = undefined
+  })
+
   it('lists every section in spec order with settings at the bottom', () => {
     renderShell(modules)
 

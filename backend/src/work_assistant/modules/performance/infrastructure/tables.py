@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    Boolean,
     Column,
     Date,
     DateTime,
@@ -9,6 +10,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    Time,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
@@ -60,5 +62,19 @@ daily_reviews = Table(
     Column("suggestions", JSONB, nullable=False, server_default="[]"),
     Column("coach", JSONB, nullable=False, server_default="{}"),
     Column("started_at", DateTime(timezone=True), nullable=True),  # S4.4
+    Column("version", Integer, nullable=False),
+)
+
+
+# The reminder to close the day (S4.5): one row; no row = not asked yet (M4-D16).
+reminder = Table(
+    "reminder",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("enabled", Boolean, nullable=False),
+    Column("at", Time, nullable=False),
+    Column("weekdays", String(20), nullable=False),  # "0,1,2,3,4" (0 = Monday)
+    Column("answered_at", DateTime(timezone=True), nullable=True),
+    Column("last_shown_on", Date, nullable=True),
     Column("version", Integer, nullable=False),
 )

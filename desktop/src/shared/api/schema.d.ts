@@ -876,6 +876,51 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/performance/reminder': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Reminder
+     * @description The reminder to close the day and when it shows next (PRF-FR-10, M4-D5).
+     *     ``message`` is set while it's due.
+     */
+    get: operations['getReminder']
+    /**
+     * Change Reminder
+     * @description Settings → Performance (counts as my answer, M4-D16).
+     */
+    put: operations['setReminder']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/reminder:shown': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Shown
+     * @description The notification showed for that work day (once a day; 409 when it already did).
+     */
+    post: operations['reminderShown']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/start': {
     parameters: {
       query?: never
@@ -2900,6 +2945,56 @@ export interface components {
        */
       text: string
     }
+    /** ReminderRequest */
+    ReminderRequest: {
+      /**
+       * At
+       * Format: time
+       * @description Local time, HH:MM
+       * @default 18:00:00
+       */
+      at: string
+      /** Enabled */
+      enabled: boolean
+      /**
+       * Weekdays
+       * @description 0 = Monday … 6 = Sunday
+       */
+      weekdays?: number[]
+    }
+    /** ReminderResponse */
+    ReminderResponse: {
+      /** Answered */
+      answered: boolean
+      /**
+       * At
+       * Format: time
+       */
+      at: string
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+      /** Enabled */
+      enabled: boolean
+      /** Message */
+      message: string | null
+      /** Next At */
+      next_at: string | null
+      /** Today Closed */
+      today_closed: boolean
+      /** Weekdays */
+      weekdays: number[]
+    }
+    /** ReminderShownRequest */
+    ReminderShownRequest: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string
+    }
     /** RepoChoiceRequest */
     RepoChoiceRequest: {
       /** Base Branch */
@@ -3117,6 +3212,7 @@ export interface components {
       add_goals?: components['schemas']['NewGoalRequest'][]
       /** Move */
       move?: string[]
+      reminder?: components['schemas']['ReminderRequest'] | null
       /** Remove Goals */
       remove_goals?: string[]
     }
@@ -3140,6 +3236,8 @@ export interface components {
       overdue: components['schemas']['OverdueTodoResponse'][]
       /** Plan Limit */
       plan_limit: number | null
+      /** Reminder Asked */
+      reminder_asked: boolean
       sources: components['schemas']['TodaySourcesResponse']
       /** Started At */
       started_at: string | null
@@ -3716,6 +3814,9 @@ export type SchemaPrSyncResponse = components['schemas']['PrSyncResponse']
 export type SchemaPullRequestResponse = components['schemas']['PullRequestResponse']
 export type SchemaPullRequestRowResponse = components['schemas']['PullRequestRowResponse']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
+export type SchemaReminderRequest = components['schemas']['ReminderRequest']
+export type SchemaReminderResponse = components['schemas']['ReminderResponse']
+export type SchemaReminderShownRequest = components['schemas']['ReminderShownRequest']
 export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
@@ -5493,6 +5594,104 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['GoalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getReminder: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReminderResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  setReminder: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReminderRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReminderResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reminderShown: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReminderShownRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReminderResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

@@ -10,6 +10,7 @@ from sqlalchemy import MetaData
 from work_assistant.modules.performance.container import PerformanceContainer
 from work_assistant.modules.performance.domain.day import EVENT_TYPES as DAY_EVENT_TYPES
 from work_assistant.modules.performance.domain.goal import EVENT_TYPES
+from work_assistant.modules.performance.domain.reminder import EVENT_TYPES as REMINDER_EVENT_TYPES
 from work_assistant.modules.performance.infrastructure.tables import metadata
 from work_assistant.modules.performance.interface.days_router import build_days_router
 from work_assistant.modules.performance.interface.mcp import goal_tools
@@ -62,11 +63,14 @@ class PerformanceModule(Module[PerformanceContainer]):
                 start_day=container.start_day(),
                 skip_start=container.skip_start(),
                 skip_day=container.skip_day(),
+                get_reminder=container.get_reminder(),
+                set_reminder=container.set_reminder(),
+                reminder_shown=container.reminder_shown(),
             ),
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
-        return (*EVENT_TYPES, *DAY_EVENT_TYPES)
+        return (*EVENT_TYPES, *DAY_EVENT_TYPES, *REMINDER_EVENT_TYPES)
 
     def event_handlers(self, container: PerformanceContainer) -> Sequence[EventSubscription[Any]]:
         count_todos = container.count_todos()

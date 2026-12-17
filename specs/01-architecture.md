@@ -180,7 +180,7 @@ export interface FeatureModule {
   routes: RouteObject[];            // react-router routes, lazy-loaded
   widgets?: WidgetDefinition[];     // dashboard widgets (F1)
   commands?: CommandDefinition[];   // command palette entries
-  settingsPanel?: LazyComponent;    // module settings page
+  settingsSections?: Component[];   // sections on the Settings page (S4.5: Performance)
 }
 ```
 
@@ -238,6 +238,13 @@ desktop/
 3. On quit: main sends `POST /admin/shutdown`, waits for graceful stop
    (agent runs are checkpointed, see 04), then kills process if needed.
 4. Backend crash → main restarts it (max 3 times/5 min) and shows a banner.
+5. Main-process jobs that must outlive the window read the backend with the session token:
+   the menu-bar todo counter, and the **reminder to close the day** (S4.5): it reads
+   `GET /performance/reminder` after startup, every 15 min, on wake from sleep and when the
+   renderer reports a `performance` change, sets one timer for `next_at`, reads again when it
+   fires, records `:shown`, then shows a native notification. Its click opens a page through
+   the `window:open-route` IPC, limited to `OPEN_ROUTES` (checked in preload and renderer,
+   SEC-NFR-03).
 
 ## 7. Cross-cutting concerns
 

@@ -21,6 +21,7 @@ function fakeBridge(initial: StartupStatus) {
     showQuickAdd: () => {},
     chooseFolder: async () => null,
     onWindowShown: () => () => {},
+    onOpenRoute: () => () => {},
     platform: 'darwin',
   }
   window.workAssistant = api

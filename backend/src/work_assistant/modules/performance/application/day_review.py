@@ -197,7 +197,8 @@ class CloseDayHandler(EditDayHandler):
             current.top3 = review.top3  # the typed items now have their todos
             current.close(
                 day_snapshot.to_json(summary, applied),
-                todos_done=summary.todos.done_of_planned + summary.todos.added_done,
+                todos_done=summary.todos.done_of_planned,
+                todos_added_done=summary.todos.added_done,
                 todos_planned=summary.todos.planned,
                 prs_merged=summary.stats.prs_merged,
                 at=self._clock.now(),

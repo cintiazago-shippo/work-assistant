@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from work_assistant.modules.performance.application import day_snapshot
 from work_assistant.modules.performance.application.days import DayStats, _DayService
 from work_assistant.modules.performance.application.ports import TodoRow
+from work_assistant.modules.performance.application.reminder import SetReminder, save_reminder
 from work_assistant.modules.performance.domain.coach import ActionKind, SuggestionState
 from work_assistant.modules.performance.domain.day import DailyReview, DayStatus, PlannedTodo
 from work_assistant.modules.performance.domain.goal import Goal, GoalId, GoalKind
@@ -94,6 +95,8 @@ class StartPanel:
     plan_limit: int | None = None
     top3_today: list[str] = field(default_factory=list)
     sources: TodaySources = field(default_factory=TodaySources)
+    #: The reminder step was answered (M4-D16): the panel stops asking.
+    reminder_asked: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,8 @@ class StartDay:
     move: list[str] = field(default_factory=list)
     remove_goals: list[str] = field(default_factory=list)
     add_goals: list[NewGoal] = field(default_factory=list)
+    #: My answer to the reminder step (M4-D16); None: not shown or left unanswered.
+    reminder: SetReminder | None = None
 
 
 class _StartService(_DayService):
@@ -121,6 +126,7 @@ class _StartService(_DayService):
         previous = today.date - timedelta(days=1)
         async with self._uow() as uow:
             goals = await uow.goals.active_in([Period.containing(PeriodKind.DAY, today.date)])
+            reminder = await uow.reminder.get()
         limits = [int(m.group(1)) for g in goals if (m := _PLAN_LIMIT.search(g.title))]
         return StartPanel(
             date=today.date,
@@ -138,6 +144,7 @@ class _StartService(_DayService):
             plan_limit=min(limits) if limits else None,
             top3_today=[t.title for t in (yesterday.top3 if yesterday else []) if not t.done],
             sources=sources,
+            reminder_asked=reminder is not None and reminder.answered,
         )
 
     @staticmethod
@@ -226,6 +233,8 @@ class StartDayHandler(_StartService):
             await self._todos.reschedule(cmd.move, today)
         now = self._clock.now()
         async with self._uow() as uow:
+            if cmd.reminder is not None:
+                await save_reminder(uow, cmd.reminder, now)
             for raw in cmd.remove_goals:
                 goal = await uow.goals.get(GoalId.parse(raw))
                 if not goal.is_archived:

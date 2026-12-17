@@ -96,8 +96,11 @@ away.
   as day goals, then **retakes the planned snapshot** (M4-D7) and logs
   `performance.day_started` ("Started the day: 7 todos planned"). *Skip for today* keeps the
   snapshot taken when the day opened (logged with `skipped: true`).
-- The greeting has no name (the app has no name setting). The reminder step of the design is
-  S4.5.
+- The greeting has no name (the app has no name setting).
+- **Reminder step** (S4.5, M4-D16): *Remind me to close the day* shows until answered; the
+  answer goes with *Start the day* (`reminder` in the body) and the footer adds "reminds you at
+  18:00 on weekdays". *Start the day* is disabled while the reminder is on with no day picked.
+  Details: F6 "The reminder to close the day".
 - **API**: `GET /performance/start` (the panel: `due`, `started_at`, `next_boundary`,
   `unclosed`, `yesterday`, `overdue`, `today_count`, `sources`, `goals`, `plan_limit`,
   `top3_today`), `POST /performance/start` `{move, remove_goals, add_goals: [{title, target?}]}`

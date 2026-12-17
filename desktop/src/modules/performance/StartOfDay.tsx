@@ -7,6 +7,8 @@ import { cn } from '@/shared/ui/cn'
 import { Dialog } from '@/shared/ui/Dialog'
 
 import { clockTime, dayTitle } from './format'
+import { DEFAULT_REMINDER, describeReminder, type ReminderChoice } from './reminder'
+import { ReminderFields } from './ReminderFields'
 import {
   type OverdueTodo,
   planLimit,
@@ -199,6 +201,9 @@ function Plan({ panel }: { panel: StartPanel }) {
   )
   const [removed, setRemoved] = useState<Set<string>>(() => new Set())
   const [added, setAdded] = useState<{ title: string; target: number | null }[]>([])
+  const asking = !panel.reminder_asked // M4-D16: until Start the day saves an answer
+  const [reminder, setReminder] = useState<Required<ReminderChoice>>(DEFAULT_REMINDER)
+  const reminderUsable = !reminder.enabled || reminder.weekdays.length > 0
   const toggle = (set: Set<string>, id: string) => {
     const next = new Set(set)
     if (next.has(id)) next.delete(id)
@@ -218,6 +223,7 @@ function Plan({ panel }: { panel: StartPanel }) {
         move: [...ticked],
         remove_goals: [...removed],
         add_goals: added.map((g) => ({ title: g.title, target: g.target })),
+        reminder: asking ? reminder : null,
       },
       { onSuccess: () => hide() },
     )
@@ -378,10 +384,42 @@ function Plan({ panel }: { panel: StartPanel }) {
             <AddGoal onAdd={(g) => setAdded((list) => [...list, g])} />
           </section>
         </div>
+
+        {asking && (
+          <section
+            aria-label="Remind me to close the day"
+            className="space-y-2 rounded-lg border border-dashed border-indigo-200 p-3 dark:border-indigo-900"
+          >
+            <div className="flex items-baseline gap-2">
+              <h3 className="flex-1 text-[11px] font-semibold tracking-wide text-indigo-700 uppercase dark:text-indigo-300">
+                Remind me to close the day
+              </h3>
+              <span className="text-xs text-zinc-500">
+                asked once · Settings → Performance later
+              </span>
+            </div>
+            <ReminderFields value={reminder} onChange={setReminder} />
+          </section>
+        )}
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-zinc-100 px-6 py-3 dark:border-zinc-900">
-        <p className="text-xs text-zinc-500">{footerLine(ticked.size, goalCount)}</p>
-        <Button variant="primary" data-autofocus onClick={begin} disabled={start.isPending}>
+        <p className="text-xs text-zinc-500">
+          {reminderUsable
+            ? footerLine(
+                ticked.size,
+                goalCount,
+                asking && reminder.enabled
+                  ? describeReminder(reminder.at, reminder.weekdays)
+                  : null,
+              )
+            : 'Pick a day for the reminder, or choose No reminder'}
+        </p>
+        <Button
+          variant="primary"
+          data-autofocus
+          onClick={begin}
+          disabled={start.isPending || !reminderUsable}
+        >
           Start the day
         </Button>
       </div>
@@ -409,10 +447,11 @@ export function sourcesLine(sources: StartPanel['sources'], moved: number): stri
 }
 
 /** "Moves 2 todos to today and confirms 3 goals". */
-export function footerLine(moves: number, goals: number): string {
+export function footerLine(moves: number, goals: number, reminder: string | null = null): string {
   const parts = [
     moves > 0 && `moves ${moves} todo${moves === 1 ? '' : 's'} to today`,
     goals > 0 && `confirms ${goals} goal${goals === 1 ? '' : 's'}`,
+    reminder && `reminds you at ${reminder}`,
   ].filter(Boolean)
   const line = parts.length > 0 ? parts.join(' and ') : 'keeps today as it is'
   return line.charAt(0).toUpperCase() + line.slice(1)

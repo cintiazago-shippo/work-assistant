@@ -908,7 +908,14 @@ try {
     timeout: 20_000,
   })
   check(true, "the next morning the panel shows yesterday's top 3")
-  await screenshot(morning, 'start-of-day.png')
+  // Reminder (S4.5): asked once in the panel. 04:00 is the day's start, so it's due at once.
+  const step = start.getByRole('region', { name: 'Remind me to close the day' })
+  await screenshot(morning, 'start-of-day.png') // the defaults: 18:00, Mon–Fri
+  await step.getByLabel('Reminder time').fill('04:00')
+  for (const day of ['Saturday', 'Sunday']) {
+    const toggle = step.getByRole('button', { name: day })
+    if ((await toggle.getAttribute('aria-pressed')) === 'false') await toggle.click()
+  }
   await start.getByRole('button', { name: 'Start the day' }).click()
   await start.waitFor({ state: 'detached' })
   await morning.keyboard.press(`${modifier}+2`)
@@ -923,6 +930,32 @@ try {
     'Todos shows the top 3 first, with its mark',
   )
   await screenshot(morning, 'todos-top3.png')
+
+  // The main process shows the reminder (recorded, not shown, in e2e) and it opens the review.
+  let notifications = []
+  for (let i = 0; i < 40 && notifications.length === 0; i += 1) {
+    await app.evaluate(() => globalThis.workAssistantE2E.checkReminder())
+    notifications = await app.evaluate(() => globalThis.workAssistantE2E.notifications())
+    if (notifications.length === 0) await morning.waitForTimeout(250)
+  }
+  check(
+    notifications.length === 1 && notifications[0].title === 'Time to close the day',
+    `the reminder to close the day shows once (${JSON.stringify(notifications)})`,
+  )
+  await app.evaluate(() => globalThis.workAssistantE2E.checkReminder())
+  check(
+    (await app.evaluate(() => globalThis.workAssistantE2E.notifications())).length === 1,
+    'the reminder does not show twice the same day',
+  )
+  await app.evaluate(() => globalThis.workAssistantE2E.clickNotification(0))
+  await morning.getByRole('button', { name: /Close the day/ }).waitFor({ timeout: 10_000 })
+  check(true, "clicking the reminder opens today's Daily review")
+  await morning.keyboard.press(`${modifier}+,`)
+  const performanceSettings = morning.getByRole('region', { name: 'Performance' })
+  await performanceSettings.getByText('Remind me to close the day').waitFor({ timeout: 10_000 })
+  await performanceSettings.scrollIntoViewIfNeeded()
+  check(true, 'Settings → Performance shows the reminder')
+  await screenshot(morning, 'settings-performance.png')
 } finally {
   await app.close()
   for (const fake of [fakeGitHub, fakeAtlassian]) {
