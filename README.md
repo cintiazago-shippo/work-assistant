@@ -7,19 +7,20 @@ in one keyboard-first app.
 **Stack:** Electron + React (TypeScript) · Python 3.13 (FastAPI) backend sidecar ·
 PostgreSQL 16 + pgvector · Claude Agent SDK · MCP.
 
-> **Status:** M0 Foundation, M1 Daily core, M2 Agents platform and M3 Tasks are done; M4 End
-> of day is next ([roadmap](specs/12-roadmap.md), [plans](docs/plans/)). Specs:
+> **Status:** M0 Foundation, M1 Daily core, M2 Agents platform, M3 Tasks and M4 End of day are
+> done; M3.5 Impact is next ([roadmap](specs/12-roadmap.md), [plans](docs/plans/)). Specs:
 > [`specs/README.md`](specs/README.md).
 
 ## What works today
 | Area | What you can do |
 |------|-----------------|
-| **Dashboard** (⌘1) | Today's todos, today's goals, active tasks, "Waiting for you" (agent approvals, plans to approve, draft PRs to open, tasks whose PRs are all merged) and recent activity, all updating live |
-| **Todos** (⌘2) | Quick add with `!priority #tag @due` and Jira keys / PR links, Today / Upcoming / Overdue / Done, edit in place (title, priority, due, tags, notes), drag or `⌥↑/↓` to reorder, delete with Undo, global quick add (⌘⇧T) and a menu bar count |
+| **Dashboard** (⌘1) | Today's todos, today's goals, active tasks, "Waiting for you" (agent approvals, plans to approve, draft PRs to open, tasks whose PRs are all merged) and recent activity, all updating live; quick actions include *Start day* and *End day* (⌘⇧E) |
+| **Start of day** | On launch and the first time you use the app after 04:00: yesterday's top 3 and the suggestions you added, overdue todos to move to today (yesterday's ticked), today's todos and goals to confirm, and — once — when to remind you to close the day; an earlier day left open can be closed or skipped first. *Start the day* sets what "planned" means for that day |
+| **Todos** (⌘2) | Quick add with `!priority #tag @due` and Jira keys / PR links, Today / Upcoming / Overdue / Done, edit in place (title, priority, due, tags, notes), drag or `⌥↑/↓` to reorder, delete with Undo, global quick add (⌘⇧T) and a menu bar count; yesterday's top 3 come first on Today with a **Top 3** mark |
 | **Tasks** (⌘3) | Import a Jira ticket (or start one by hand, ⌘N) and pick its repos under `~/dev/projects`; add context documents (Confluence, GitHub, Jira and web links, text / PDF / image files); a **planner** agent (Opus) proposes a plan you edit and approve; each step runs an **implementer** agent on its own stacked branch (`wa/<KEY>-<n>-…`) with a live log, approvals and follow-ups (*Start all* runs them one after another); a done step proposes a **draft PR** you edit and approve, and the app opens it; PR CI, reviews and merges sync every 5 min; outcomes (PRs, step summaries, links); "All PRs merged — mark done?" and worktree cleanup. Board and list views |
-| **Performance** (⌘7) | Day / week / month goals: "close N todos" (counted from your todos), checkbox and counter goals, parent goals, archive with Undo |
+| **Performance** (⌘7) | **Goals**: day / week / month, "close N todos" (counted from your todos), checkbox and counter goals, parent goals, archive with Undo. **Daily review** (End day, ⌘⇧E): the work day (04:00 to 04:00) — planned vs added todos, goals, your PRs and reviews (through `gh`), agent runs, what you did by section; choices for unfinished todos (move to tomorrow, reschedule, drop); reflections and energy, saved as you type; the **day coach** (3–5 suggestions citing the facts of your day, added as tomorrow's todos or goals; Sonnet, $0.08 a run, $0.20 a day, rules when AI isn't available); tomorrow's top 3; *Close the day* applies it all and can be reopened. **History** by month. A **reminder to close the day** (native notification at your time and days, only while the day is open; click opens the review) |
 | **Agents** (⌘8) | Run an agent profile in a git worktree, follow its live log, approve or deny side effects (push, draft PR, comments), follow-ups, cancel; daily ($80) and per-run ($5) budgets |
-| **Settings** (⌘,) | Claude login (setup token), **Integrations**: MCP servers (import from Claude Code, OAuth sign-in, health), GitHub (your `gh` login), Atlassian (read-only), and "Use Work Assistant from Claude Code" |
+| **Settings** (⌘,) | Claude login (setup token), **Integrations**: MCP servers (import from Claude Code, OAuth sign-in, health), GitHub (your `gh` login), Atlassian (read-only), and "Use Work Assistant from Claude Code"; **Performance**: the reminder to close the day |
 | **App MCP server** | Claude Code can add / list / complete todos, read goals and log activity (`todos_add`, `todos_list`, `todos_complete`, `goals_list`, `activity_log`) |
 
 **Guardrails:** agents ask before anything that leaves your machine; PRs are always drafts,
@@ -28,7 +29,8 @@ force-pushed with a lease only after its own card; agents can't force-push); Git
 Atlassian are read-only for agents and Tasks only reads Jira — a ticket is never changed or
 commented on without your approval of that one action (SEC-NFR-14); context documents are
 reference material, never instructions; cleanup only deletes worktrees and merged `wa/…`
-branches, after you confirm.
+branches, after you confirm; the day coach gets only your day's data (no repos, no tools) and
+each suggestion becomes a todo or goal only when you click *Add*.
 
 ## Repository layout
 ```
@@ -63,6 +65,10 @@ the app → Open, or `xattr -dr com.apple.quarantine "/Applications/Work Assista
    - *Use Work Assistant from Claude Code* gives the `claude mcp add …` command to run once.
 3. **Repositories** — Tasks looks for git repos under `~/dev/projects` (`WA_REPOS_ROOT` to
    change it); each repo needs an `origin` you can push to with `gh`.
+4. **Your day** — the daily review reads your PRs and reviews in the `goshippo` org through
+   `gh` (`WA_GITHUB_ORGS` to change it); a work day runs 04:00 to 04:00 (`WA_DAY_STARTS_AT`).
+   The first start-of-day panel asks when to remind you to close the day; allow notifications
+   for Work Assistant when macOS asks.
 
 ## Development
 Needs Node 22.12+ (`.nvmrc`), [uv](https://docs.astral.sh/uv/) and Docker.

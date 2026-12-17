@@ -37,9 +37,12 @@ Each module and context has `domain/` (pure Python), `application/` (use cases +
 
 Built-in agent profiles (`platform/agents/profiles/`): `general`, `demo` (scripted),
 `planner` (Opus, read-only worktrees, structured plan), `implementer` (Opus, $10, one plan
-step on its branch; returns the PR title and body). A YAML with the same id in
+step on its branch; returns the PR title and body), `day-coach` (Sonnet, no workspace or
+tools, $0.08 a run; suggestions citing the day's facts). A YAML with the same id in
 `<WA_DATA_DIR>/agents/` replaces one. Background jobs include `tasks.sync_prs` (every 5 min:
-the PRs of tasks in review).
+the PRs of tasks in review) and `performance.open_day` (at the day start: the day's record and
+its planned snapshot). The reminder to close the day is timed by the desktop's main process
+from `GET /performance/reminder`.
 
 ## Settings (`WA_` environment variables)
 | Variable | Default | What it does |
