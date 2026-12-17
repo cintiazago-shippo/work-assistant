@@ -11,6 +11,9 @@ export type JiraTicket = components['schemas']['ImpactTicketResponse']
 export type Summary = components['schemas']['ImpactSummaryResponse']
 export type Numbers = components['schemas']['ImpactNumbersResponse']
 export type ImportStatus = components['schemas']['ImpactImportStatusResponse']
+export type Rating = components['schemas']['ImpactRating']
+export type ComplexityLevel = components['schemas']['ImpactLevelResponse']['level']
+export type LevelDefinition = components['schemas']['ImpactLevelResponse']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
 export const impactKeys = {
@@ -21,6 +24,7 @@ export const impactKeys = {
   summary: (p: PeriodRanges, compare: boolean) =>
     ['impact', 'summary', p.current.from, p.current.to, p.previous.from, compare] as const,
   status: ['impact', 'status'] as const,
+  levels: ['impact', 'levels'] as const,
 }
 
 const query = (r: Range) => ({ query: { from: r.from, to: r.to } })
@@ -83,7 +87,9 @@ export function useImportStatus() {
       }
       return status
     },
-    refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
+    // While ratings go, live events refresh the rows; the counts are looked at every 5 s
+    refetchInterval: (q) =>
+      q.state.data?.running ? 2000 : q.state.data?.rating?.rating ? 5000 : false,
   })
 }
 
@@ -92,5 +98,49 @@ export function useRefresh() {
   return useMutation({
     mutationFn: () => unwrap(api().POST('/api/v1/impact:refresh')),
     onSuccess: (status) => queryClient.setQueryData(impactKeys.status, status),
+  })
+}
+
+/** What each complexity level means (S3.5.3): the same words as the rater's prompt. */
+export function useLevels() {
+  return useQuery({
+    queryKey: impactKeys.levels,
+    queryFn: () => unwrap(api().GET('/api/v1/impact/levels')),
+    staleTime: Infinity,
+  })
+}
+
+function refreshLists(queryClient: ReturnType<typeof useQueryClient>) {
+  return queryClient.invalidateQueries({
+    predicate: (q) => q.queryKey[0] === 'impact' && q.queryKey[1] !== 'levels',
+  })
+}
+
+/** *Rate* / *Re-rate* one PR or ticket (IMP-FR-05). */
+export function useRate() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        api().POST('/api/v1/impact/deliveries/{item_id}:rate', {
+          params: { path: { item_id: id } },
+        }),
+      ),
+    onSettled: () => refreshLists(queryClient),
+  })
+}
+
+/** My level, or `null` to use the AI's again (IMP-FR-05, M3.5-D19). */
+export function useSetMyLevel() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; level: ComplexityLevel | null; version: number }) =>
+      unwrap(
+        api().PUT('/api/v1/impact/deliveries/{item_id}/level', {
+          params: { path: { item_id: v.id } },
+          body: { level: v.level, version: v.version },
+        }),
+      ),
+    onSettled: () => refreshLists(queryClient),
   })
 }

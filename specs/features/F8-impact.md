@@ -44,7 +44,8 @@ present it full screen or hand over a PowerPoint deck.
 - Events: `Impact.DeliveryImported`, `Impact.DeliveryLinked` (a PR's keys read),
   `Impact.ReviewRecorded`, `Impact.ImportFinished`
   (activity `impact.import_finished`), `Impact.ImportChecked` (nothing new), `Impact.ImportFailed`;
-  later `Impact.DeliveryRated`, `Impact.RatingOverridden`, `Impact.DeliveryCurated`.
+  S3.5.3 `Impact.RatingStarted`, `Impact.DeliveryRated`, `Impact.RatingFailed`,
+  `Impact.RatingPostponed`, `Impact.RatingOverridden`; later `Impact.DeliveryCurated`.
 
 ## The GitHub import (S3.5.1, docs/plans/M3.5-S3.5.1-github-import.md)
 - **What it reads** (my `gh` login, GET only — IMP-NFR-01): in the orgs of `WA_GITHUB_ORGS`
@@ -130,6 +131,55 @@ present it full screen or hand over a PowerPoint deck.
   done); each PR shows its tickets and task; Jira's problem next to *Refresh*.
 
 ![Impact tickets as built in S3.5.2](images/F8-impact-tickets-s3.5.2.png)
+
+## The complexity rating (S3.5.3, docs/plans/M3.5-S3.5.3-complexity-rating.md)
+- **What gets a level** (M3.5-D16): **each PR and each ticket**. A ticket's rating also sees its
+  PRs (titles and sizes). `level` = my level if set, else the AI's; weights 1 · 2 · 3 · 5.
+- **Levels** (approved wording; the same text in the app, the deck and the rater's prompt,
+  `GET /impact/levels`):
+  - **Low** — A small, local change in familiar code: one area, little risk (a copy or config
+    change, a small bug fix).
+  - **Medium** — A feature or fix across a few files or layers of one service, with tests and a
+    normal review.
+  - **High** — Cross-cutting work: several modules or repos, an API or schema change, a
+    migration, or tricky logic (concurrency, money, security); needs design decisions.
+  - **Very high** — A new system or a risky change across services: architecture, a data
+    migration with backfill, a hard production fix, or work with real unknowns resolved along
+    the way.
+- **The `complexity-rater` profile** (M3.5-D18): Sonnet, workspace none, read-only, no tools or
+  MCP, **$0.25 an item**, 1 turn, 3 minutes; returns `{level, reason ≤ 160 characters}` naming
+  the signals. "When unsure between two levels, pick the lower one."
+- **What it gets** (all reads, IMP-NFR-01): a PR's description (first 4,000 characters),
+  stacked or not, size, its ticket keys, the file list (most-changed first, at most 100) and
+  **up to 400 lines of the most-changed files' diffs**, read from GitHub when it's rated, not
+  stored; lock, generated, minified and vendored files (`*.lock`, `package-lock.json`, `go.sum`,
+  `generated/`, `vendor/`, `dist/`, `*.min.*`, `*_pb2.py`…) are skipped for diffs. A ticket's
+  key, type, priority, points, epic, description and its PRs' sizes (no diffs). Never review
+  comments, reviewers or cycle time.
+- **When** (M3.5-D6, D17): the job `impact.rate` rates items never rated, **newest first, 3 runs
+  at a time**, after each import, after each automatic run ends, and every 30 minutes, until
+  the day's automatic spend reaches `WA_IMPACT_RATING_DAILY_USD` (default **$5**; finished runs
+  count). The 6 months already imported are rated the same way. Each item **once**: a stored
+  rating is never redone automatically.
+- **By me** (IMP-FR-05): *Rate* (unrated or failed) and *Re-rate* start one run now; they count
+  toward the daily agent budget, not toward the $5. **Re-rate keeps my level** (M3.5-D19);
+  *Clear my level* goes back to the AI's. A second Rate while one runs → 409.
+- **Failures**: a failed run leaves the item unrated with *Rate* and the reason; the job doesn't
+  retry it. Not failures (the item waits for the job): the daily agent budget used up (the run
+  is paused by the agents platform → impact cancels it and stops automatic ratings until the
+  next day), and a run interrupted by the app stopping. A PR or ticket that can't be read any
+  more fails without a run; GitHub or Jira unavailable makes the job wait for its next time.
+- **Model shown** with a rating: the profile's (`Sonnet`; a test keeps the two in step).
+- **API**: `POST /impact/deliveries/{id}:rate` → 202 with the rating; `PUT
+  /impact/deliveries/{id}/level` `{level | null, version}` (412 if stale); PRs and tickets gain
+  `rating` (`level, state unrated|rating|rated|failed, ai_level, reason, model, cost_usd,
+  rated_at, my_level, error`) and `version`; the status gains `rating` (`waiting, rating, rated,
+  failed, spent_today_usd, daily_cap_usd`).
+- **Page**: a **Level** column in the PR and Tickets tables with a chip — the AI's level, mine
+  marked "· me", *Rating…*, *Rate*, or *Rate* with a warning (the error on hover); the chip
+  opens a **rating popover** (reason, "rated by me (AI said …)", model, date and cost, *My
+  level*, *Clear my level*, *Re-rate*, the definitions behind an info icon); "Rating 12 of 180 ·
+  $1.40 of $5 today" next to *Refresh* while ratings wait.
 
 ## Functional requirements
 ### Import and rating
@@ -220,5 +270,5 @@ popover: the reason, "rated by me (AI said …)", model and cost, *My level*, *C
 ![Complexity rating](images/F8-impact-rating.png)
 
 ## Open questions
-- GitHub orgs (default `goshippo`), the 6-month backfill, and the rater's model and cap per
-  item: to confirm before S3.5.1 / S3.5.3 (plan, "Assumptions to confirm").
+- None open: the GitHub orgs and backfill were confirmed for S3.5.1 (M3.5-D8, D9), the rater's
+  model and cap for S3.5.3 (M3.5-D18).
