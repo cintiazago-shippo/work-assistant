@@ -181,13 +181,18 @@ Status: Draft
 ### Impact (F8)
 - **Delivery** (Aggregate): a merged PR of mine with size and flow, measured once when
   imported (S3.5.1), or a Jira ticket I delivered with its type, points, epic and role; a PR
-  links to tickets by key (S3.5.2); ratings and curation arrive in later slices.
+  links to tickets by key (S3.5.2); a **Rating** (S3.5.3: the AI's level and reason, my level,
+  the latest run) on each PR and ticket; curation arrives in S3.5.4.
 - **ReviewDone** (Aggregate): a PR by someone else I reviewed; frozen once it closes.
 - **ImportRun** (Aggregate, one row): the GitHub import's cursor and last result.
 - Reads GitHub and Jira only through the integrations `GITHUB` and `JIRA` facades, tasks
   through `TASKS_DONE` and agent costs through `AGENT_RUN_COSTS`; events
   `Impact.DeliveryImported`, `Impact.ReviewRecorded`, `Impact.ImportFinished` (activity),
-  `Impact.ImportChecked`, `Impact.ImportFailed`.
+  `Impact.ImportChecked`, `Impact.ImportFailed`, and for ratings `Impact.RatingStarted`,
+  `Impact.DeliveryRated`, `Impact.RatingFailed`, `Impact.RatingPostponed`,
+  `Impact.RatingOverridden`. Ratings run through the agents platform (`AGENT_RUNS`,
+  `AGENT_RUN`, `AGENT_CANCEL`, the `complexity-rater` profile) and follow `Agents.RunFinished` /
+  `Agents.RunStatusChanged` for runs it owns.
 
 ### Platform: Agents
 - **AgentRun** (AR): `id, profile_id, owner: WorkItemRef, status(queued|running|waiting_approval
@@ -225,7 +230,9 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Performance.ReminderChanged` | reminder to close the day set or turned off (activity) | activity; the main process looks again |
 | `Performance.ReminderShown` | the reminder showed for a work day | — |
 | `Performance.GoalProgressed` | | Dashboard |
-| `Impact.ImportFinished` | the GitHub import brought new PRs or reviews (activity `impact.import_finished`) | activity |
+| `Impact.ImportFinished` | the GitHub import brought new PRs or reviews (activity `impact.import_finished`) | activity; Impact's rating job |
+| `Impact.DeliveryRated` | the complexity rater rated a PR or ticket (S3.5.3) | the page (live) |
+| `Impact.RatingOverridden` | I set my own level, or cleared it | the page (live) |
 | `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 
 All events are persisted via the outbox and forwarded to the UI over SSE.

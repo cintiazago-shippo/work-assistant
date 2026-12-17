@@ -4,13 +4,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import RowMapping, Text, cast, insert, select, update
+from sqlalchemy import RowMapping, Text, cast, func, insert, select, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.impact.application.ports import (
     DeliveryRepository,
     ImportRunRepository,
+    RatingCounts,
     ReviewRepository,
 )
 from work_assistant.modules.impact.domain.delivery import (
@@ -22,6 +23,7 @@ from work_assistant.modules.impact.domain.delivery import (
 )
 from work_assistant.modules.impact.domain.import_run import ImportRun, ImportRunId
 from work_assistant.modules.impact.domain.metrics import Flow, Size
+from work_assistant.modules.impact.domain.rating import ComplexityLevel, Rating
 from work_assistant.modules.impact.domain.review import MyReviewing, ReviewDone, ReviewDoneId
 from work_assistant.modules.impact.infrastructure.tables import deliveries, import_runs, reviews
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict
@@ -64,6 +66,68 @@ class SqlDeliveryRepository(_Repo):
         for item in found:
             self._uow.track(item)
         return {d.external_id: d for d in found}
+
+    async def get(self, item_id: DeliveryId) -> Delivery | None:
+        row = (
+            (
+                await self._session.execute(
+                    select(deliveries).where(deliveries.c.id == item_id.value)
+                )
+            )
+            .mappings()
+            .first()
+        )
+        return self._tracked(row)
+
+    async def by_rating_run(self, run_id: str) -> Delivery | None:
+        query = select(deliveries).where(deliveries.c.rating_run_id == run_id)
+        return self._tracked((await self._session.execute(query)).mappings().first())
+
+    async def waiting_for_rating(self, limit: int) -> list[Delivery]:
+        query = (
+            select(deliveries)
+            .where(
+                deliveries.c.ai_level.is_(None),
+                deliveries.c.rating_run_id.is_(None),
+                deliveries.c.rating_error.is_(None),
+            )
+            .order_by(deliveries.c.merged_at.desc(), deliveries.c.id)
+            .limit(limit)
+        )
+        found = [_delivery(r) for r in (await self._session.execute(query)).mappings()]
+        for item in found:
+            self._uow.track(item)
+        return found
+
+    async def being_rated(self) -> list[str]:
+        query = select(deliveries.c.rating_run_id).where(deliveries.c.rating_run_id.is_not(None))
+        return [r for r in (await self._session.execute(query)).scalars() if r]
+
+    async def rating_counts(self) -> RatingCounts:
+        c = deliveries.c
+        running = c.rating_run_id.is_not(None)
+        query = select(
+            func.count().filter(c.ai_level.is_(None), ~running, c.rating_error.is_(None)),
+            func.count().filter(running),
+            func.count().filter(c.ai_level.is_not(None), ~running),
+            func.count().filter(c.ai_level.is_(None), ~running, c.rating_error.is_not(None)),
+        )
+        waiting, rating, rated, failed = (await self._session.execute(query)).one()
+        return RatingCounts(waiting=waiting, rating=rating, rated=rated, failed=failed)
+
+    async def auto_rating_cost_since(self, start: datetime) -> float:
+        c = deliveries.c
+        query = select(func.coalesce(func.sum(c.rating_cost_usd), 0.0)).where(
+            c.rating_run_auto.is_(True), c.rating_run_at >= start, c.rating_run_id.is_(None)
+        )
+        return float((await self._session.execute(query)).scalar_one())
+
+    def _tracked(self, row: RowMapping | None) -> Delivery | None:
+        if row is None:
+            return None
+        item = _delivery(row)
+        self._uow.track(item)
+        return item
 
     async def unlinked_prs(self, limit: int) -> list[Delivery]:
         query = (
@@ -148,8 +212,41 @@ def _delivery_columns(item: Delivery) -> dict[str, Any]:
         "epic_key": t.epic_key if t else None,
         "epic_title": t.epic_title if t else None,
         "role": t.role.value if t else None,
+        **_rating_columns(item.rating),
         "version": item.version,
     }
+
+
+def _rating_columns(r: Rating) -> dict[str, Any]:
+    return {
+        "ai_level": r.ai_level.value if r.ai_level else None,
+        "rating_reason": r.reason,
+        "rating_model": r.model,
+        "rated_at": r.rated_at,
+        "my_level": r.my_level.value if r.my_level else None,
+        "my_level_at": r.my_level_at,
+        "rating_run_id": r.run_id,
+        "rating_run_auto": r.run_auto,
+        "rating_run_at": r.run_at,
+        "rating_cost_usd": r.cost_usd,
+        "rating_error": r.error,
+    }
+
+
+def _rating(row: RowMapping) -> Rating:
+    return Rating(
+        ai_level=ComplexityLevel(row["ai_level"]) if row["ai_level"] else None,
+        reason=row["rating_reason"],
+        model=row["rating_model"],
+        rated_at=row["rated_at"],
+        my_level=ComplexityLevel(row["my_level"]) if row["my_level"] else None,
+        my_level_at=row["my_level_at"],
+        run_id=row["rating_run_id"],
+        run_auto=row["rating_run_auto"],
+        run_at=row["rating_run_at"],
+        cost_usd=row["rating_cost_usd"],
+        error=row["rating_error"],
+    )
 
 
 def _delivery(row: RowMapping) -> Delivery:
@@ -187,6 +284,7 @@ def _delivery(row: RowMapping) -> Delivery:
         )
         if row["source"] == DeliverySource.JIRA_ISSUE.value
         else None,
+        rating=_rating(row),
         version=row["version"],
     )
 

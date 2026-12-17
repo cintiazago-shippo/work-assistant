@@ -5,9 +5,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import date
 
 from work_assistant.modules.impact.application.ports import (
+    FileDiff,
     GitHubUnavailable,
     PrComment,
     PrDetail,
+    PrDiff,
     PrRef,
     PrReview,
 )
@@ -77,6 +79,17 @@ class FacadeGitHubReader:
     async def pr_text(self, owner: str, repo: str, number: int) -> tuple[str, str]:
         pr = await _guard(lambda: self._github.pull_request(owner, repo, number))
         return pr.head, pr.body
+
+    async def pr_diff(self, owner: str, repo: str, number: int) -> PrDiff:
+        gh = self._github
+        pr, files = await asyncio.gather(
+            _guard(lambda: gh.pull_request(owner, repo, number)),
+            _guard(lambda: gh.pull_request_files(owner, repo, number)),
+        )
+        return PrDiff(
+            body=pr.body,
+            files=[FileDiff(f.path, f.additions, f.deletions, f.patch) for f in files],
+        )
 
     async def review_detail(self, ref: PrRef) -> PrDetail:
         gh, o, r, n = self._github, ref.owner, ref.repo, ref.number

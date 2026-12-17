@@ -1,18 +1,48 @@
 """Ports: what Impact's use cases need from the outside world."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Protocol
 
-from work_assistant.modules.impact.domain.delivery import Delivery
+from work_assistant.modules.impact.domain.delivery import Delivery, DeliveryId
 from work_assistant.modules.impact.domain.import_run import ImportRun
 from work_assistant.modules.impact.domain.review import ReviewDone
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 
 
+@dataclass(frozen=True, slots=True)
+class RatingCounts:
+    """Where the ratings are (S3.5.3): waiting for the job, going, rated, failed."""
+
+    waiting: int = 0
+    rating: int = 0
+    rated: int = 0
+    failed: int = 0
+
+
 class DeliveryRepository(Protocol):
     async def add(self, item: Delivery) -> None: ...
+
+    async def get(self, item_id: DeliveryId) -> Delivery | None: ...
+
+    async def by_rating_run(self, run_id: str) -> Delivery | None:
+        """The item a ``complexity-rater`` run is going for."""
+        ...
+
+    async def waiting_for_rating(self, limit: int) -> list[Delivery]:
+        """Never rated, not going and no failed try: newest first (M3.5-D17)."""
+        ...
+
+    async def being_rated(self) -> list[str]:
+        """The run ids of the ratings going now."""
+        ...
+
+    async def rating_counts(self) -> RatingCounts: ...
+
+    async def auto_rating_cost_since(self, start: datetime) -> float:
+        """What the job's finished runs started since ``start`` cost (the $5 cap)."""
+        ...
 
     async def save(self, item: Delivery) -> None: ...
 
@@ -122,6 +152,23 @@ class PrDetail:
     body: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class FileDiff:
+    path: str
+    additions: int
+    deletions: int
+    #: The unified diff; None for binary or very large files.
+    patch: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PrDiff:
+    """What the rater reads of a PR (S3.5.3), fetched when it's rated, not stored."""
+
+    body: str
+    files: list[FileDiff] = field(default_factory=list)
+
+
 class GitHubUnavailable(Exception):
     """Signed out, unreachable or rate limited: the import stops and keeps what it has."""
 
@@ -145,6 +192,10 @@ class GitHubReader(Protocol):
 
     async def pr_text(self, owner: str, repo: str, number: int) -> tuple[str, str]:
         """The PR's head branch and body (to find ticket keys in older imports)."""
+        ...
+
+    async def pr_diff(self, owner: str, repo: str, number: int) -> PrDiff:
+        """The PR's description and changed files with their diffs (for the rater)."""
         ...
 
     async def merged_detail(self, ref: PrRef) -> PrDetail:
@@ -175,6 +226,8 @@ class Ticket:
     parent_key: str | None = None
     parent_title: str | None = None
     epic_link: str | None = None
+    #: Read with ``issue`` only (for the rater, S3.5.3).
+    description: str | None = None
 
 
 class JiraUnavailable(Exception):
@@ -216,3 +269,31 @@ class AppReader(Protocol):
     async def tasks_done(self, start: datetime, end: datetime) -> list[AppTask]:
         """Tasks done in ``[start, end)``, with their agent runs and cost."""
         ...
+
+
+# ------------------------------------------------------------------- the rater (S3.5.3)
+
+
+@dataclass(frozen=True, slots=True)
+class RaterResult:
+    #: succeeded | failed | cancelled | interrupted | paused | running…
+    status: str
+    output: Mapping[str, object] | None
+    cost_usd: float
+    reason: str | None
+
+
+class RaterUnavailable(Exception):
+    """The agents platform refused the run (e.g. the profile is missing)."""
+
+
+class RaterRuns(Protocol):
+    """``complexity-rater`` runs (adapter over the agents platform's facades)."""
+
+    async def start(self, *, delivery_id: str, title: str, instructions: str) -> str:
+        """The run's id. Raises ``RaterUnavailable``."""
+        ...
+
+    async def result(self, run_id: str) -> RaterResult: ...
+
+    async def cancel(self, run_id: str) -> None: ...

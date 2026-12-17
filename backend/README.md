@@ -62,6 +62,7 @@ from `GET /performance/reminder`.
 | `WA_DAY_STARTS_AT` | `04:00` | When a work day starts (daily review); work before it counts for the day before |
 | `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review and Impact read (comma-separated) |
 | `WA_IMPACT_BACKFILL_MONTHS` | 6 | How many months back Impact's first GitHub import reads (1–24) |
+| `WA_IMPACT_RATING_DAILY_USD` | 5 | What Impact's automatic complexity ratings may spend a day, USD (*Rate* / *Re-rate* not counted) |
 | `WA_ENV` | `prod` | `prod`, `dev` or `test`; only `test` turns on test-only settings |
 | `WA_TEST_NOW_OFFSET` | `0` | With `WA_ENV=test` only: hours (−48…48) added to the backend's clock, e.g. `24` for "tomorrow morning" in the e2e |
 | `WA_GH_CLI` | `gh` on PATH (or Homebrew's) | GitHub CLI for the GitHub gateway and draft PRs |

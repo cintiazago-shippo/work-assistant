@@ -342,6 +342,67 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact/deliveries/{item_id}:rate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Rate Delivery
+     * @description *Rate* / *Re-rate*: a ``complexity-rater`` run starts now for this PR or ticket
+     *     (IMP-FR-05). 409 while one is going. My level stays (M3.5-D19).
+     */
+    post: operations['rateDelivery']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/deliveries/{item_id}/level': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Put My Level
+     * @description My level for this PR or ticket, or null to use the AI's again (IMP-FR-05).
+     */
+    put: operations['setMyLevel']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/levels': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Levels
+     * @description What each level means: the same words in the app, the deck and the rater's prompt.
+     */
+    get: operations['listComplexityLevels']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/impact/reviews': {
     parameters: {
       query?: never
@@ -2114,6 +2175,11 @@ export interface components {
       /** Subject */
       subject: string
     }
+    /**
+     * ComplexityLevel
+     * @enum {string}
+     */
+    ComplexityLevel: 'low' | 'medium' | 'high' | 'very_high'
     /** ContextDocResponse */
     ContextDocResponse: {
       /**
@@ -2604,6 +2670,7 @@ export interface components {
        * Format: date-time
        */
       opened_at: string
+      rating: components['schemas']['ImpactRating']
       /** Repo */
       repo: string
       /** Review Comments */
@@ -2621,6 +2688,8 @@ export interface components {
       title: string
       /** Url */
       url: string
+      /** Version */
+      version: number
     }
     /** ImpactImportStatusResponse */
     ImpactImportStatusResponse: {
@@ -2634,6 +2703,7 @@ export interface components {
       last_success_at: string | null
       /** Prs */
       prs: number
+      rating: components['schemas']['ImpactRatingProgress'] | null
       /** Retry At */
       retry_at: string | null
       /** Reviews */
@@ -2644,6 +2714,16 @@ export interface components {
       step: string | null
       /** Tickets */
       tickets: number
+    }
+    /** ImpactLevelResponse */
+    ImpactLevelResponse: {
+      /** Definition */
+      definition: string
+      /** Label */
+      label: string
+      level: components['schemas']['ComplexityLevel']
+      /** Weight */
+      weight: number
     }
     /** ImpactLinkedPr */
     ImpactLinkedPr: {
@@ -2657,6 +2737,16 @@ export interface components {
       title: string
       /** Url */
       url: string
+    }
+    /** ImpactMyLevelRequest */
+    ImpactMyLevelRequest: {
+      /** @description My level; null goes back to the AI's */
+      level: components['schemas']['ComplexityLevel'] | null
+      /**
+       * Version
+       * @description The delivery's version (412 if stale)
+       */
+      version?: number | null
     }
     /** ImpactNumbersResponse */
     ImpactNumbersResponse: {
@@ -2686,6 +2776,50 @@ export interface components {
       tests_pct: number | null
       /** Tickets Done */
       tickets_done: number
+    }
+    /** ImpactRatedResponse */
+    ImpactRatedResponse: {
+      /** Id */
+      id: string
+      rating: components['schemas']['ImpactRating']
+      /** Version */
+      version: number
+    }
+    /**
+     * ImpactRating
+     * @description ``level`` is mine if set, else the AI's; ``state``: unrated | rating | rated | failed.
+     */
+    ImpactRating: {
+      ai_level: components['schemas']['ComplexityLevel'] | null
+      /** Cost Usd */
+      cost_usd: number
+      /** Error */
+      error: string | null
+      level: components['schemas']['ComplexityLevel'] | null
+      /** Model */
+      model: string | null
+      my_level: components['schemas']['ComplexityLevel'] | null
+      /** Rated At */
+      rated_at: string | null
+      /** Reason */
+      reason: string | null
+      /** State */
+      state: string
+    }
+    /** ImpactRatingProgress */
+    ImpactRatingProgress: {
+      /** Daily Cap Usd */
+      daily_cap_usd: number
+      /** Failed */
+      failed: number
+      /** Rated */
+      rated: number
+      /** Rating */
+      rating: number
+      /** Spent Today Usd */
+      spent_today_usd: number
+      /** Waiting */
+      waiting: number
     }
     /** ImpactReviewResponse */
     ImpactReviewResponse: {
@@ -2761,6 +2895,7 @@ export interface components {
       project: string
       /** Prs */
       prs: components['schemas']['ImpactLinkedPr'][]
+      rating: components['schemas']['ImpactRating']
       /**
        * Resolved At
        * Format: date-time
@@ -2773,6 +2908,8 @@ export interface components {
       title: string
       /** Url */
       url: string
+      /** Version */
+      version: number
     }
     /** ImportCandidateResponse */
     ImportCandidateResponse: {
@@ -4066,6 +4203,7 @@ export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
 export type SchemaCoachResponse = components['schemas']['CoachResponse']
 export type SchemaCommitResponse = components['schemas']['CommitResponse']
+export type SchemaComplexityLevel = components['schemas']['ComplexityLevel']
 export type SchemaContextDocResponse = components['schemas']['ContextDocResponse']
 export type SchemaContextFileResponse = components['schemas']['ContextFileResponse']
 export type SchemaContextKind = components['schemas']['ContextKind']
@@ -4100,8 +4238,13 @@ export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
 export type SchemaImpactDeliveryResponse = components['schemas']['ImpactDeliveryResponse']
 export type SchemaImpactImportStatusResponse = components['schemas']['ImpactImportStatusResponse']
+export type SchemaImpactLevelResponse = components['schemas']['ImpactLevelResponse']
 export type SchemaImpactLinkedPr = components['schemas']['ImpactLinkedPr']
+export type SchemaImpactMyLevelRequest = components['schemas']['ImpactMyLevelRequest']
 export type SchemaImpactNumbersResponse = components['schemas']['ImpactNumbersResponse']
+export type SchemaImpactRatedResponse = components['schemas']['ImpactRatedResponse']
+export type SchemaImpactRating = components['schemas']['ImpactRating']
+export type SchemaImpactRatingProgress = components['schemas']['ImpactRatingProgress']
 export type SchemaImpactReviewResponse = components['schemas']['ImpactReviewResponse']
 export type SchemaImpactSummaryResponse = components['schemas']['ImpactSummaryResponse']
 export type SchemaImpactTaskRef = components['schemas']['ImpactTaskRef']
@@ -4838,6 +4981,104 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImpactDeliveryResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  rateDelivery: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactRatedResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  setMyLevel: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImpactMyLevelRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactRatedResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listComplexityLevels: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactLevelResponse'][]
         }
       }
       /** @description Error (RFC 9457 problem details) */

@@ -37,7 +37,8 @@ class FakeGitHubState:
     #: changes one (no token needed), e.g. ``{"state": "merged"}``. Impact (S3.5.1) also
     #: reads ``author``, ``author_type``, ``created_at``, ``merged_at``, ``additions``,
     #: ``deletions``, ``files`` [paths], ``default_branch``, ``commits`` [[authored,
-    #: committed]], ``review_comments`` and ``conversation`` [logins].
+    #: committed]], ``review_comments`` and ``conversation`` [logins]; S3.5.3 ``patches``
+    #: {path: diff} (else a one-line diff per file).
     pulls: dict[int, dict[str, Any]] = field(default_factory=dict)
     #: What ``/search/issues`` answers (S4.1), by the query's kind: ``merged`` (is:merged),
     #: ``reviewed`` (reviewed-by), ``authored`` (anything else); items as GitHub sends them,
@@ -110,7 +111,13 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
         if "files" in p:
             return JSONResponse(
                 [
-                    {"filename": f, "status": "modified", "additions": 1, "deletions": 0}
+                    {
+                        "filename": f,
+                        "status": "modified",
+                        "additions": 1,
+                        "deletions": 0,
+                        "patch": p.get("patches", {}).get(f, f"@@ -0,0 +1 @@\n+change in {f}"),
+                    }
                     for f in p["files"]
                 ]
                 if _first_page(request)

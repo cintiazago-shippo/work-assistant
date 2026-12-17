@@ -18,6 +18,7 @@ def test_built_in_profiles_load() -> None:
     profiles = catalog(BUILT_IN)
 
     assert [p.id for p in profiles.all()] == [
+        "complexity-rater",
         "day-coach",
         "demo",
         "general",
@@ -129,6 +130,21 @@ def test_an_output_schema_must_describe_an_object(tmp_path: Path) -> None:
         catalog(tmp_path).get("x")  # skipped with a warning
 
 
+def test_imp_fr_04_m3_5_d18_the_complexity_rater_returns_a_level_and_a_reason() -> None:
+    rater = catalog(BUILT_IN).get("complexity-rater")
+
+    assert rater.read_only
+    assert rater.workspace is WorkspaceKind.NONE
+    assert (rater.model, rater.limits.max_cost_usd, rater.limits.max_turns) == ("sonnet", 0.25, 1)
+    assert rater.mcp_servers == ()
+    schema = rater.output_schema
+    assert schema is not None
+    assert schema["required"] == ["level", "reason"]
+    properties = schema["properties"]
+    assert isinstance(properties, dict)
+    assert properties["level"]["enum"] == ["low", "medium", "high", "very_high"]
+
+
 def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> None:
     (tmp_path / "general.yaml").write_text(
         "id: general\nname: My general\nprompt: hi\nruntime: claude\n"
@@ -140,6 +156,7 @@ def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> 
 
     assert profiles.get("general").name == "My general"
     assert [p.id for p in profiles.all()] == [
+        "complexity-rater",
         "day-coach",
         "demo",
         "implementer",
