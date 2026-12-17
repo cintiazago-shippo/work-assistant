@@ -7,6 +7,7 @@ from work_assistant.modules.impact.application.importer import (
     ImportGitHubHandler,
     StartImportIfNeverRan,
 )
+from work_assistant.modules.impact.application.page import CurateHandler, ReportHandler
 from work_assistant.modules.impact.application.rating import (
     RateBatchHandler,
     RateHandler,
@@ -63,6 +64,7 @@ class ImpactContainer(containers.DeclarativeContainer):
     tickets = providers.Singleton(ListTicketsHandler, **_readers)
     reviews = providers.Singleton(ListReviewsHandler, **_readers)
     summary = providers.Singleton(SummaryHandler, **_readers)
+    report = providers.Singleton(ReportHandler, **_readers)
     del _readers
     # S3.5.3 — the complexity rating
     rater_runs = providers.Singleton(FacadeRaterRuns, facades=core.facades)
@@ -86,6 +88,7 @@ class ImpactContainer(containers.DeclarativeContainer):
     set_my_level = providers.Singleton(
         SetMyLevelHandler, uow=unit_of_work.provider, clock=core.clock
     )
+    curate = providers.Singleton(CurateHandler, uow=unit_of_work.provider, clock=core.clock)
     status = providers.Singleton(
         ImportStatusHandler, uow=unit_of_work.provider, importer=importer, rater=rate_batch
     )

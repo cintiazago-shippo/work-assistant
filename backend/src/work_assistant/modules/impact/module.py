@@ -9,6 +9,7 @@ from sqlalchemy import MetaData
 
 from work_assistant.modules.impact.application.rating import RATE_CRON
 from work_assistant.modules.impact.container import ImpactContainer
+from work_assistant.modules.impact.domain.curation import DeliveryCurated
 from work_assistant.modules.impact.domain.delivery import DeliveryImported, DeliveryLinked
 from work_assistant.modules.impact.domain.import_run import EVENT_TYPES as IMPORT_EVENT_TYPES
 from work_assistant.modules.impact.domain.import_run import ImportFinished
@@ -48,6 +49,8 @@ class ImpactModule(Module[ImpactContainer]):
                 refresh=container.refresh(),
                 rate=container.rate(),
                 set_my_level=container.set_my_level(),
+                report=container.report(),
+                curate=container.curate(),
             )
         ]
 
@@ -58,6 +61,7 @@ class ImpactModule(Module[ImpactContainer]):
             ReviewRecorded,
             *IMPORT_EVENT_TYPES,
             *RATING_EVENT_TYPES,
+            DeliveryCurated,
         )
 
     def event_handlers(self, container: ImpactContainer) -> Sequence[EventSubscription[Any]]:

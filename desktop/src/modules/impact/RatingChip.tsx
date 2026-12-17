@@ -13,9 +13,13 @@ export const LEVELS: { id: ComplexityLevel; label: string; chip: string }[] = [
   { id: 'very_high', label: 'Very high', chip: 'bg-indigo-900 text-white' },
 ]
 
-const level = (id: string | null | undefined) => LEVELS.find((l) => l.id === id)
+export const level = (id: string | null | undefined) => LEVELS.find((l) => l.id === id)
 
-const chipBase =
+/** Hardest first; unrated last. */
+export const weight = (id: string | null | undefined) =>
+  ({ low: 1, medium: 2, high: 3, very_high: 5 })[id ?? ''] ?? 0
+
+export const chipBase =
   'inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-bold'
 
 interface Rated {
@@ -130,6 +134,23 @@ function RatedChip({ item }: { item: Rated }) {
 }
 
 function RatingPopover({ id, item }: { id: string; item: Rated }) {
+  return (
+    <section
+      id={id}
+      role="dialog"
+      aria-label={`Complexity of ${item.title}`}
+      className="absolute top-full left-0 z-30 mt-1 flex w-[340px] flex-col gap-2.5 rounded-lg border border-zinc-200 bg-white p-3.5 text-left font-normal shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      <RatingDetails item={item} />
+    </section>
+  )
+}
+
+/**
+ * A rated item's level, reason, model and cost, *My level*, *Clear my level* and *Re-rate*:
+ * in the popover and in the delivery panel (IMP-FR-18).
+ */
+export function RatingDetails({ item }: { item: Rated }) {
   const rate = useRate()
   const setMine = useSetMyLevel()
   const [definitions, setDefinitions] = useState(false)
@@ -139,12 +160,7 @@ function RatingPopover({ id, item }: { id: string; item: Rated }) {
   const error = setMine.error ?? rate.error
 
   return (
-    <section
-      id={id}
-      role="dialog"
-      aria-label={`Complexity of ${item.title}`}
-      className="absolute top-full left-0 z-30 mt-1 flex w-[340px] flex-col gap-2.5 rounded-lg border border-zinc-200 bg-white p-3.5 text-left font-normal shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
-    >
+    <>
       <div className="flex items-center gap-2">
         <span className={cn(chipBase, shown?.chip)}>{shown?.label}</span>
         <span className="flex-1 text-xs text-zinc-600 dark:text-zinc-400">
@@ -211,7 +227,7 @@ function RatingPopover({ id, item }: { id: string; item: Rated }) {
           })}
         </div>
       </div>
-      <div className="flex items-center gap-1.5 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
         <button
           type="button"
           className={smallButton}
@@ -232,12 +248,12 @@ function RatingPopover({ id, item }: { id: string; item: Rated }) {
         <span className="text-[11px] text-zinc-500">Re-rate keeps my level</span>
       </div>
       {error && <p className="text-xs text-amber-700 dark:text-amber-400">{errorText(error)}</p>}
-    </section>
+    </>
   )
 }
 
 const smallButton =
-  'h-[30px] rounded-md border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+  'h-[30px] whitespace-nowrap rounded-md border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
 
 function Definitions() {
   const levels = useLevels()

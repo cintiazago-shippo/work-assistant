@@ -1,44 +1,58 @@
-import { Award, ExternalLink, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { Award, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
+import { DetailsPanel } from '@/shared/ui/DetailsPanel'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { Tabs } from '@/shared/ui/Tabs'
 
 import {
-  type Delivery,
   type ImportStatus,
-  type JiraTicket,
   type Numbers,
+  type Report,
   type ReviewDone,
-  useDeliveries,
   useImportStatus,
   useRefresh,
+  useReport,
   useReviews,
   useSummary,
-  useTickets,
 } from './api'
-import { RatingChip, ratingLine } from './RatingChip'
+import { DeliveryPanel } from './DeliveryPanel'
+import { ByComplexity, ByEpic } from './Groups'
+import { Overview } from './Overview'
+import { ratingLine } from './RatingChip'
 import { ago, duration, type PeriodKind, PERIODS, type Range, rangeLabel, ranges } from './periods'
 
-type Tab = 'prs' | 'tickets' | 'reviews'
+type Tab = 'overview' | 'epics' | 'complexity' | 'reviews'
 
 /**
- * Impact (F8, S3.5.1): what I delivered in a period — my merged PRs and the PRs I reviewed,
- * with size and flow, imported from GitHub (read-only). The full design arrives in S3.5.4.
+ * Impact (F8): what I delivered in a period, from GitHub, Jira and this app (read-only) —
+ * the summary, the complexity of my deliveries with weighted delivery, the highlights I curate,
+ * every delivery by epic and by complexity, my reviews, and a panel for one delivery (S3.5.4).
  */
 export function ImpactPage() {
   const [kind, setKind] = useState<PeriodKind>('last_month')
   const [custom, setCustom] = useState<Range>(() => ranges('last_month').current)
   const [compare, setCompare] = useState(true)
-  const [tab, setTab] = useState<Tab>('prs')
+  const [tab, setTab] = useState<Tab>('overview')
+  const [selected, setSelected] = useState<string | null>(null)
   const period = ranges(kind, new Date(), custom)
   const status = useImportStatus()
-  const deliveries = useDeliveries(period.current)
   const reviews = useReviews(period.current)
-  const tickets = useTickets(period.current)
   const summary = useSummary(period, compare)
+  const report = useReport(period, compare)
+  const open = report.data?.deliveries.find((d) => d.id === selected)
+
+  // Esc closes the delivery panel (a popover or note editor closes first: they stop it)
+  useEffect(() => {
+    if (!selected) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setSelected(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selected])
 
   const never = status.data && !status.data.backfilled && !status.data.running
   return (
@@ -111,41 +125,50 @@ export function ImpactPage() {
         </EmptyState>
       ) : (
         <>
-          <SummaryTiles
-            numbers={summary.data?.numbers}
-            previous={compare ? summary.data?.previous : null}
-            pending={summary.isPending}
-          />
+          <RatingNote report={report.data} />
           <Tabs
             label="Impact"
             tabs={[
-              { id: 'prs', label: 'PRs merged', badge: deliveries.data?.length },
-              { id: 'tickets', label: 'Tickets', badge: tickets.data?.length },
+              { id: 'overview', label: 'Overview' },
+              { id: 'epics', label: 'By epic', badge: report.data?.epics.length },
+              { id: 'complexity', label: 'By complexity' },
               { id: 'reviews', label: 'Reviews', badge: reviews.data?.length },
             ]}
             value={tab}
             onChange={setTab}
           >
-            {tab === 'prs' ? (
-              <PrTable
-                items={deliveries.data}
-                pending={deliveries.isPending}
-                error={deliveries.isError}
-              />
-            ) : tab === 'tickets' ? (
-              <TicketTable
-                items={tickets.data}
-                pending={tickets.isPending}
-                error={tickets.isError}
-              />
-            ) : (
+            {tab === 'reviews' ? (
               <ReviewTable
                 items={reviews.data}
                 pending={reviews.isPending}
                 error={reviews.isError}
               />
+            ) : !report.data ? (
+              <Loading
+                pending={report.isPending}
+                error={report.isError}
+                empty="Nothing delivered in this period."
+              />
+            ) : tab === 'overview' ? (
+              <div className="flex flex-col gap-4">
+                <SummaryTiles
+                  numbers={summary.data?.numbers}
+                  previous={compare ? summary.data?.previous : null}
+                  pending={summary.isPending}
+                />
+                <Overview report={report.data} onOpen={setSelected} onTab={setTab} />
+              </div>
+            ) : tab === 'epics' ? (
+              <ByEpic report={report.data} selected={selected} onOpen={setSelected} />
+            ) : (
+              <ByComplexity report={report.data} selected={selected} onOpen={setSelected} />
             )}
           </Tabs>
+          {open && (
+            <DetailsPanel>
+              <DeliveryPanel d={open} onClose={() => setSelected(null)} />
+            </DetailsPanel>
+          )}
         </>
       )}
     </div>
@@ -293,81 +316,6 @@ function Loading({ pending, error, empty }: { pending: boolean; error: boolean; 
   return <p className="py-6 text-center text-[13px] text-zinc-500">{empty}</p>
 }
 
-function PrTable({
-  items,
-  pending,
-  error,
-}: {
-  items?: Delivery[]
-  pending: boolean
-  error: boolean
-}) {
-  if (!items || items.length === 0)
-    return <Loading pending={pending} error={error} empty="No PRs merged in this period." />
-  return (
-    <table className="w-full text-[13px]" aria-label="PRs merged">
-      <thead>
-        <tr>
-          <th className={th}>PR</th>
-          <th className={th}>Level</th>
-          <th className={th}>Repo</th>
-          <th className={cn(th, 'text-right')}>+/−</th>
-          <th className={cn(th, 'text-right')}>Files</th>
-          <th className={cn(th, 'text-right')}>Tests</th>
-          <th className={cn(th, 'text-right')}>Cycle time</th>
-          <th className={cn(th, 'text-right')}>Rounds</th>
-          <th className={th}>Merged</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-        {items.map((d) => (
-          <tr key={d.id} aria-label={d.title}>
-            <td className={td}>
-              <a
-                href={d.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 hover:underline"
-              >
-                {d.title}
-                <ExternalLink className="size-3 text-zinc-400" aria-hidden />
-              </a>
-              {d.stacked && <span className="ml-1.5 text-xs text-zinc-500">stacked</span>}
-              {(d.jira_keys.length > 0 || d.task) && (
-                <div className="text-xs text-zinc-500">
-                  {d.jira_keys.join(', ')}
-                  {d.jira_keys.length > 0 && d.task ? ' · ' : ''}
-                  {d.task && `task: ${d.task.title}`}
-                </div>
-              )}
-            </td>
-            <td className={td}>
-              <RatingChip item={d} />
-            </td>
-            <td className={cn(td, 'text-zinc-600 dark:text-zinc-400')}>{d.repo.split('/')[1]}</td>
-            <td className={cn(td, 'text-right whitespace-nowrap')}>
-              <span className="text-emerald-700 dark:text-emerald-400">+{d.additions}</span>{' '}
-              <span className="text-rose-700 dark:text-rose-400">−{d.deletions}</span>
-            </td>
-            <td className={cn(td, 'text-right')}>{d.files}</td>
-            <td className={cn(td, 'text-right')}>{d.test_files}</td>
-            <td className={cn(td, 'text-right')}>{duration(d.cycle_time_s)}</td>
-            <td className={cn(td, 'text-right')} title={d.reviewers.join(', ')}>
-              {d.review_rounds}
-            </td>
-            <td className={cn(td, 'whitespace-nowrap text-zinc-600 dark:text-zinc-400')}>
-              {new Date(d.merged_at).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
 const STATE_LABEL: Record<string, string> = {
   APPROVED: 'approved',
   CHANGES_REQUESTED: 'changes requested',
@@ -416,83 +364,14 @@ function ReviewTable({
   )
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  assignee: 'assignee',
-  copilot: 'copilot',
-  via_pr: 'via my PR',
-}
-
-function TicketTable({
-  items,
-  pending,
-  error,
-}: {
-  items?: JiraTicket[]
-  pending: boolean
-  error: boolean
-}) {
-  if (!items || items.length === 0)
-    return <Loading pending={pending} error={error} empty="No Jira tickets done in this period." />
+/** "Ratings: AI-assisted, reviewed by me · 3 not rated yet" (IMP-FR-22's wording, F8). */
+function RatingNote({ report }: { report?: Report }) {
+  if (!report) return null
+  const unrated = report.complexity.unrated
   return (
-    <table className="w-full text-[13px]" aria-label="Tickets">
-      <thead>
-        <tr>
-          <th className={th}>Ticket</th>
-          <th className={th}>Level</th>
-          <th className={th}>Type</th>
-          <th className={cn(th, 'text-right')}>Points</th>
-          <th className={th}>Epic</th>
-          <th className={th}>Role</th>
-          <th className={th}>PRs</th>
-          <th className={th}>Done</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-        {items.map((t) => (
-          <tr key={t.id} aria-label={`${t.key} ${t.title}`}>
-            <td className={td}>
-              <a href={t.url} target="_blank" rel="noreferrer" className="hover:underline">
-                <span className="font-medium">{t.key}</span> {t.title}
-              </a>
-              {t.task && <div className="text-xs text-zinc-500">task: {t.task.title}</div>}
-            </td>
-            <td className={td}>
-              <RatingChip item={{ ...t, title: `${t.key} ${t.title}` }} />
-            </td>
-            <td className={td}>{t.issue_type}</td>
-            <td className={cn(td, 'text-right')}>{t.points ?? '—'}</td>
-            <td
-              className={cn(td, 'text-zinc-600 dark:text-zinc-400')}
-              title={t.epic_title ?? undefined}
-            >
-              {t.epic_key ?? '—'}
-            </td>
-            <td className={td}>{ROLE_LABEL[t.role] ?? t.role}</td>
-            <td className={td}>
-              {t.prs.length === 0
-                ? '—'
-                : t.prs.map((p) => (
-                    <a
-                      key={p.external_id}
-                      href={p.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mr-2 hover:underline"
-                      title={p.title}
-                    >
-                      #{p.external_id.split('#')[1]}
-                    </a>
-                  ))}
-            </td>
-            <td className={cn(td, 'whitespace-nowrap text-zinc-600 dark:text-zinc-400')}>
-              {new Date(t.resolved_at).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <p className="text-xs text-zinc-500">
+      Ratings: AI-assisted, reviewed by me
+      {unrated > 0 && ` · ${unrated} not rated yet`}
+    </p>
   )
 }

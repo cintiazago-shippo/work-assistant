@@ -45,7 +45,7 @@ present it full screen or hand over a PowerPoint deck.
   `Impact.ReviewRecorded`, `Impact.ImportFinished`
   (activity `impact.import_finished`), `Impact.ImportChecked` (nothing new), `Impact.ImportFailed`;
   S3.5.3 `Impact.RatingStarted`, `Impact.DeliveryRated`, `Impact.RatingFailed`,
-  `Impact.RatingPostponed`, `Impact.RatingOverridden`; later `Impact.DeliveryCurated`.
+  `Impact.RatingPostponed`, `Impact.RatingOverridden`; S3.5.4 `Impact.DeliveryCurated`.
 
 ## The GitHub import (S3.5.1, docs/plans/M3.5-S3.5.1-github-import.md)
 - **What it reads** (my `gh` login, GET only — IMP-NFR-01): in the orgs of `WA_GITHUB_ORGS`
@@ -183,6 +183,54 @@ present it full screen or hand over a PowerPoint deck.
 
 ![Impact complexity rating as built in S3.5.3](images/F8-impact-rating-s3.5.3.png)
 
+## The page (S3.5.4, docs/plans/M3.5-S3.5.4-impact-page.md)
+- **A delivery** in the report (IMP-FR-02, M3.5-D20) is a Done ticket with the PRs linked to it
+  (wherever they were merged), at the **ticket's level**, or a merged PR linked to no imported
+  ticket (its own level). A ticket delivery's size adds up its PRs (+/−, files, test files,
+  repos, stacked); its cycle time runs from the earliest first commit to the last merge; review
+  rounds are its PRs' most, comments and reviewers their sum. A ticket with no PRs has no size.
+  A PR on two tickets shows under both. A PR whose ticket was resolved in another period shows
+  in that period, with the ticket.
+- **Complexity** (IMP-FR-13): two bars — every PR merged and every ticket done in the period,
+  each at its own level, plus *not rated*; **weighted delivery** = the sum of the deliveries'
+  weights (Low 1 · Medium 2 · High 3 · Very high 5), **each delivery once**; unrated ones count
+  0 and are named ("3 not rated yet"); its change and the delivery count's change against the
+  previous period.
+- **Highlights** (IMP-FR-14, M3.5-D21): the **top 5** deliveries, pinned first, then hardest,
+  then newest; *Show all* and *Show N hidden*. Each with its level, title (opens the panel),
+  links ("CET-102 · 2 PRs in rating, rateService · task in the app"), "Why high: <reason>",
+  signals and my note; *Pin* / *Unpin*, *Note* (inline), *Hide* / *Show*.
+- **Curation** lives on the ticket of a ticket delivery, or the PR of a standalone one:
+  `pinned`, `hidden`, `note` (one paragraph, up to 280 characters; empty clears it). **Hidden
+  deliveries stay in every number** (M3.5-D23): hiding only keeps them out of the highlights,
+  present mode and the export; the tables mark them *hidden*.
+- **By epic** (IMP-FR-15, M3.5-D5, D22): a group per epic — **a Done Epic I delivered is its
+  group's header** (its level on the header, counted once in the group) — then per project for
+  tickets with no epic ("CET · no epic"), then per repo for PRs with no ticket ("No ticket ·
+  goshippo/rating"); epics heaviest first. Each group: tickets, PRs, repos, weighted delivery,
+  "Epic in Jira ↗", and a table (delivery, level, size, flow, done); the first three groups open.
+- **By complexity** (IMP-FR-16): every delivery, hardest first, unrated last.
+- **Reviews** (IMP-FR-17): PRs reviewed, comments, median first response, and by author (most PRs
+  first; the Overview shows three and "N others").
+- **The delivery panel** (IMP-FR-18), in the shell's right panel: title, the Jira / GitHub link,
+  the task, type, points and done date; the rating (as in the popover: reason, "rated by me (AI
+  said …)", model, date and cost, *My level*, *Clear my level*, *Re-rate*) or *Rate*; signals
+  (size with tests, spread, cycle time, review); a ticket's PRs with their own level chips; *My
+  note*, *Pin*, *Hide from the presentation*. A row, a highlight or the Epic's header chip opens
+  it; Esc or ✕ closes it.
+- **Tabs** Overview · By epic · By complexity · Reviews replace S3.5.1–2's PRs merged · Tickets ·
+  Reviews; the summary tiles sit at the top of the Overview; "Ratings: AI-assisted, reviewed by
+  me" under the filters. *Present* and *Export .pptx* arrive with S3.5.5 and S3.5.6.
+- **API**: `GET /impact/report?from&to&compare&previous_from&previous_to` — the page in one call
+  (IMP-NFR-02): `deliveries` (kind, ref, title, url, done, type, points, group, task, rating,
+  curation, version, size, flow, PRs with their ratings), `complexity`, `epics`, `reviews`;
+  `PUT /impact/deliveries/{id}/curation` `{pinned?, hidden?, note?, version?}` (412 if stale, 422
+  over 280 characters). Event `Impact.DeliveryCurated`.
+
+![Impact overview as built in S3.5.4](images/F8-impact-overview-s3.5.4.png)
+
+![Impact by epic with a delivery open, as built in S3.5.4](images/F8-impact-by-epic-s3.5.4.png)
+
 ## Functional requirements
 ### Import and rating
 | ID | P | Requirement |
@@ -242,7 +290,8 @@ present it full screen or hand over a PowerPoint deck.
 ## Design preview (M3.5)
 Design made before the milestone starts (2026-12-16) for review: sample data, the app's
 current look (zinc + indigo, system font). The requirements above win where they differ; the
-slice that builds each page updates this preview. Source:
+slice that builds each page updates this preview (S3.5.4 updated the Overview and By-epic
+boards to its answers on 2026-12-17; the page as built is in "The page" above). Source:
 [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner),
 row "M3.5 · Impact".
 

@@ -7,6 +7,11 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from work_assistant.modules.impact.application.page import (
+    Curate,
+    CurateHandler,
+    ReportHandler,
+)
 from work_assistant.modules.impact.application.rating import (
     RateHandler,
     SetMyLevel,
@@ -181,6 +186,118 @@ class ImpactImportStatusResponse(_Model):
     rating: ImpactRatingProgress | None
 
 
+class ImpactPrRow(_Model):
+    id: str
+    external_id: str
+    title: str
+    url: str
+    repo: str
+    additions: int
+    deletions: int
+    merged_at: datetime
+    version: int
+    rating: ImpactRating
+
+
+class ImpactReportDelivery(_Model):
+    """A ticket with its PRs, or a PR with no ticket (M3.5-D20)."""
+
+    id: str
+    kind: str = Field(description="ticket | pr")
+    ref: str
+    title: str
+    url: str
+    done_at: datetime
+    issue_type: str | None
+    points: float | None
+    group_kind: str = Field(description="epic | project | repo")
+    group_key: str
+    is_epic: bool
+    task: ImpactTaskRef | None
+    rating: ImpactRating
+    pinned: bool
+    hidden: bool
+    note: str | None
+    version: int
+    additions: int
+    deletions: int
+    files: int
+    test_files: int
+    repos: list[str]
+    stacked: bool
+    cycle_time_s: int | None
+    review_rounds: int
+    review_comments: int
+    reviewers: list[str]
+    prs: list[ImpactPrRow]
+
+
+class ImpactLevelCounts(_Model):
+    low: int
+    medium: int
+    high: int
+    very_high: int
+    unrated: int
+
+
+class ImpactComplexity(_Model):
+    prs: ImpactLevelCounts
+    tickets: ImpactLevelCounts
+    weighted: int
+    deliveries: int
+    unrated: int
+    previous_weighted: int | None
+    previous_deliveries: int | None
+
+
+class ImpactEpicGroup(_Model):
+    kind: str = Field(description="epic | project | repo")
+    key: str
+    title: str
+    url: str | None
+    header_id: str | None
+    tickets: int
+    prs: int
+    repos: list[str]
+    weighted: int
+    delivery_ids: list[str]
+
+
+class ImpactReviewee(_Model):
+    author: str
+    prs: int
+    comments: int
+
+
+class ImpactReviewsSummary(_Model):
+    prs: int
+    comments: int
+    median_first_response_s: int | None
+    by_author: list[ImpactReviewee]
+
+
+class ImpactReportResponse(_Model):
+    deliveries: list[ImpactReportDelivery]
+    complexity: ImpactComplexity
+    epics: list[ImpactEpicGroup]
+    reviews: ImpactReviewsSummary
+
+
+class ImpactCurationRequest(BaseModel):
+    pinned: bool | None = None
+    hidden: bool | None = None
+    note: str | None = Field(default=None, description="Empty clears it; at most 280 characters")
+    version: int | None = Field(default=None, description="The delivery's version (412 if stale)")
+
+
+class ImpactCuratedResponse(_Model):
+    id: str
+    version: int
+    pinned: bool
+    hidden: bool
+    note: str | None
+
+
 From = Annotated[date, Query(alias="from", description="First day, YYYY-MM-DD")]
 To = Annotated[date, Query(alias="to", description="Last day (inclusive)")]
 
@@ -195,6 +312,8 @@ def build_router(
     refresh: RefreshHandler,
     rate: RateHandler,
     set_my_level: SetMyLevelHandler,
+    report: ReportHandler,
+    curate: CurateHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -231,6 +350,36 @@ def build_router(
         previous = Period(previous_from, previous_to) if previous_from and previous_to else None
         result = await summary(Period(first, last), compare=compare, previous=previous)
         return ImpactSummaryResponse.model_validate(result)
+
+    @router.get("/report", response_model=ImpactReportResponse, operation_id="getImpactReport")
+    async def get_report(
+        first: From,
+        last: To,
+        compare: bool = True,
+        previous_from: Annotated[date | None, Query(description="Compare with this period")] = None,
+        previous_to: date | None = None,
+    ) -> ImpactReportResponse:
+        """The page in one call (IMP-NFR-02): deliveries (a ticket with its PRs, or a PR with
+        no ticket), complexity and weighted delivery, groups by epic, reviews by author."""
+        previous = Period(previous_from, previous_to) if previous_from and previous_to else None
+        page = await report(Period(first, last), compare=compare, previous=previous)
+        return ImpactReportResponse.model_validate(page)
+
+    @router.put(
+        "/deliveries/{item_id}/curation",
+        response_model=ImpactCuratedResponse,
+        operation_id="curateDelivery",
+    )
+    async def put_curation(item_id: str, body: ImpactCurationRequest) -> ImpactCuratedResponse:
+        """Pin, hide or note a delivery (IMP-FR-14); fields left out don't change."""
+        item = await curate(Curate(item_id, body.pinned, body.hidden, body.note, body.version))
+        return ImpactCuratedResponse(
+            id=str(item.id),
+            version=item.version,
+            pinned=item.curation.pinned,
+            hidden=item.curation.hidden,
+            note=item.curation.note,
+        )
 
     @router.get(
         "/status", response_model=ImpactImportStatusResponse, operation_id="getImpactStatus"

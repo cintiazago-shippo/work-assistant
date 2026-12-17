@@ -2120,6 +2120,147 @@
         "title": "HistoryRowResponse",
         "type": "object"
       },
+      "ImpactComplexity": {
+        "properties": {
+          "deliveries": {
+            "title": "Deliveries",
+            "type": "integer"
+          },
+          "previous_deliveries": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Deliveries"
+          },
+          "previous_weighted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Weighted"
+          },
+          "prs": {
+            "$ref": "#/components/schemas/ImpactLevelCounts"
+          },
+          "tickets": {
+            "$ref": "#/components/schemas/ImpactLevelCounts"
+          },
+          "unrated": {
+            "title": "Unrated",
+            "type": "integer"
+          },
+          "weighted": {
+            "title": "Weighted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prs",
+          "tickets",
+          "weighted",
+          "deliveries",
+          "unrated",
+          "previous_weighted",
+          "previous_deliveries"
+        ],
+        "title": "ImpactComplexity",
+        "type": "object"
+      },
+      "ImpactCuratedResponse": {
+        "properties": {
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": ["id", "version", "pinned", "hidden", "note"],
+        "title": "ImpactCuratedResponse",
+        "type": "object"
+      },
+      "ImpactCurationRequest": {
+        "properties": {
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty clears it; at most 280 characters",
+            "title": "Note"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The delivery's version (412 if stale)",
+            "title": "Version"
+          }
+        },
+        "title": "ImpactCurationRequest",
+        "type": "object"
+      },
       "ImpactDeliveryResponse": {
         "properties": {
           "additions": {
@@ -2248,6 +2389,85 @@
         "title": "ImpactDeliveryResponse",
         "type": "object"
       },
+      "ImpactEpicGroup": {
+        "properties": {
+          "delivery_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Delivery Ids",
+            "type": "array"
+          },
+          "header_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Id"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "description": "epic | project | repo",
+            "title": "Kind",
+            "type": "string"
+          },
+          "prs": {
+            "title": "Prs",
+            "type": "integer"
+          },
+          "repos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Repos",
+            "type": "array"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "weighted": {
+            "title": "Weighted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "title",
+          "url",
+          "header_id",
+          "tickets",
+          "prs",
+          "repos",
+          "weighted",
+          "delivery_ids"
+        ],
+        "title": "ImpactEpicGroup",
+        "type": "object"
+      },
       "ImpactImportStatusResponse": {
         "properties": {
           "backfilled": {
@@ -2352,6 +2572,33 @@
           "rating"
         ],
         "title": "ImpactImportStatusResponse",
+        "type": "object"
+      },
+      "ImpactLevelCounts": {
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "integer"
+          },
+          "medium": {
+            "title": "Medium",
+            "type": "integer"
+          },
+          "unrated": {
+            "title": "Unrated",
+            "type": "integer"
+          },
+          "very_high": {
+            "title": "Very High",
+            "type": "integer"
+          }
+        },
+        "required": ["low", "medium", "high", "very_high", "unrated"],
+        "title": "ImpactLevelCounts",
         "type": "object"
       },
       "ImpactLevelResponse": {
@@ -2527,6 +2774,64 @@
         "title": "ImpactNumbersResponse",
         "type": "object"
       },
+      "ImpactPrRow": {
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "merged_at": {
+            "format": "date-time",
+            "title": "Merged At",
+            "type": "string"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ImpactRating"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "external_id",
+          "title",
+          "url",
+          "repo",
+          "additions",
+          "deletions",
+          "merged_at",
+          "version",
+          "rating"
+        ],
+        "title": "ImpactPrRow",
+        "type": "object"
+      },
       "ImpactRatedResponse": {
         "properties": {
           "id": {
@@ -2677,6 +2982,227 @@
         "title": "ImpactRatingProgress",
         "type": "object"
       },
+      "ImpactReportDelivery": {
+        "description": "A ticket with its PRs, or a PR with no ticket (M3.5-D20).",
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "cycle_time_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Time S"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "done_at": {
+            "format": "date-time",
+            "title": "Done At",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "group_key": {
+            "title": "Group Key",
+            "type": "string"
+          },
+          "group_kind": {
+            "description": "epic | project | repo",
+            "title": "Group Kind",
+            "type": "string"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_epic": {
+            "title": "Is Epic",
+            "type": "boolean"
+          },
+          "issue_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Type"
+          },
+          "kind": {
+            "description": "ticket | pr",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "prs": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactPrRow"
+            },
+            "title": "Prs",
+            "type": "array"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ImpactRating"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "repos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Repos",
+            "type": "array"
+          },
+          "review_comments": {
+            "title": "Review Comments",
+            "type": "integer"
+          },
+          "review_rounds": {
+            "title": "Review Rounds",
+            "type": "integer"
+          },
+          "reviewers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reviewers",
+            "type": "array"
+          },
+          "stacked": {
+            "title": "Stacked",
+            "type": "boolean"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactTaskRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test_files": {
+            "title": "Test Files",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "title",
+          "url",
+          "done_at",
+          "issue_type",
+          "points",
+          "group_kind",
+          "group_key",
+          "is_epic",
+          "task",
+          "rating",
+          "pinned",
+          "hidden",
+          "note",
+          "version",
+          "additions",
+          "deletions",
+          "files",
+          "test_files",
+          "repos",
+          "stacked",
+          "cycle_time_s",
+          "review_rounds",
+          "review_comments",
+          "reviewers",
+          "prs"
+        ],
+        "title": "ImpactReportDelivery",
+        "type": "object"
+      },
+      "ImpactReportResponse": {
+        "properties": {
+          "complexity": {
+            "$ref": "#/components/schemas/ImpactComplexity"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactReportDelivery"
+            },
+            "title": "Deliveries",
+            "type": "array"
+          },
+          "epics": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactEpicGroup"
+            },
+            "title": "Epics",
+            "type": "array"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/ImpactReviewsSummary"
+          }
+        },
+        "required": ["deliveries", "complexity", "epics", "reviews"],
+        "title": "ImpactReportResponse",
+        "type": "object"
+      },
       "ImpactReviewResponse": {
         "properties": {
           "author": {
@@ -2742,6 +3268,58 @@
           "pr_state"
         ],
         "title": "ImpactReviewResponse",
+        "type": "object"
+      },
+      "ImpactReviewee": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "comments": {
+            "title": "Comments",
+            "type": "integer"
+          },
+          "prs": {
+            "title": "Prs",
+            "type": "integer"
+          }
+        },
+        "required": ["author", "prs", "comments"],
+        "title": "ImpactReviewee",
+        "type": "object"
+      },
+      "ImpactReviewsSummary": {
+        "properties": {
+          "by_author": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactReviewee"
+            },
+            "title": "By Author",
+            "type": "array"
+          },
+          "comments": {
+            "title": "Comments",
+            "type": "integer"
+          },
+          "median_first_response_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median First Response S"
+          },
+          "prs": {
+            "title": "Prs",
+            "type": "integer"
+          }
+        },
+        "required": ["prs", "comments", "median_first_response_s", "by_author"],
+        "title": "ImpactReviewsSummary",
         "type": "object"
       },
       "ImpactSummaryResponse": {
@@ -7353,6 +7931,62 @@
         "tags": ["impact"]
       }
     },
+    "/api/v1/impact/deliveries/{item_id}/curation": {
+      "put": {
+        "description": "Pin, hide or note a delivery (IMP-FR-14); fields left out don't change.",
+        "operationId": "curateDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactCurationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactCuratedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Put Curation",
+        "tags": ["impact"]
+      }
+    },
     "/api/v1/impact/deliveries/{item_id}/level": {
       "put": {
         "description": "My level for this PR or ticket, or null to use the AI's again (IMP-FR-05).",
@@ -7491,6 +8125,113 @@
           }
         },
         "summary": "List Levels",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/report": {
+      "get": {
+        "description": "The page in one call (IMP-NFR-02): deliveries (a ticket with its PRs, or a PR with\nno ticket), complexity and weighted delivery, groups by epic, reviews by author.",
+        "operationId": "getImpactReport",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Compare",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Compare with this period",
+            "in": "query",
+            "name": "previous_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Compare with this period",
+              "title": "Previous From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "previous_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Previous To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Report",
         "tags": ["impact"]
       }
     },

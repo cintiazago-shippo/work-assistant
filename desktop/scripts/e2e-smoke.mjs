@@ -897,54 +897,84 @@ try {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
   }
 
-  // Impact (S3.5.1): ⌘9 → Refresh → last month's PR and review, with size and flow.
+  // Impact (S3.5.1 to S3.5.4): ⌘9 → Refresh → the Overview, By epic, By complexity, Reviews.
   if (fakeGitHubUrl) {
     await window.keyboard.press(`${modifier}+9`)
     const impactRefresh = window.getByRole('button', { name: /^(Refresh|Import from GitHub)$/ })
     await impactRefresh.click({ timeout: 15_000 })
-    const prRow = window.getByRole('row', { name: 'Rate shopping by zone' })
-    await prRow.waitFor({ timeout: 60_000 })
-    check(
-      (await prRow.textContent()).includes('+240') && (await prRow.textContent()).includes('3d'),
-      'Impact imports last month’s PR from GitHub with its size and cycle time',
-    )
     await window.getByText(/^Synced /).waitFor({ timeout: 60_000 })
-    await screenshot(window, 'impact.png')
+    // S3.5.4: my PR closes CET-77, so it's one delivery with that ticket (M3.5-D20)
+    const highlights = window.getByRole('region', { name: 'Highlights' })
+    const zone = highlights.getByRole('listitem', { name: 'Zone rates in the rating service' })
+    await zone.waitFor({ timeout: 60_000 })
+    check(
+      (await zone.textContent()).includes('+240') && (await zone.textContent()).includes('3d'),
+      'Impact imports last month’s PR with its size and cycle time, under the ticket it closes',
+    )
     await window.getByRole('tab', { name: /Reviews/ }).click()
     await window.getByRole('row', { name: 'Fix the label cache' }).waitFor({ timeout: 10_000 })
     check(true, 'Impact lists the PR I reviewed')
-    // S3.5.2: Jira (connected above) — my tickets as assignee and Copilot, a Done Epic,
-    // and someone else's ticket my PR mentions.
-    await window.getByRole('tab', { name: /Tickets/ }).click()
-    const epicRow = window.getByRole('row', { name: /^ATP-9000 / })
-    await epicRow.waitFor({ timeout: 20_000 })
-    const viaPr = window.getByRole('row', { name: /^CET-77 / })
+    // S3.5.2 + S3.5.4: Jira (connected above) — a Done Epic I co-piloted heads its group;
+    // someone else's ticket my PR mentions sits in its project's group, with my PR.
+    await window.getByRole('tab', { name: /By epic/ }).click()
+    const epicGroup = window.getByRole('region', { name: /^ATP-9000 / })
+    await epicGroup.waitFor({ timeout: 20_000 })
+    const cetGroup = window.getByRole('region', { name: 'CET · no epic' })
     check(
-      (await epicRow.textContent()).includes('Epic') &&
-        (await epicRow.textContent()).includes('copilot') &&
-        (await viaPr.textContent()).includes('via my PR') &&
-        (await viaPr.textContent()).includes('#501'),
-      'Impact lists my Jira tickets (an Epic I co-piloted, one my PR mentions, with its PR)',
+      (await epicGroup.getByRole('button', { name: 'Open the Epic ATP-9000' }).count()) === 1 &&
+        (await epicGroup.textContent()).includes('Retry webhook deliveries') &&
+        (await cetGroup.textContent()).includes('rating #501'),
+      'Impact groups my Jira tickets by epic (a Done Epic heads its group) and my PR under its ticket',
     )
     await screenshot(window, 'impact-tickets.png')
     // S3.5.3: the job rated what the import added; my level wins, the AI's stays visible.
-    await window.getByRole('tab', { name: /PRs merged/ }).click()
+    await window.getByRole('tab', { name: /By complexity/ }).click()
     const ratedChip = window.getByRole('button', {
-      name: 'Complexity of Rate shopping by zone: Medium',
+      name: 'Complexity of Zone rates in the rating service: Medium',
     })
     await ratedChip.waitFor({ timeout: 60_000 })
     await ratedChip.click()
     const ratingPopover = window.getByRole('dialog', {
-      name: 'Complexity of Rate shopping by zone',
+      name: 'Complexity of Zone rates in the rating service',
     })
     await ratingPopover.getByRole('button', { name: 'Low', exact: true }).click()
     await ratingPopover.getByText('rated by me (AI said Medium)').waitFor({ timeout: 10_000 })
     check(
       (await ratingPopover.textContent()).includes('Zone rates in one service'),
-      'Impact rates the new PR with the AI, and my level wins (AI said Medium)',
+      'Impact rates the new delivery with the AI, and my level wins (AI said Medium)',
     )
     await screenshot(window, 'impact-rating.png')
     await window.keyboard.press('Escape')
+    // S3.5.4: pin and note the highlight; weighted delivery counts the delivery once
+    await window.getByRole('tab', { name: 'Overview' }).click()
+    await zone.getByRole('button', { name: 'Pin Zone rates in the rating service' }).click()
+    await zone.getByText('Pinned').waitFor({ timeout: 10_000 })
+    await zone.getByRole('button', { name: 'Note Zone rates in the rating service' }).click()
+    await zone
+      .getByRole('textbox', { name: 'My note for the presentation' })
+      .fill('Rates by zone for every carrier')
+    await zone.getByRole('button', { name: 'Save note' }).click()
+    await zone.getByText('My note: Rates by zone for every carrier').waitFor({ timeout: 10_000 })
+    check(
+      Number(await window.getByTestId('weighted').textContent()) > 0,
+      'Impact pins and notes a highlight; weighted delivery shows',
+    )
+    await window.getByRole('region', { name: 'Summary' }).scrollIntoViewIfNeeded()
+    await window.getByRole('tab', { name: 'Overview' }).scrollIntoViewIfNeeded()
+    await screenshot(window, 'impact.png')
+    // The delivery panel (IMP-FR-18): open from By epic, Esc closes
+    await window.getByRole('tab', { name: /By epic/ }).click()
+    await cetGroup.getByRole('button', { name: /CET-77 Zone rates in the rating service/ }).click()
+    const panel = window.getByRole('region', { name: 'Delivery: Zone rates in the rating service' })
+    await panel.waitFor({ timeout: 10_000 })
+    check(
+      (await panel.textContent()).includes('rated by me (AI said Medium)') &&
+        (await panel.textContent()).includes('rating #501'),
+      'Impact opens a delivery in the panel with its rating, my level and its PR',
+    )
+    await screenshot(window, 'impact-by-epic.png')
+    await window.keyboard.press('Escape')
+    await panel.waitFor({ state: 'detached', timeout: 10_000 })
   }
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
