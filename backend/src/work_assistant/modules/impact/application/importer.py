@@ -16,9 +16,17 @@ from work_assistant.modules.impact.application.ports import (
     GitHubReader,
     GitHubUnavailable,
     ImpactUnitOfWork,
+    JiraReader,
+    JiraUnavailable,
     PrDetail,
+    Ticket,
 )
-from work_assistant.modules.impact.domain.delivery import Delivery, pr_external_id
+from work_assistant.modules.impact.domain.delivery import (
+    Delivery,
+    TicketInfo,
+    TicketRole,
+    pr_external_id,
+)
 from work_assistant.modules.impact.domain.import_run import ImportRun
 from work_assistant.modules.impact.domain.metrics import (
     Flow,
@@ -27,6 +35,7 @@ from work_assistant.modules.impact.domain.metrics import (
     cycle_time_s,
     is_bot,
     is_test_file,
+    jira_keys,
     review_rounds,
     reviewers,
 )
@@ -102,17 +111,35 @@ def my_reviewing(detail: PrDetail, me: str) -> MyReviewing | None:
     return MyReviewing(states, comments, min(r.submitted_at for r in mine))
 
 
+#: Older PRs (imported before S3.5.2) whose ticket keys are read in one run.
+LINK_BATCH = 300
+KEYS_PER_SEARCH = 50
+
+
+def is_epic(issue_type: str) -> bool:
+    return issue_type.strip().lower() == "epic"
+
+
 class ImportGitHubHandler:
     """The ``impact.import`` job and *Refresh*. Call it to import now; ``start()`` runs it
     in the background (a second call while running is ignored)."""
 
     def __init__(
-        self, *, uow: UowFactory, clock: Clock, github: GitHubReader, config: ImportConfig
+        self,
+        *,
+        uow: UowFactory,
+        clock: Clock,
+        github: GitHubReader,
+        jira: JiraReader,
+        config: ImportConfig,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._github = github
+        self._jira = jira
         self._config = config
+        #: Branch and body of the PRs imported in this run (their ticket keys, S3.5.2).
+        self._texts: dict[str, tuple[str, str]] = {}
         self._lock = asyncio.Lock()
         self._step: str | None = None
         self._task: asyncio.Task[None] | None = None
@@ -163,12 +190,16 @@ class ImportGitHubHandler:
                 self._step = None
 
     async def _run(self) -> None:
+        """GitHub, then Jira, then the links between them. Each part keeps what it got when
+        another one fails (a Jira sign-in doesn't stop the GitHub import)."""
         run = await self._import_run()
+        self._texts = {}
+        today = self._clock.today()
         cursor: datetime | None = None
         prs = reviews = 0
+        failure: tuple[str, datetime | None] | None = None
         try:
             me = await self._github.me()
-            today = self._clock.today()
             for first, last in run.windows(today, self._config.backfill_months):
                 self._step = f"Importing {first:%B %Y}…"
                 found, latest = await self._merged(first, last)
@@ -178,18 +209,160 @@ class ImportGitHubHandler:
                 reviews += changed
                 cursor = max(filter(None, (cursor, latest)), default=None)
         except GitHubUnavailable as error:
-            message, retry_at = str(error), error.retry_at
-            now = self._clock.now()
-            await self._save(lambda r: r.failed(message, now, retry_at=retry_at, cursor=cursor))
-            return
+            failure = (str(error), error.retry_at)
         except Exception as error:  # a bug or bad data: say so on the page, keep what we have
             log.exception("impact.import_failed")
-            message, now = f"The import failed: {type(error).__name__}: {error}", self._clock.now()
-            await self._save(lambda r: r.failed(message, now, cursor=cursor))
-            return
-        await self._save(
-            lambda r: r.finished(cursor=cursor, prs=prs, reviews=reviews, at=self._clock.now())
+            failure = (f"The import failed: {type(error).__name__}: {error}", None)
+
+        tickets, jira_ok, jira_error = 0, False, None
+        try:
+            tickets = await self._tickets(run.jira_windows(today, self._config.backfill_months))
+            self._step = "Linking PRs and tickets…"
+            tickets += await self._link(skip_github=failure is not None)
+            jira_ok = True
+        except JiraUnavailable as error:
+            jira_error = f"Jira: {error}"
+        except GitHubUnavailable as error:  # reading older PRs' branch and body
+            jira_ok, failure = True, failure or (str(error), error.retry_at)
+        except Exception as error:
+            log.exception("impact.jira_import_failed")
+            jira_error = f"Jira: the import failed: {type(error).__name__}: {error}"
+
+        now = self._clock.now()
+
+        def outcome(r: ImportRun) -> None:
+            r.jira_result(ok=jira_ok, at=now, error=jira_error)
+            if failure is not None:
+                r.failed(failure[0], now, retry_at=failure[1], cursor=cursor)
+            else:
+                r.finished(cursor=cursor, prs=prs, reviews=reviews, tickets=tickets, at=now)
+
+        await self._save(outcome)
+
+    # ------------------------------------------------------------------ Jira (S3.5.2)
+
+    async def _tickets(self, windows: list[tuple[date, date]]) -> int:
+        """My Done tickets: assigned to me, then where I'm Copilot (M3.5-D12, D15)."""
+        added = 0
+        epics: dict[str, Ticket | None] = {}
+        for first, last in windows:
+            self._step = f"Importing Jira, {first:%B %Y}…"
+            for role in (TicketRole.ASSIGNEE, TicketRole.COPILOT):
+                found = await self._jira.done_by_me(
+                    first, last, as_copilot=role is TicketRole.COPILOT
+                )
+                added += await self._add_tickets(found, role, epics)
+        return added
+
+    async def _add_tickets(
+        self, found: list[Ticket], role: TicketRole, epics: dict[str, Ticket | None]
+    ) -> int:
+        done = [t for t in found if t.resolved_at is not None and t.status_category == "Done"]
+        async with self._uow() as uow:
+            known = await uow.deliveries.known([t.key for t in done])
+        added = 0
+        for ticket in done:
+            if ticket.key in known:
+                continue
+            delivery = await self._ticket_delivery(ticket, role, epics)
+            async with self._uow() as uow:
+                await uow.deliveries.add(delivery)
+                await uow.commit()
+            known.add(ticket.key)
+            added += 1
+        return added
+
+    async def _ticket_delivery(
+        self, t: Ticket, role: TicketRole, epics: dict[str, Ticket | None]
+    ) -> Delivery:
+        assert t.resolved_at is not None  # noqa: S101 - only Done tickets get here
+        epic = await self._epic(t, epics)
+        return Delivery.import_ticket(
+            key=t.key,
+            url=t.url,
+            title=t.title,
+            opened_at=t.created_at or t.resolved_at,
+            resolved_at=t.resolved_at,
+            assignee=t.assignee,
+            ticket=TicketInfo(
+                issue_type=t.issue_type,
+                priority=t.priority,
+                points=t.points,
+                project=t.project,
+                epic_key=epic.key if epic else None,
+                epic_title=epic.title if epic else None,
+                role=role,
+            ),
+            at=self._clock.now(),
         )
+
+    async def _epic(self, t: Ticket, cache: dict[str, Ticket | None]) -> Ticket | None:
+        """Its parent when that's an Epic, else its Epic Link, else its parent's epic (a
+        sub-task); an Epic has none (it groups others)."""
+        if is_epic(t.issue_type):
+            return None
+
+        async def lookup(key: str) -> Ticket | None:
+            if key not in cache:
+                cache[key] = await self._jira.issue(key)
+            return cache[key]
+
+        if t.parent_key:
+            parent = await lookup(t.parent_key)
+            if parent is not None and is_epic(parent.issue_type):
+                return parent
+            if parent is not None:
+                up = parent.epic_link or parent.parent_key
+                found = await lookup(up) if up else None
+                if found is not None and is_epic(found.issue_type):
+                    return found
+        if t.epic_link:
+            return await lookup(t.epic_link)
+        return None
+
+    async def _link(self, *, skip_github: bool) -> int:
+        """PR ↔ ticket by key in the PR's title, branch and body, kept only for real
+        tickets; Done tickets my PRs mention are imported ("via PR"). PRs imported before
+        S3.5.2 are read once more (branch and body) unless GitHub is failing."""
+        async with self._uow() as uow:
+            prs = await uow.deliveries.unlinked_prs(LINK_BATCH)
+        texts: dict[str, tuple[str, str, str]] = {}
+        for pr in prs:
+            if pr.external_id in self._texts:
+                branch, body = self._texts[pr.external_id]
+            elif skip_github:
+                continue
+            else:
+                owner_repo, number = pr.external_id.split("#", 1)
+                owner, repo = owner_repo.split("/", 1)
+                try:
+                    branch, body = await self._github.pr_text(owner, repo, int(number))
+                except NotFound:
+                    branch, body = "", ""
+            texts[pr.external_id] = (pr.title, branch, body)
+        candidates = {pr: jira_keys(*text) for pr, text in texts.items()}
+        wanted = sorted({k for keys in candidates.values() for k in keys})
+        async with self._uow() as uow:
+            imported = await uow.deliveries.by_external_ids(wanted)
+        real = set(imported)
+        unknown = [k for k in wanted if k not in imported]
+        mentioned: list[Ticket] = []
+        for i in range(0, len(unknown), KEYS_PER_SEARCH):
+            found = await self._jira.existing(unknown[i : i + KEYS_PER_SEARCH])
+            real |= {t.key for t in found}
+            mentioned += found
+        added = await self._add_tickets(mentioned, TicketRole.VIA_PR, {})
+        now = self._clock.now()
+        for pr in prs:
+            if pr.external_id not in texts:
+                continue
+            keys = tuple(k for k in candidates[pr.external_id] if k in real)
+            async with self._uow() as uow:
+                current = (await uow.deliveries.by_external_ids([pr.external_id]))[pr.external_id]
+                current.link(texts[pr.external_id][1], keys, now)
+                await uow.deliveries.save(current)
+                await uow.commit()
+        return added
 
     async def _merged(self, first: date, last: date) -> tuple[int, datetime | None]:
         refs = [
@@ -207,10 +380,12 @@ class ImportGitHubHandler:
             if pr_external_id(ref.owner, ref.repo, ref.number) in known:
                 continue
             try:
-                delivery = measure(await self._github.merged_detail(ref), self._clock.now())
+                detail = await self._github.merged_detail(ref)
             except NotFound:  # gone or out of reach since the search: skip it
                 log.info("impact.pr_skipped", extra={"pr": ref.url})
                 continue
+            delivery = measure(detail, self._clock.now())
+            self._texts[delivery.external_id] = (detail.head_ref, detail.body)
             async with self._uow() as uow:
                 await uow.deliveries.add(delivery)
                 await uow.commit()

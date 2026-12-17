@@ -233,6 +233,7 @@ if (canImport) {
     ],
     review_comments: ['bob'],
     conversation: [],
+    body: 'Zone rates for the rating service. Closes CET-77.',
   })
   await control('pulls/601', {
     state: 'merged',
@@ -895,6 +896,20 @@ try {
     await window.getByRole('tab', { name: /Reviews/ }).click()
     await window.getByRole('row', { name: 'Fix the label cache' }).waitFor({ timeout: 10_000 })
     check(true, 'Impact lists the PR I reviewed')
+    // S3.5.2: Jira (connected above) — my tickets as assignee and Copilot, a Done Epic,
+    // and someone else's ticket my PR mentions.
+    await window.getByRole('tab', { name: /Tickets/ }).click()
+    const epicRow = window.getByRole('row', { name: /^ATP-9000 / })
+    await epicRow.waitFor({ timeout: 20_000 })
+    const viaPr = window.getByRole('row', { name: /^CET-77 / })
+    check(
+      (await epicRow.textContent()).includes('Epic') &&
+        (await epicRow.textContent()).includes('copilot') &&
+        (await viaPr.textContent()).includes('via my PR') &&
+        (await viaPr.textContent()).includes('#501'),
+      'Impact lists my Jira tickets (an Epic I co-piloted, one my PR mentions, with its PR)',
+    )
+    await screenshot(window, 'impact-tickets.png')
   }
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.

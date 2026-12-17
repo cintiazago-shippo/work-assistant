@@ -16,6 +16,7 @@ from work_assistant.platform.agents.application.use_cases import (
     ListProfilesHandler,
     ListRunsHandler,
     ResumeRunHandler,
+    RunCostsHandler,
     RunLogHandler,
     SendMessageHandler,
     StartRunHandler,
@@ -103,6 +104,7 @@ class AgentsContainer(containers.DeclarativeContainer):
     discard_workspace = providers.Factory(DiscardWorkspaceHandler, workspaces=workspaces, **_deps)
     send_message = providers.Factory(SendMessageHandler, **_deps)
     list_runs = providers.Factory(ListRunsHandler, **_deps)
+    run_costs = providers.Factory(RunCostsHandler, **_deps)
     get_run = providers.Factory(GetRunHandler, **_deps)
     run_log = providers.Factory(RunLogHandler, **_deps)
     summary = providers.Factory(SummaryHandler, **_deps)

@@ -12,6 +12,7 @@ from work_assistant.platform.agents.api import (
     AGENT_DISCARD,
     AGENT_MESSAGE,
     AGENT_RUN,
+    AGENT_RUN_COSTS,
     AGENT_RUNS,
 )
 from work_assistant.platform.agents.container import AgentsContainer
@@ -63,6 +64,7 @@ class AgentsModule(Module[AgentsContainer]):
             AGENT_MESSAGE: container.send_message(),
             AGENT_CANCEL: container.cancel_run(),
             AGENT_DISCARD: container.discard_workspace(),
+            AGENT_RUN_COSTS: container.run_costs(),
         }
 
     async def on_startup(self, container: AgentsContainer) -> None:

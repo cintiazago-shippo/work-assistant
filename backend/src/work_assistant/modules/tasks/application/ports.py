@@ -27,6 +27,10 @@ class TaskRepository(Protocol):
         """Most recently updated first."""
         ...
 
+    async def done_between(self, start: datetime, end: datetime) -> Sequence[Task]:
+        """Done tasks whose ``done_at`` is in ``[start, end)``, newest first (S3.5.2)."""
+        ...
+
     async def open_for_jira(self, key: str) -> Task | None:
         """A task for that ticket that isn't done or cancelled."""
         ...

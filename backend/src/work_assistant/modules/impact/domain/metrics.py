@@ -5,6 +5,11 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,6})(?![A-Za-z0-9])")
+#: Prefixes that look like Jira keys but aren't (UTF-8, SHA-256, ISO-8601…).
+_NOT_KEYS = frozenset(
+    {"UTF", "SHA", "ISO", "RFC", "CVE", "HTTP", "TLS", "SSL", "AES", "MD", "PEP", "GPT", "WCAG"}
+)
 _TEST_DIRS = re.compile(r"(^|/)(tests?|__tests__|spec)/")
 _TEST_NAMES = re.compile(r"(^|/)(test_[^/]+|[^/]+_test\.[^/]+|[^/]+\.(test|spec)\.[^/]+)$")
 
@@ -13,6 +18,19 @@ def is_test_file(path: str) -> bool:
     """Under ``test/``, ``tests/``, ``__tests__/`` or ``spec/``, or named ``test_*``,
     ``*_test.*``, ``*.test.*``, ``*.spec.*``."""
     return bool(_TEST_DIRS.search(path) or _TEST_NAMES.search(path))
+
+
+def jira_keys(*texts: str) -> tuple[str, ...]:
+    """Ticket keys like ``ATP-7829`` in a PR's title, branch and body, in order, once each.
+    Branch names are usually lower case (``atp-7829-fix``): they're read upper-cased. The
+    keys are candidates: only those that name a real ticket are kept (S3.5.2)."""
+    found: dict[str, None] = {}
+    for i, text in enumerate(texts):
+        source = text.upper() if i == 1 else text  # the branch
+        for key in _KEY.findall(source):
+            if key.split("-", 1)[0] not in _NOT_KEYS:
+                found.setdefault(key, None)
+    return tuple(found)
 
 
 def is_bot(login: str, flagged: bool = False) -> bool:

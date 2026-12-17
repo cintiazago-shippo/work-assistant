@@ -1,17 +1,19 @@
 """Tasks module (F3): Jira ticket → plan → agent runs → draft PRs (M3). Everything it plugs
 into the app (specs/01-architecture.md §4)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
+from work_assistant.modules.tasks.api import TASKS_DONE
 from work_assistant.modules.tasks.container import TasksContainer
 from work_assistant.modules.tasks.domain.task import EVENT_TYPES
 from work_assistant.modules.tasks.infrastructure.tables import metadata
 from work_assistant.modules.tasks.interface.router import build_router
 from work_assistant.platform.agents.api import RunFinished, RunStatus, RunStatusChanged
+from work_assistant.shared_kernel.application.facades import FacadeKey
 from work_assistant.shared_kernel.application.jobs import JobDefinition
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.infrastructure.core_container import CoreContainer
@@ -55,6 +57,9 @@ class TasksModule(Module[TasksContainer]):
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
         return EVENT_TYPES
+
+    def facades(self, container: TasksContainer) -> Mapping[FacadeKey[Any], object]:
+        return {TASKS_DONE: container.tasks_done()}
 
     def jobs(self, container: TasksContainer) -> Sequence[JobDefinition]:
         # Every 5 min: the PRs of tasks in review (CI, reviews, merged; S3.7, M3-D4).

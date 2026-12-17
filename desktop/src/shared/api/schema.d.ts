@@ -403,6 +403,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact/tickets': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Tickets
+     * @description Jira tickets resolved in the period (mine as assignee or Copilot, or mentioned by my
+     *     PRs), newest first, with their PRs and their task in the app (IMP-FR-02).
+     */
+    get: operations['listTickets']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/integrations/atlassian': {
     parameters: {
       query?: never
@@ -2571,6 +2592,8 @@ export interface components {
       files: number
       /** Id */
       id: string
+      /** Jira Keys */
+      jira_keys: string[]
       /**
        * Merged At
        * Format: date-time
@@ -2591,6 +2614,7 @@ export interface components {
       reviewers: string[]
       /** Stacked */
       stacked: boolean
+      task: components['schemas']['ImpactTaskRef'] | null
       /** Test Files */
       test_files: number
       /** Title */
@@ -2602,6 +2626,8 @@ export interface components {
     ImpactImportStatusResponse: {
       /** Backfilled */
       backfilled: boolean
+      /** Jira Error */
+      jira_error: string | null
       /** Last Error */
       last_error: string | null
       /** Last Success At */
@@ -2616,11 +2642,30 @@ export interface components {
       running: boolean
       /** Step */
       step: string | null
+      /** Tickets */
+      tickets: number
+    }
+    /** ImpactLinkedPr */
+    ImpactLinkedPr: {
+      /** Additions */
+      additions: number
+      /** Deletions */
+      deletions: number
+      /** External Id */
+      external_id: string
+      /** Title */
+      title: string
+      /** Url */
+      url: string
     }
     /** ImpactNumbersResponse */
     ImpactNumbersResponse: {
       /** Additions */
       additions: number
+      /** Agent Cost Usd */
+      agent_cost_usd: number
+      /** Agent Runs */
+      agent_runs: number
       /** Deletions */
       deletions: number
       /** Files */
@@ -2635,8 +2680,12 @@ export interface components {
       prs_reviewed: number
       /** Repos */
       repos: number
+      /** Tasks Done */
+      tasks_done: number
       /** Tests Pct */
       tests_pct: number | null
+      /** Tickets Done */
+      tickets_done: number
     }
     /** ImpactReviewResponse */
     ImpactReviewResponse: {
@@ -2684,6 +2733,46 @@ export interface components {
       previous_first: string | null
       /** Previous Last */
       previous_last: string | null
+    }
+    /** ImpactTaskRef */
+    ImpactTaskRef: {
+      /** Id */
+      id: string
+      /** Title */
+      title: string
+    }
+    /** ImpactTicketResponse */
+    ImpactTicketResponse: {
+      /** Epic Key */
+      epic_key: string | null
+      /** Epic Title */
+      epic_title: string | null
+      /** Id */
+      id: string
+      /** Issue Type */
+      issue_type: string
+      /** Key */
+      key: string
+      /** Points */
+      points: number | null
+      /** Priority */
+      priority: string | null
+      /** Project */
+      project: string
+      /** Prs */
+      prs: components['schemas']['ImpactLinkedPr'][]
+      /**
+       * Resolved At
+       * Format: date-time
+       */
+      resolved_at: string
+      /** Role */
+      role: string
+      task: components['schemas']['ImpactTaskRef'] | null
+      /** Title */
+      title: string
+      /** Url */
+      url: string
     }
     /** ImportCandidateResponse */
     ImportCandidateResponse: {
@@ -4011,9 +4100,12 @@ export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
 export type SchemaImpactDeliveryResponse = components['schemas']['ImpactDeliveryResponse']
 export type SchemaImpactImportStatusResponse = components['schemas']['ImpactImportStatusResponse']
+export type SchemaImpactLinkedPr = components['schemas']['ImpactLinkedPr']
 export type SchemaImpactNumbersResponse = components['schemas']['ImpactNumbersResponse']
 export type SchemaImpactReviewResponse = components['schemas']['ImpactReviewResponse']
 export type SchemaImpactSummaryResponse = components['schemas']['ImpactSummaryResponse']
+export type SchemaImpactTaskRef = components['schemas']['ImpactTaskRef']
+export type SchemaImpactTicketResponse = components['schemas']['ImpactTicketResponse']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
@@ -4850,6 +4942,41 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImpactSummaryResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listTickets: {
+    parameters: {
+      query: {
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactTicketResponse'][]
         }
       }
       /** @description Error (RFC 9457 problem details) */

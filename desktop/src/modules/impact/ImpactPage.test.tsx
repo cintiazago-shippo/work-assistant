@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConnection } from '@/shared/api/connection'
 import { renderShell } from '@/test/render'
 
-import type { Delivery, ImportStatus, Numbers, ReviewDone } from './api'
+import type { Delivery, ImportStatus, JiraTicket, Numbers, ReviewDone } from './api'
 
 import { featureModule } from '.'
 
@@ -22,6 +22,10 @@ const numbers = (over: Partial<Numbers> = {}): Numbers => ({
   tests_pct: 50,
   median_cycle_time_s: 2 * 86400,
   median_review_rounds: 2,
+  tickets_done: 3,
+  tasks_done: 1,
+  agent_runs: 4,
+  agent_cost_usd: 0.42,
   ...over,
 })
 
@@ -42,6 +46,33 @@ const delivery: Delivery = {
   review_rounds: 2,
   review_comments: 2,
   reviewers: ['bob'],
+  jira_keys: ['ATP-9001'],
+  task: { id: 't1', title: 'Parse events' },
+}
+
+const ticket: JiraTicket = {
+  id: 'j1',
+  key: 'ATP-9000',
+  url: 'https://shippo.atlassian.net/browse/ATP-9000',
+  title: 'Royal Mail webhooks',
+  issue_type: 'Epic',
+  priority: 'High',
+  points: null,
+  project: 'ATP',
+  epic_key: null,
+  epic_title: null,
+  role: 'copilot',
+  resolved_at: '2026-11-20T18:00:00Z',
+  prs: [
+    {
+      external_id: 'goshippo/rating#233',
+      title: 'Rate shopping by zone',
+      url: 'https://github.com/goshippo/rating/pull/233',
+      additions: 120,
+      deletions: 30,
+    },
+  ],
+  task: null,
 }
 
 const review: ReviewDone = {
@@ -72,6 +103,8 @@ beforeEach(() => {
     prs: 2,
     reviews: 1,
     backfilled: true,
+    tickets: 3,
+    jira_error: null,
   }
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
   vi.stubGlobal('fetch', async (request: Request) => {
@@ -87,6 +120,8 @@ beforeEach(() => {
         return json([delivery])
       case '/api/v1/impact/reviews':
         return json([review])
+      case '/api/v1/impact/tickets':
+        return json([ticket])
       case '/api/v1/impact/summary':
         return json({
           first: '2026-11-01',
@@ -125,6 +160,25 @@ describe('Impact (S3.5.1)', () => {
     const summaryCall = calls.find((c) => c.path === '/api/v1/impact/summary')
     expect(summaryCall?.search).toContain('compare=true')
     expect(summaryCall?.search).toContain('previous_from=')
+  })
+
+  it('the Tickets tab lists my tickets with their PRs; PRs show their ticket and task', async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    const prRow = await screen.findByRole('row', { name: 'Rate shopping by zone' })
+    expect(within(prRow).getByText('ATP-9001 · task: Parse events')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Tickets/ }))
+    const row = await screen.findByRole('row', { name: 'ATP-9000 Royal Mail webhooks' })
+    expect(within(row).getByText('Epic')).toBeInTheDocument()
+    expect(within(row).getByText('copilot')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: '#233' })).toBeInTheDocument()
+    expect(screen.getByText('$0.42')).toBeInTheDocument()
+  })
+
+  it('a Jira problem shows next to Refresh', async () => {
+    status = { ...status, jira_error: 'Jira: connect Atlassian in Settings → Integrations' }
+    renderShell([featureModule], '/impact')
+    expect(await screen.findByText(/connect Atlassian/)).toBeInTheDocument()
   })
 
   it('the Reviews tab lists my reviews', async () => {

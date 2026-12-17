@@ -117,6 +117,10 @@ class FakeRepository:
         items = [t for t in self._uow.store.values() if not statuses or t.status in statuses]
         return sorted(items, key=lambda t: t.updated_at, reverse=True)
 
+    async def done_between(self, start: datetime, end: datetime) -> Sequence[Task]:
+        found = [t for t in self._uow.store.values() if t.done_at and start <= t.done_at < end]
+        return sorted(found, key=lambda t: t.done_at or start, reverse=True)
+
     async def open_for_jira(self, key: str) -> Task | None:
         return next(
             (

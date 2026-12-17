@@ -180,10 +180,12 @@ Status: Draft
 
 ### Impact (F8)
 - **Delivery** (Aggregate): a merged PR of mine with size and flow, measured once when
-  imported (S3.5.1); Jira tickets, links, ratings and curation arrive in later slices.
+  imported (S3.5.1), or a Jira ticket I delivered with its type, points, epic and role; a PR
+  links to tickets by key (S3.5.2); ratings and curation arrive in later slices.
 - **ReviewDone** (Aggregate): a PR by someone else I reviewed; frozen once it closes.
 - **ImportRun** (Aggregate, one row): the GitHub import's cursor and last result.
-- Reads GitHub only through the integrations `GITHUB` facade; events
+- Reads GitHub and Jira only through the integrations `GITHUB` and `JIRA` facades, tasks
+  through `TASKS_DONE` and agent costs through `AGENT_RUN_COSTS`; events
   `Impact.DeliveryImported`, `Impact.ReviewRecorded`, `Impact.ImportFinished` (activity),
   `Impact.ImportChecked`, `Impact.ImportFailed`.
 

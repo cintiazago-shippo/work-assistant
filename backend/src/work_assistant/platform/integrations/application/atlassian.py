@@ -12,6 +12,7 @@ from work_assistant.platform.integrations.application.ports import (
     CheckQueue,
     ConfluencePage,
     IntegrationsUnitOfWork,
+    JiraFields,
     JiraIssue,
     JiraNotConnected,
     McpToolCaller,
@@ -36,6 +37,12 @@ ATLASSIAN_HOST = "mcp.atlassian.com"
 ISSUE_KEY = re.compile(r"^[A-Z][A-Z0-9_]{0,19}-[0-9]{1,9}$")
 MY_OPEN_ISSUES = "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
 MAX_OPEN_ISSUES = 50
+#: Where custom fields are looked for by name (any recent issue of mine shows them all).
+FIELDS_PROBE = "assignee = currentUser() OR reporter = currentUser() ORDER BY updated DESC"
+COPILOT_NAMES = ("copilot", "co-pilot")
+POINTS_NAMES = ("story points", "story point estimate")
+EPIC_LINK_NAMES = ("epic link",)
+SEARCH_PAGE = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +221,46 @@ class JiraService:
         issues = data.get("issues", []) if isinstance(data, Mapping) else []
         return [self._issue(i) for i in issues if isinstance(i, Mapping) and "key" in i]
 
+    async def fields(self) -> JiraFields:
+        data = await self._search_page(FIELDS_PROBE, 5, None)
+        copilot = points = None
+        for issue in data.get("issues", []) if isinstance(data, Mapping) else []:
+            custom = (
+                ((issue.get("fields") or {}).get("customFields") or {})
+                if isinstance(issue, Mapping)
+                else {}
+            )
+            for name, value in custom.items():
+                field_id = value.get("id") if isinstance(value, Mapping) else None
+                if not isinstance(field_id, str):
+                    continue
+                if name.strip().lower() in COPILOT_NAMES:
+                    copilot = copilot or field_id
+                if name.strip().lower() in POINTS_NAMES:
+                    points = points or field_id
+        return JiraFields(copilot=copilot, points=points)
+
+    async def search(self, jql: str, *, limit: int = 1000) -> list[JiraIssue]:
+        found: list[JiraIssue] = []
+        token: str | None = None
+        while len(found) < limit:
+            data = await self._search_page(jql, min(SEARCH_PAGE, limit - len(found)), token)
+            issues = data.get("issues", []) if isinstance(data, Mapping) else []
+            found += [self._issue(i) for i in issues if isinstance(i, Mapping) and "key" in i]
+            token = data.get("nextPageToken") if isinstance(data, Mapping) else None
+            if not issues or not token or (isinstance(data, Mapping) and data.get("isLast")):
+                break
+        return found
+
+    async def _search_page(self, jql: str, size: int, token: str | None) -> Any:
+        arguments: dict[str, object] = {"jql": jql, "maxResults": size, "view": "evidence"}
+        if token:
+            arguments["nextPageToken"] = token
+        try:
+            return _data(await self._call("searchJiraIssuesUsingJql", arguments))
+        except McpToolError as error:
+            raise InvariantViolation(f"Jira search failed: {error}") from None
+
     async def _call(self, tool: str, arguments: dict[str, object]) -> object:
         site = self._config.site
         if not site:
@@ -251,7 +298,31 @@ class JiraService:
                 n for c in fields.get("components") or [] if (n := _name(c)) is not None
             ),
             parent_key=(fields.get("parent") or {}).get("key"),
+            parent_summary=((fields.get("parent") or {}).get("fields") or {}).get("summary"),
+            resolved_at=_time(fields.get("resolutiondate")),
+            **_custom(fields.get("customFields")),
         )
+
+
+def _custom(custom: object) -> dict[str, Any]:
+    """Points, Epic Link and Copilot from the ``evidence`` view's custom fields (by name)."""
+    found: dict[str, Any] = {}
+    if not isinstance(custom, Mapping):
+        return found
+    for name, entry in custom.items():
+        value = entry.get("value") if isinstance(entry, Mapping) else None
+        key = str(name).strip().lower()
+        if key in POINTS_NAMES and isinstance(value, int | float) and not isinstance(value, bool):
+            found["points"] = float(value)
+        elif key in EPIC_LINK_NAMES and isinstance(value, str) and ISSUE_KEY.match(value):
+            found["epic_link"] = value
+        elif key in COPILOT_NAMES and isinstance(value, list):
+            found["copilots"] = tuple(
+                str(v["displayName"])
+                for v in value
+                if isinstance(v, Mapping) and v.get("displayName")
+            )
+    return found
 
 
 def _data(result: object) -> Any:

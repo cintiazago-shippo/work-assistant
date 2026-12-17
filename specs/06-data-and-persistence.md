@@ -6,7 +6,8 @@ Status: Draft
 - PostgreSQL 16, extensions: `pgvector`, `pg_trgm`, `citext`.
 - One database `work_assistant`; **one schema per module/platform context**:
   `todos, tasks, incidents, reviews, study, performance, impact, agents, integrations, activity, core`.
-  `impact` (S3.5.1): `deliveries` (unique source + external id, indexed by merge time),
+  `impact` (S3.5.1): `deliveries` (unique source + external id, indexed by merge time; S3.5.2:
+  tickets too — `merged_at` holds the resolution time — and a PR's `head_ref`, `jira_keys`),
   `reviews` (unique external id, indexed by my first review), `import_runs` (one row).
 - `core` holds the outbox, settings, and job queue tables (procrastinate).
 - No cross-schema foreign keys; cross-module references are stored as `WorkItemRef`

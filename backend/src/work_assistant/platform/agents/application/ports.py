@@ -28,6 +28,12 @@ class RunEvent:
 class RunRepository(Protocol):
     async def add(self, run: AgentRun) -> None: ...
 
+    async def costs_by_owner(
+        self, module: str, owner_ids: Sequence[str]
+    ) -> dict[str, tuple[int, float]]:
+        """Per owner id of ``module``: (number of runs, total cost in USD) (S3.5.2)."""
+        ...
+
     async def get(self, run_id: AgentRunId) -> AgentRun:
         """Raises ``NotFound``."""
         ...

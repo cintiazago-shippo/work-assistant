@@ -232,6 +232,8 @@ class PullRequest:
     #: The repository's default branch (a PR on another base is stacked).
     default_branch: str = ""
     author_is_bot: bool = False
+    #: The description, cut to 20,000 characters (Impact finds Jira keys in it, S3.5.2).
+    body: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,6 +424,22 @@ class JiraIssue:
     description_md: str | None = None
     components: tuple[str, ...] = ()
     parent_key: str | None = None
+    #: For Impact (S3.5.2), from the ``evidence`` view.
+    resolved_at: datetime | None = None
+    points: float | None = None
+    #: The older ``Epic Link`` field, when the site has it.
+    epic_link: str | None = None
+    #: Display names in the ``Copilot`` people field, when the site has it.
+    copilots: tuple[str, ...] = ()
+    parent_summary: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class JiraFields:
+    """Site-specific custom fields, found by name (S3.5.2, M3.5-D12/D13)."""
+
+    copilot: str | None = None  # e.g. customfield_11380
+    points: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -467,4 +485,13 @@ class JiraGateway(Protocol):
 
     async def my_open_issues(self) -> list[JiraIssue]:
         """Assigned to me, not done, most recently updated first (up to 50)."""
+        ...
+
+    async def fields(self) -> JiraFields:
+        """The ``Copilot`` and story-points fields' ids, found by name (S3.5.2)."""
+        ...
+
+    async def search(self, jql: str, *, limit: int = 1000) -> list[JiraIssue]:
+        """Issues matching ``jql`` with the ``evidence`` fields, paged (S3.5.2). Read-only.
+        Raises ``JiraNotConnected`` or ``InvariantViolation`` (the search failed)."""
         ...

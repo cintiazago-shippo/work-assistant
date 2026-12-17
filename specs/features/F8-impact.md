@@ -35,10 +35,14 @@ present it full screen or hand over a PowerPoint deck.
   override, run id, rated_at, cost) and **curation** (`pinned`, `hidden`, `note`).
 - `ReviewDone`: a PR I reviewed (repo, number, author, my states, my comments, first
   response); refreshed while the PR is open, frozen after.
-- `ImportRun` (one row): cursor, last success, last error, retry time, what the last run added.
+- `ImportRun` (one row): cursor, last success, last error, retry time, what the last run added;
+  Jira's own cursor and last error (S3.5.2).
+- A ticket is a `Delivery` with `source = jira_issue` and `TicketInfo` (type, priority, points,
+  project, epic, role); a PR keeps `head_ref` and `jira_keys` (S3.5.2).
 - `ComplexityLevel` value object: Low · Medium · High · Very high, weights **1 · 2 · 3 · 5**;
   `weighted delivery` = the sum of the weights.
-- Events: `Impact.DeliveryImported`, `Impact.ReviewRecorded`, `Impact.ImportFinished`
+- Events: `Impact.DeliveryImported`, `Impact.DeliveryLinked` (a PR's keys read),
+  `Impact.ReviewRecorded`, `Impact.ImportFinished`
   (activity `impact.import_finished`), `Impact.ImportChecked` (nothing new), `Impact.ImportFailed`;
   later `Impact.DeliveryRated`, `Impact.RatingOverridden`, `Impact.DeliveryCurated`.
 
@@ -91,6 +95,41 @@ present it full screen or hand over a PowerPoint deck.
   what it reads, with *Import from GitHub*.
 
 ![Impact as built in S3.5.1](images/F8-impact-s3.5.1.png)
+
+## The Jira import and links (S3.5.2, docs/plans/M3.5-S3.5.2-jira-import.md)
+- **Which tickets** (M3.5-D12, D14 — all projects of the connected site): Done tickets
+  resolved in the period that are **assigned to me**, or where **I'm in the `Copilot` field**,
+  or that a **merged PR of mine mentions** (role *assignee*, *copilot*, *via my PR*; one role per
+  ticket, in that order). "Done in the period" = Jira's resolution date. A **Done Epic** I'm on
+  counts as a ticket too and also groups its children (M3.5-D15).
+- **Fields found by name** once per app run (`view: evidence` maps custom fields by name):
+  `Copilot` (a people field; on shippo.atlassian.net `customfield_11380`) and story points
+  ("Story Points" / "Story point estimate"; blank when the site has none, M3.5-D13). Also read:
+  type, priority, project, resolution date, parent, `Epic Link`.
+- **Epic** of a ticket: its parent when that's an Epic, else its `Epic Link`, else its parent's
+  epic (sub-tasks); an Epic has none. Parents are looked up once per run.
+- **Same run as GitHub**, with Jira's own cursor (Jira may be connected later: its first run
+  reads the whole backfill). Jira not connected, signed out or failing: GitHub still imports
+  and the status shows "Jira: connect Atlassian in Settings → Integrations".
+- **PR ↔ ticket**: keys (`ATP-7829`) in a PR's title, head branch (read upper-cased) and body;
+  prefixes that only look like keys (`UTF-8`, `SHA-256`, `ISO-8601`…) are skipped, and only keys
+  of **real tickets** are kept (imported, or found by `key in (…)` in any status; a mentioned
+  ticket that's Done is imported *via my PR*). New PRs keep their branch and body from the
+  import; PRs imported before S3.5.2 are read once more (branch and body only, 300 per run).
+  A PR's keys are read once.
+- **Task ↔ PR / ticket**: a task done within 60 days of the period, through its PR outcomes or
+  its Jira key. Tasks record `done_at` (F3). Agent runs and cost per task come from the agents
+  platform (`AGENT_RUN_COSTS`).
+- **API**: `GET /impact/tickets?from&to` (key, title, type, priority, points, project, epic key
+  and title, role, resolved time, PRs, task); `GET /impact/deliveries` adds `jira_keys` and
+  `task`; the summary adds `tickets_done`, `tasks_done`, `agent_runs`, `agent_cost_usd`; the
+  status adds `tickets` and `jira_error`. Activity: "Impact: imported 2 PRs, 5 tickets and 1
+  review".
+- **Page**: four more tiles (Tickets done, Tasks done, Agent runs, Agent cost — lower is better
+  for cost); a **Tickets** tab (ticket with link and its task, type, points, epic, role, PRs,
+  done); each PR shows its tickets and task; Jira's problem next to *Refresh*.
+
+![Impact tickets as built in S3.5.2](images/F8-impact-tickets-s3.5.2.png)
 
 ## Functional requirements
 ### Import and rating

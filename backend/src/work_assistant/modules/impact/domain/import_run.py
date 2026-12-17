@@ -23,15 +23,18 @@ class ImportFinished(ActivityEvent):
     event_type: ClassVar[str] = "Impact.ImportFinished"
     prs: int
     reviews: int
+    tickets: int = 0
 
     def activity(self) -> ActivityRecord:
+        parts = [_count(self.prs, "PR")]
+        if self.tickets:
+            parts.append(_count(self.tickets, "ticket"))
+        what = ", ".join(parts) + f" and {_count(self.reviews, 'review')}"
         return ActivityRecord(
             kind="impact.import_finished",
             item=WorkItemRef("impact", "import", self.aggregate_id),
-            summary=(
-                f"Impact: imported {_count(self.prs, 'PR')} and {_count(self.reviews, 'review')}"
-            ),
-            metadata={"prs": self.prs, "reviews": self.reviews},
+            summary=f"Impact: imported {what}",
+            metadata={"prs": self.prs, "reviews": self.reviews, "tickets": self.tickets},
         )
 
 
@@ -64,6 +67,14 @@ def months_back(today: date, months: int) -> list[tuple[date, date]]:
     return found
 
 
+def _windows(cursor: datetime | None, today: date, backfill_months: int) -> list[tuple[date, date]]:
+    if cursor is None:
+        return months_back(today, backfill_months)
+    start = (cursor - OVERLAP).date()
+    months = max(0, (today.year - start.year) * 12 + today.month - start.month)
+    return [(max(first, start), last) for first, last in months_back(today, months)]
+
+
 class ImportRun(AggregateRoot[ImportRunId]):
     """One row. ``cursor``: the latest merge / review time imported; None until the first
     import finished (then the backfill runs)."""
@@ -78,10 +89,17 @@ class ImportRun(AggregateRoot[ImportRunId]):
         retry_at: datetime | None = None,
         prs: int = 0,
         reviews: int = 0,
+        tickets: int = 0,
+        jira_cursor: datetime | None = None,
+        jira_error: str | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
         self.cursor = cursor
+        self.tickets = tickets
+        #: Jira has its own cursor: it may be connected later than GitHub (S3.5.2).
+        self.jira_cursor = jira_cursor
+        self.jira_error = jira_error
         self.last_success_at = last_success_at
         self.last_error = last_error
         self.retry_at = retry_at
@@ -99,19 +117,34 @@ class ImportRun(AggregateRoot[ImportRunId]):
     def windows(self, today: date, backfill_months: int) -> list[tuple[date, date]]:
         """What to ask GitHub for, newest first: the backfill month by month the first
         time (M3.5-D9), then from the cursor minus two days."""
-        if self.cursor is None:
-            return months_back(today, backfill_months)
-        start = (self.cursor - OVERLAP).date()
-        months = max(0, (today.year - start.year) * 12 + today.month - start.month)
-        return [(max(first, start), last) for first, last in months_back(today, months)]
+        return _windows(self.cursor, today, backfill_months)
 
-    def finished(self, *, cursor: datetime | None, prs: int, reviews: int, at: datetime) -> None:
+    def jira_windows(self, today: date, backfill_months: int) -> list[tuple[date, date]]:
+        """The same for Jira, from its own cursor."""
+        return _windows(self.jira_cursor, today, backfill_months)
+
+    def jira_result(self, *, ok: bool, at: datetime, error: str | None = None) -> None:
+        """Jira's part of a run (no event of its own: saved with the run's outcome)."""
+        if ok:
+            self.jira_cursor, self.jira_error = at, None
+        else:
+            self.jira_error = (error or "Jira failed")[:300]
+
+    def finished(
+        self, *, cursor: datetime | None, prs: int, reviews: int, at: datetime, tickets: int = 0
+    ) -> None:
         self.cursor = max(filter(None, (self.cursor, cursor)), default=at)
         self.last_success_at, self.last_error, self.retry_at = at, None, None
-        self.prs, self.reviews = prs, reviews
-        if prs or reviews:
+        self.prs, self.reviews, self.tickets = prs, reviews, tickets
+        if prs or reviews or tickets:
             self._record(
-                ImportFinished(aggregate_id=str(self.id), occurred_at=at, prs=prs, reviews=reviews)
+                ImportFinished(
+                    aggregate_id=str(self.id),
+                    occurred_at=at,
+                    prs=prs,
+                    reviews=reviews,
+                    tickets=tickets,
+                )
             )
         else:
             self._record(ImportChecked(aggregate_id=str(self.id), occurred_at=at))

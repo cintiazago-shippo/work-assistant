@@ -559,6 +559,7 @@ class Task(AggregateRoot[TaskId]):
         prs_sync_error: str | None = None,
         done_hint_dismissed: bool = False,
         cleaned_up_at: datetime | None = None,
+        done_at: datetime | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -594,6 +595,8 @@ class Task(AggregateRoot[TaskId]):
         self.done_hint_dismissed = done_hint_dismissed
         #: When its worktrees and merged branches were removed (TSK-FR-14).
         self.cleaned_up_at = cleaned_up_at
+        #: When it last moved to Done (Impact counts tasks done in a period, S3.5.2).
+        self.done_at = done_at
 
     @classmethod
     def create(
@@ -685,6 +688,7 @@ class Task(AggregateRoot[TaskId]):
                 code="TASK_RUN_ACTIVE",
             )
         previous, self.status, self.updated_at = self.status, status, at
+        self.done_at = at if status is TaskStatus.DONE else None
         self._record(
             TaskStatusChanged(
                 aggregate_id=str(self.id),
