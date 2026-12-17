@@ -42,6 +42,8 @@ class TodoView:
     version: int
     #: None: typed in the app; ``mcp``: added through the app's MCP server (M2-D18).
     source: TodoSource | None = None
+    #: 1-3 when it is one of today's top 3 (S4.4, M4-D12); None otherwise.
+    top3_rank: int | None = None
 
     @staticmethod
     def of(todo: Todo, today: date) -> "TodoView":
@@ -60,6 +62,7 @@ class TodoView:
             deleted=todo.is_deleted,
             version=todo.version,
             source=todo.source,
+            top3_rank=todo.pin_rank if todo.pinned_on == today else None,
         )
 
 
@@ -256,8 +259,9 @@ class ListTodosHandler(_Handler):
         today = self._clock.today()
         async with self._uow() as uow:
             match view:
-                case TodoListView.TODAY:  # overdue first (TOD-FR-06), then today's
+                case TodoListView.TODAY:  # top 3 first (M4-D12), overdue (TOD-FR-06), today's
                     todos = await uow.todos.open_due_on_or_before(today)
+                    todos.sort(key=lambda t: (t.pin_rank or 9) if t.pinned_on == today else 9)
                 case TodoListView.OVERDUE:
                     todos = [
                         t
@@ -400,6 +404,27 @@ class TodoCommandsHandler(_Handler):
                     skipped.append(raw)
                     continue
                 todo.drop(now)
+                await uow.todos.save(todo)
+                changed.append(raw)
+            await uow.commit()
+        return AppliedChanges(changed, skipped)
+
+    async def pin(self, ids: Sequence[str], day: date) -> AppliedChanges:
+        """Pin these todos as ``day``'s top 3, in this order; unpins that day's others."""
+        now = self._clock.now()
+        changed, skipped = [], []
+        async with self._uow() as uow:
+            keep = set(ids)
+            for old in await uow.todos.pinned_on(day):
+                if str(old.id) not in keep:
+                    old.pin(None, None, now)
+                    await uow.todos.save(old)
+            for rank, raw in enumerate(ids[:3], start=1):
+                todo = await self._open_todo(uow, raw)
+                if todo is None:
+                    skipped.append(raw)
+                    continue
+                todo.pin(day, rank, now)
                 await uow.todos.save(todo)
                 changed.append(raw)
             await uow.commit()

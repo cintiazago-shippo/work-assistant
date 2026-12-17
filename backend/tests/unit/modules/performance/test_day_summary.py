@@ -9,7 +9,11 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from work_assistant.modules.performance.application.day_review import GetDayHandler
-from work_assistant.modules.performance.application.days import DayConfig, OpenDayHandler
+from work_assistant.modules.performance.application.days import (
+    DayConfig,
+    OpenDayHandler,
+    _DayService,
+)
 from work_assistant.modules.performance.application.ports import (
     ActivityRow,
     GitHubDayRows,
@@ -21,7 +25,7 @@ from work_assistant.modules.performance.application.ports import (
     TodoRow,
 )
 from work_assistant.modules.performance.domain.day import DailyReview
-from work_assistant.modules.performance.domain.goal import Goal, GoalKind
+from work_assistant.modules.performance.domain.goal import Goal, GoalId, GoalKind
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, InvalidValue
 from work_assistant.shared_kernel.domain.values import Period, PeriodKind
 
@@ -82,7 +86,16 @@ class Goals:
         self.goals = goals
 
     async def active_in(self, periods: list[Period]) -> list[Goal]:
-        return [g for g in self.goals if g.period in periods]
+        return [g for g in self.goals if g.period in periods and not g.is_archived]
+
+    async def get(self, goal_id: GoalId) -> Goal:
+        return next(g for g in self.goals if g.id == goal_id)
+
+    async def add(self, goal: Goal) -> None:
+        self.goals.append(goal)
+
+    async def save(self, goal: Goal, *, expected_version: int | None = None) -> None:
+        return None
 
 
 class Uow:
@@ -116,6 +129,7 @@ class Todos:
         self.rescheduled: list[tuple[list[str], date]] = []
         self.dropped: list[str] = []
         self.added: list[TodoRow] = []
+        self.pinned: list[tuple[list[str], date]] = []
 
     async def today_list(self, day: date) -> list[TodoRow]:
         return list(self.today)
@@ -138,6 +152,10 @@ class Todos:
         row = TodoRow(f"new-{len(self.added)}", title, priority, due, NOW, None)
         self.added.append(row)
         return row
+
+    async def pin(self, ids: Sequence[str], day: date) -> TodoChanges:
+        self.pinned.append((list(ids), day))
+        return TodoChanges(list(ids), [])
 
 
 class Activity:
@@ -188,7 +206,7 @@ class World:
     def get(self) -> GetDayHandler:
         return self.handler(GetDayHandler)
 
-    def handler[H: GetDayHandler](self, cls: type[H]) -> H:
+    def handler[H: _DayService](self, cls: type[H]) -> H:
         return cls(
             uow=self.uow,  # type: ignore[arg-type]
             clock=self.clock,

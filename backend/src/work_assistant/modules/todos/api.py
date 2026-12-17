@@ -52,6 +52,10 @@ class TodoCommands(Protocol):
         """Drop open todos (they can be reopened from Todos); others are skipped."""
         ...
 
+    async def pin(self, ids: Sequence[str], day: date) -> AppliedChanges:
+        """Pin open todos as ``day``'s top 3 in this order (S4.4); unpins that day's others."""
+        ...
+
     async def add(self, title: str, due: date, priority: str = "medium") -> TodoView:
         """A todo with this exact title (no quick-add parsing), due on ``due``."""
         ...

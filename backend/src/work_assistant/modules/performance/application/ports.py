@@ -98,6 +98,10 @@ class TodoLists(Protocol):
 
     async def add(self, title: str, due: date, priority: str = "medium") -> TodoRow: ...
 
+    async def pin(self, ids: Sequence[str], day: date) -> TodoChanges:
+        """Pin as ``day``'s top 3, in this order (S4.4)."""
+        ...
+
     async def today_list(self, day: date) -> list[TodoRow]:
         """Open todos due on or before ``day``, in list order."""
         ...

@@ -59,6 +59,8 @@ away.
 - Quick actions come from `FeatureModule.quickActions`: *New todo ⌘⇧T* (opens the
   quick-add window), *Add goal*. Others arrive with their sections; "Waiting for you" with
   agents (M2); Start/End day in M4. **End day ⌘⇧E** (S4.2) opens today's Daily review.
+  **Start day** (S4.4, first in the bar, no shortcut) opens the start-of-day panel at any time;
+  starting again retakes the planned snapshot.
 - M3 (S3.3): **Active tasks** widget (order 20; tasks in planning, in progress or in review,
   latest first, top 5; key, title and status line; "View all" → the board) and the quick
   action **New task ⌘N / Ctrl+N**, which opens the New task dialog on the dashboard
@@ -69,6 +71,38 @@ away.
   working), linking to the task. "Nothing is waiting for you" shows only when no approval
   and no module item is listed. Active tasks uses the task's line ("Planning · Plan ready:
   approve").
+
+## Start of day (DSH-FR-07, S4.4, docs/plans/M4-S4.4-start-of-day.md)
+- **When** (M4-D2, D11): a dialog over whatever page is open, on launch and the first time the
+  window is focused, clicked or typed in after the day boundary (`next_boundary`, 04:00), until
+  I *Start the day* or *Skip for today*: once a day (`started_at` on the day record). **Esc**
+  (and clicking outside) = *Skip for today*; Esc inside *Add a goal* only closes that field.
+  Focus starts on *Start the day*.
+- **Yesterday not closed** (M4-D8): the latest earlier open day (last 14 days) comes first, with
+  its counts, *Close {weekday} now* (opens that day's review; the panel comes back when I leave
+  the review, if the day still isn't started) and *Skip it* (status skipped). Older open days are
+  skipped when the panel loads.
+- **The plan** (shown after that): yesterday = the latest closed day in the last 14 days: its
+  top 3 (done ones struck through), the suggestions I added and what they made, *Open
+  yesterday's review*; **Overdue · move to today?** (open todos due before today; due on the
+  previous day ticked, older unticked, M4-D13; *Untick all*); **Today's todos · N** (today's
+  plus the ticked overdue) with where they come from (top 3, moved from yesterday, suggestions,
+  due today; each todo counted once in that order) and, when a kept or new goal reads "Plan at
+  most N", "7 planned, and your goal says at most 6. *Move one to tomorrow*" (opens Todos; the
+  panel comes back after); **Today's goals** (unticking removes the goal when I start; *+ Add a
+  goal*: title, optional target → counter, else checkbox); the footer line ("Moves 2 todos to
+  today and confirms 3 goals").
+- *Start the day* moves the ticked todos to today, archives the unticked goals, adds the new ones
+  as day goals, then **retakes the planned snapshot** (M4-D7) and logs
+  `performance.day_started` ("Started the day: 7 todos planned"). *Skip for today* keeps the
+  snapshot taken when the day opened (logged with `skipped: true`).
+- The greeting has no name (the app has no name setting). The reminder step of the design is
+  S4.5.
+- **API**: `GET /performance/start` (the panel: `due`, `started_at`, `next_boundary`,
+  `unclosed`, `yesterday`, `overdue`, `today_count`, `sources`, `goals`, `plan_limit`,
+  `top3_today`), `POST /performance/start` `{move, remove_goals, add_goals: [{title, target?}]}`
+  (422 when today is closed), `POST /performance/start:skip`, `POST
+  /performance/days/{date}:skip` (204; an earlier open day only, else 422/409).
 
 ## Design notes
 - Dashboard module is a **read-only composition** (BFF): it calls module facades/widget

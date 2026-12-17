@@ -137,6 +137,14 @@ class TodoRestored(DomainEvent):
     event_type: ClassVar[str] = "Todos.TodoRestored"
 
 
+@dataclass(frozen=True, kw_only=True)
+class TodoPinned(DomainEvent):
+    """Pinned (or unpinned, ``day`` None) as one of a day's top 3 (S4.4, M4-D12)."""
+
+    event_type: ClassVar[str] = "Todos.TodoPinned"
+    day: date | None
+
+
 EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TodoAdded,
     TodoCompleted,
@@ -147,6 +155,7 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     TodoMoved,
     TodoDeleted,
     TodoRestored,
+    TodoPinned,
 )
 
 
@@ -197,6 +206,8 @@ class Todo(AggregateRoot[TodoId]):
         completed_at: datetime | None = None,
         deleted_at: datetime | None = None,
         source: TodoSource | None = None,
+        pinned_on: date | None = None,
+        pin_rank: int | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -214,6 +225,9 @@ class Todo(AggregateRoot[TodoId]):
         self.completed_at = completed_at
         self.deleted_at = deleted_at
         self.source = source
+        #: One of that day's top 3 (rank 1-3), from the daily review (S4.4, M4-D12).
+        self.pinned_on = pinned_on
+        self.pin_rank = pin_rank
 
     # ------------------------------------------------------------------ creation
 
@@ -296,6 +310,7 @@ class Todo(AggregateRoot[TodoId]):
         if self.status is TodoStatus.DONE:
             return
         self.status, self.completed_at = TodoStatus.DONE, at
+        self.pinned_on = self.pin_rank = None
         self._record(
             TodoCompleted(
                 aggregate_id=str(self.id),
@@ -320,6 +335,7 @@ class Todo(AggregateRoot[TodoId]):
         if self.status is TodoStatus.DONE:
             raise InvariantViolation("a done todo cannot be dropped: reopen it first")
         self.status = TodoStatus.DROPPED
+        self.pinned_on = self.pin_rank = None
         self._record(TodoDropped(aggregate_id=str(self.id), occurred_at=at, title=self.title))
 
     def reschedule(self, due_date: date, *, today: date, at: datetime) -> None:
@@ -329,6 +345,7 @@ class Todo(AggregateRoot[TodoId]):
         if due_date < today:
             raise InvalidValue("a todo cannot be scheduled in the past")
         previous, self.due_date = self.due_date, due_date
+        self.pinned_on = self.pin_rank = None
         self._record(
             TodoRescheduled(
                 aggregate_id=str(self.id),
@@ -338,6 +355,18 @@ class Todo(AggregateRoot[TodoId]):
                 to_date=due_date,
             )
         )
+
+    def pin(self, day: date | None, rank: int | None, at: datetime) -> None:
+        """Pin as ``day``'s top-3 item ``rank`` (1-3), or unpin with ``day`` None (M4-D12).
+        Cleared by completing, dropping or rescheduling."""
+        if day is not None and (rank is None or not 1 <= rank <= 3):
+            raise InvalidValue("a pinned todo needs a rank from 1 to 3")
+        if day is None:
+            rank = None
+        if (day, rank) == (self.pinned_on, self.pin_rank):
+            return
+        self.pinned_on, self.pin_rank = day, rank
+        self._record(TodoPinned(aggregate_id=str(self.id), occurred_at=at, day=day))
 
     def move(self, order_key: str, at: datetime) -> None:
         self._ensure_not_deleted()

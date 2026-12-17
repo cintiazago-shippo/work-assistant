@@ -1,4 +1,5 @@
 import textwrap
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -135,3 +136,10 @@ def test_jobs_must_be_named_after_their_module(
 
     with pytest.raises(ModuleLoadError, match=r"must start with 'sloppy\.'"):
         bootstrap(settings(), "badjobs")
+
+
+def test_s4_4_the_clock_offset_needs_the_test_env() -> None:
+    plain = bootstrap(settings(test_now_offset=24), EXAMPLE)
+    assert plain.core.clock().now() - datetime.now(UTC) < timedelta(minutes=1)
+    moved = bootstrap(settings(test_now_offset=24, env="test"), EXAMPLE)
+    assert moved.core.clock().now() - datetime.now(UTC) > timedelta(hours=23)

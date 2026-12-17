@@ -679,6 +679,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/performance/days/{day}:skip': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Skip Earlier
+     * @description *Skip it*: an earlier day that wasn't closed (M4-D8).
+     */
+    post: operations['skipDay']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/performance/days/{day}/coach:run': {
     parameters: {
       query?: never
@@ -850,6 +870,52 @@ export interface paths {
      * @description Undo archiving (S2.9); an active goal is returned unchanged.
      */
     post: operations['restoreGoal']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/start': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Panel
+     * @description The start-of-day panel: whether it's due, yesterday's top 3 and added suggestions,
+     *     overdue todos, today's goals, and an earlier day that wasn't closed (M4-D8).
+     */
+    get: operations['getStart']
+    put?: never
+    /**
+     * Start
+     * @description *Start the day*: move the ticked overdue todos, change today's goals and retake the
+     *     planned snapshot (M4-D7).
+     */
+    post: operations['startDay']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/performance/start:skip': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Skip
+     * @description *Skip for today*: the panel stays closed until tomorrow.
+     */
+    post: operations['skipStart']
     delete?: never
     options?: never
     head?: never
@@ -1624,6 +1690,13 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null
     }
+    /** AddedSuggestionResponse */
+    AddedSuggestionResponse: {
+      /** Made */
+      made: string
+      /** Title */
+      title: string
+    }
     /** AddLinkRequest */
     AddLinkRequest: {
       /** Title */
@@ -2260,6 +2333,16 @@ export interface components {
      * @enum {string}
      */
     GoalStatus: 'active' | 'archived'
+    /** GoalTodayResponse */
+    GoalTodayResponse: {
+      /** Id */
+      id: string
+      kind: components['schemas']['GoalKind']
+      /** Target */
+      target: number | null
+      /** Title */
+      title: string
+    }
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -2507,6 +2590,13 @@ export interface components {
       /** Before Id */
       before_id?: string | null
     }
+    /** NewGoalRequest */
+    NewGoalRequest: {
+      /** Target */
+      target?: number | null
+      /** Title */
+      title: string
+    }
     /** OpenPullRequestRequest */
     OpenPullRequestRequest: {
       /**
@@ -2549,6 +2639,22 @@ export interface components {
      * @enum {string}
      */
     OutcomeSource: 'me' | 'agent'
+    /** OverdueTodoResponse */
+    OverdueTodoResponse: {
+      /**
+       * Due Date
+       * Format: date
+       */
+      due_date: string
+      /** Id */
+      id: string
+      /** Priority */
+      priority: string
+      /** Ticked */
+      ticked: boolean
+      /** Title */
+      title: string
+    }
     /** ParsedTodoResponse */
     ParsedTodoResponse: {
       /**
@@ -3005,6 +3111,45 @@ export interface components {
      * @enum {string}
      */
     SourceKind: 'manual' | 'claude_code_user' | 'claude_code_local' | 'mcp_json'
+    /** StartDayRequest */
+    StartDayRequest: {
+      /** Add Goals */
+      add_goals?: components['schemas']['NewGoalRequest'][]
+      /** Move */
+      move?: string[]
+      /** Remove Goals */
+      remove_goals?: string[]
+    }
+    /** StartPanelResponse */
+    StartPanelResponse: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /** Due */
+      due: boolean
+      /** Goals */
+      goals: components['schemas']['GoalTodayResponse'][]
+      /**
+       * Next Boundary
+       * Format: date-time
+       */
+      next_boundary: string
+      /** Overdue */
+      overdue: components['schemas']['OverdueTodoResponse'][]
+      /** Plan Limit */
+      plan_limit: number | null
+      sources: components['schemas']['TodaySourcesResponse']
+      /** Started At */
+      started_at: string | null
+      /** Today Count */
+      today_count: number
+      /** Top3 Today */
+      top3_today: string[]
+      unclosed: components['schemas']['UnclosedDayResponse'] | null
+      yesterday: components['schemas']['YesterdayResponse'] | null
+    }
     /** StartRunRequest */
     StartRunRequest: {
       /** Base Branch */
@@ -3251,6 +3396,17 @@ export interface components {
       /** Checked */
       checked: boolean
     }
+    /** TodaySourcesResponse */
+    TodaySourcesResponse: {
+      /** Carried */
+      carried: number
+      /** Due Today */
+      due_today: number
+      /** Suggestions */
+      suggestions: number
+      /** Top3 */
+      top3: number
+    }
     /** TodoItemResponse */
     TodoItemResponse: {
       /** Done */
@@ -3303,6 +3459,8 @@ export interface components {
       tags: string[]
       /** Title */
       title: string
+      /** Top3 Rank */
+      top3_rank?: number | null
       /** Version */
       version: number
     }
@@ -3357,11 +3515,29 @@ export interface components {
       /** Todo Id */
       todo_id?: string | null
     }
+    /** TopItemNowResponse */
+    TopItemNowResponse: {
+      /** Done */
+      done: boolean
+      /** Title */
+      title: string
+      /** Todo Id */
+      todo_id: string | null
+    }
     /**
      * Transport
      * @enum {string}
      */
     Transport: 'stdio' | 'http' | 'sse'
+    /** UnclosedDayResponse */
+    UnclosedDayResponse: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      stats: components['schemas']['DayStatsResponse']
+    }
     /**
      * UpdateServerRequest
      * @description Fields left out keep their value. ``env``/``headers`` replace the whole list.
@@ -3424,6 +3600,22 @@ export interface components {
       /** Start Point */
       start_point?: string | null
     }
+    /** YesterdayResponse */
+    YesterdayResponse: {
+      /** Added */
+      added: components['schemas']['AddedSuggestionResponse'][]
+      /** Closed At */
+      closed_at: string | null
+      /**
+       * Date
+       * Format: date
+       */
+      date: string
+      /** Energy */
+      energy: number | null
+      /** Top3 */
+      top3: components['schemas']['TopItemNowResponse'][]
+    }
   }
   responses: never
   parameters: never
@@ -3433,6 +3625,7 @@ export interface components {
 }
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
+export type SchemaAddedSuggestionResponse = components['schemas']['AddedSuggestionResponse']
 export type SchemaAddLinkRequest = components['schemas']['AddLinkRequest']
 export type SchemaAddOutcomeRequest = components['schemas']['AddOutcomeRequest']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
@@ -3484,6 +3677,7 @@ export type SchemaGoalResponse = components['schemas']['GoalResponse']
 export type SchemaGoalsOverviewResponse = components['schemas']['GoalsOverviewResponse']
 export type SchemaGoalsSectionResponse = components['schemas']['GoalsSectionResponse']
 export type SchemaGoalStatus = components['schemas']['GoalStatus']
+export type SchemaGoalTodayResponse = components['schemas']['GoalTodayResponse']
 export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
@@ -3498,10 +3692,12 @@ export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
+export type SchemaNewGoalRequest = components['schemas']['NewGoalRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
 export type SchemaOutcomeResponse = components['schemas']['OutcomeResponse']
 export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
+export type SchemaOverdueTodoResponse = components['schemas']['OverdueTodoResponse']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
 export type SchemaPeriodKind = components['schemas']['PeriodKind']
 export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
@@ -3536,6 +3732,8 @@ export type SchemaSecretField = components['schemas']['SecretField']
 export type SchemaSetReposRequest = components['schemas']['SetReposRequest']
 export type SchemaSignInResponse = components['schemas']['SignInResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
+export type SchemaStartDayRequest = components['schemas']['StartDayRequest']
+export type SchemaStartPanelResponse = components['schemas']['StartPanelResponse']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaStartStepRequest = components['schemas']['StartStepRequest']
 export type SchemaStepRunResponse = components['schemas']['StepRunResponse']
@@ -3549,6 +3747,7 @@ export type SchemaTaskRepoResponse = components['schemas']['TaskRepoResponse']
 export type SchemaTaskResponse = components['schemas']['TaskResponse']
 export type SchemaTaskStatus = components['schemas']['TaskStatus']
 export type SchemaTickRequest = components['schemas']['TickRequest']
+export type SchemaTodaySourcesResponse = components['schemas']['TodaySourcesResponse']
 export type SchemaTodoItemResponse = components['schemas']['TodoItemResponse']
 export type SchemaTodoList = components['schemas']['TodoList']
 export type SchemaTodoListView = components['schemas']['TodoListView']
@@ -3559,11 +3758,14 @@ export type SchemaTodoStatus = components['schemas']['TodoStatus']
 export type SchemaTodoSummaryResponse = components['schemas']['TodoSummaryResponse']
 export type SchemaToolResponse = components['schemas']['ToolResponse']
 export type SchemaTopItemModel = components['schemas']['TopItemModel']
+export type SchemaTopItemNowResponse = components['schemas']['TopItemNowResponse']
 export type SchemaTransport = components['schemas']['Transport']
+export type SchemaUnclosedDayResponse = components['schemas']['UnclosedDayResponse']
 export type SchemaUpdateServerRequest = components['schemas']['UpdateServerRequest']
 export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
 export type SchemaWorkspaceKind = components['schemas']['WorkspaceKind']
 export type SchemaWorkspaceResponse = components['schemas']['WorkspaceResponse']
+export type SchemaYesterdayResponse = components['schemas']['YesterdayResponse']
 export type $defs = Record<string, never>
 export interface operations {
   listActivity: {
@@ -4866,6 +5068,37 @@ export interface operations {
       }
     }
   }
+  skipDay: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description An earlier `YYYY-MM-DD` that wasn't closed */
+        day: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   runDayCoach: {
     parameters: {
       query?: never
@@ -5260,6 +5493,100 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['GoalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getStart: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['StartPanelResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  startDay: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StartDayRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['StartPanelResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  skipStart: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['StartPanelResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

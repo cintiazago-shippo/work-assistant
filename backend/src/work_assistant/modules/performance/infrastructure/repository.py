@@ -256,6 +256,7 @@ def _day_columns(review: DailyReview) -> dict[str, Any]:
         ],
         "suggestions": [_suggestion_json(x) for x in review.suggestions],
         "coach": _coach_json(review.coach),
+        "started_at": review.started_at,
         "version": review.version,
     }
 
@@ -351,6 +352,7 @@ def _day_to_domain(row: RowMapping) -> DailyReview:
         ),
         suggestions=tuple(_suggestion(x) for x in row["suggestions"]),
         coach=_coach(row["coach"]),
+        started_at=row["started_at"],
         version=row["version"],
     )
 

@@ -245,6 +245,21 @@
         "title": "AddServerRequest",
         "type": "object"
       },
+      "AddedSuggestionResponse": {
+        "properties": {
+          "made": {
+            "title": "Made",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title", "made"],
+        "title": "AddedSuggestionResponse",
+        "type": "object"
+      },
       "AfterCloseResponse": {
         "properties": {
           "count": {
@@ -1855,6 +1870,35 @@
         "title": "GoalStatus",
         "type": "string"
       },
+      "GoalTodayResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GoalKind"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["id", "title", "kind", "target"],
+        "title": "GoalTodayResponse",
+        "type": "object"
+      },
       "GoalsOverviewResponse": {
         "properties": {
           "day": {
@@ -2663,6 +2707,32 @@
         "title": "MovedCount",
         "type": "object"
       },
+      "NewGoalRequest": {
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title"],
+        "title": "NewGoalRequest",
+        "type": "object"
+      },
       "OpenPullRequestRequest": {
         "properties": {
           "body": {
@@ -2761,6 +2831,34 @@
         "enum": ["me", "agent"],
         "title": "OutcomeSource",
         "type": "string"
+      },
+      "OverdueTodoResponse": {
+        "properties": {
+          "due_date": {
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "ticked": {
+            "title": "Ticked",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["id", "title", "priority", "due_date", "ticked"],
+        "title": "OverdueTodoResponse",
+        "type": "object"
       },
       "ParsedTodoResponse": {
         "properties": {
@@ -3857,6 +3955,141 @@
         "title": "SourceKind",
         "type": "string"
       },
+      "StartDayRequest": {
+        "properties": {
+          "add_goals": {
+            "items": {
+              "$ref": "#/components/schemas/NewGoalRequest"
+            },
+            "maxItems": 20,
+            "title": "Add Goals",
+            "type": "array"
+          },
+          "move": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Move",
+            "type": "array"
+          },
+          "remove_goals": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Remove Goals",
+            "type": "array"
+          }
+        },
+        "title": "StartDayRequest",
+        "type": "object"
+      },
+      "StartPanelResponse": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/GoalTodayResponse"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "next_boundary": {
+            "format": "date-time",
+            "title": "Next Boundary",
+            "type": "string"
+          },
+          "overdue": {
+            "items": {
+              "$ref": "#/components/schemas/OverdueTodoResponse"
+            },
+            "title": "Overdue",
+            "type": "array"
+          },
+          "plan_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Limit"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/TodaySourcesResponse"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "today_count": {
+            "title": "Today Count",
+            "type": "integer"
+          },
+          "top3_today": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Top3 Today",
+            "type": "array"
+          },
+          "unclosed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnclosedDayResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "yesterday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YesterdayResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "due",
+          "started_at",
+          "next_boundary",
+          "unclosed",
+          "yesterday",
+          "overdue",
+          "today_count",
+          "goals",
+          "plan_limit",
+          "top3_today",
+          "sources"
+        ],
+        "title": "StartPanelResponse",
+        "type": "object"
+      },
       "StartRunRequest": {
         "properties": {
           "base_branch": {
@@ -4519,6 +4752,29 @@
         "title": "TickRequest",
         "type": "object"
       },
+      "TodaySourcesResponse": {
+        "properties": {
+          "carried": {
+            "title": "Carried",
+            "type": "integer"
+          },
+          "due_today": {
+            "title": "Due Today",
+            "type": "integer"
+          },
+          "suggestions": {
+            "title": "Suggestions",
+            "type": "integer"
+          },
+          "top3": {
+            "title": "Top3",
+            "type": "integer"
+          }
+        },
+        "required": ["top3", "carried", "suggestions", "due_today"],
+        "title": "TodaySourcesResponse",
+        "type": "object"
+      },
       "TodoItemResponse": {
         "properties": {
           "done": {
@@ -4641,6 +4897,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "top3_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top3 Rank"
           },
           "version": {
             "title": "Version",
@@ -4782,10 +5049,51 @@
         "title": "TopItemModel",
         "type": "object"
       },
+      "TopItemNowResponse": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "todo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
+          }
+        },
+        "required": ["title", "todo_id", "done"],
+        "title": "TopItemNowResponse",
+        "type": "object"
+      },
       "Transport": {
         "enum": ["stdio", "http", "sse"],
         "title": "Transport",
         "type": "string"
+      },
+      "UnclosedDayResponse": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/DayStatsResponse"
+          }
+        },
+        "required": ["date", "stats"],
+        "title": "UnclosedDayResponse",
+        "type": "object"
       },
       "UpdateServerRequest": {
         "description": "Fields left out keep their value. ``env``/``headers`` replace the whole list.",
@@ -5038,6 +5346,55 @@
         },
         "required": ["kind", "repo_path", "base_branch", "branch", "path"],
         "title": "WorkspaceResponse",
+        "type": "object"
+      },
+      "YesterdayResponse": {
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/AddedSuggestionResponse"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "energy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "top3": {
+            "items": {
+              "$ref": "#/components/schemas/TopItemNowResponse"
+            },
+            "title": "Top3",
+            "type": "array"
+          }
+        },
+        "required": ["date", "closed_at", "energy", "top3", "added"],
+        "title": "YesterdayResponse",
         "type": "object"
       }
     }
@@ -7234,6 +7591,47 @@
         "tags": ["performance"]
       }
     },
+    "/api/v1/performance/days/{day}:skip": {
+      "post": {
+        "description": "*Skip it*: an earlier day that wasn't closed (M4-D8).",
+        "operationId": "skipDay",
+        "parameters": [
+          {
+            "description": "An earlier `YYYY-MM-DD` that wasn't closed",
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "description": "An earlier `YYYY-MM-DD` that wasn't closed",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Skip Earlier",
+        "tags": ["performance"]
+      }
+    },
     "/api/v1/performance/goals": {
       "get": {
         "description": "Active goals of the day, week (Monday start) and month containing `date`.",
@@ -7601,6 +7999,119 @@
           }
         },
         "summary": "Restore Item",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/start": {
+      "get": {
+        "description": "The start-of-day panel: whether it's due, yesterday's top 3 and added suggestions,\noverdue todos, today's goals, and an earlier day that wasn't closed (M4-D8).",
+        "operationId": "getStart",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPanelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Panel",
+        "tags": ["performance"]
+      },
+      "post": {
+        "description": "*Start the day*: move the ticked overdue todos, change today's goals and retake the\nplanned snapshot (M4-D7).",
+        "operationId": "startDay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPanelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Start",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/start:skip": {
+      "post": {
+        "description": "*Skip for today*: the panel stays closed until tomorrow.",
+        "operationId": "skipStart",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPanelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Skip",
         "tags": ["performance"]
       }
     },

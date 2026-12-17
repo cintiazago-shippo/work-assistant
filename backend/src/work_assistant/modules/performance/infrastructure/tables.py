@@ -59,5 +59,6 @@ daily_reviews = Table(
     Column("facts", JSONB, nullable=False, server_default="[]"),
     Column("suggestions", JSONB, nullable=False, server_default="[]"),
     Column("coach", JSONB, nullable=False, server_default="{}"),
+    Column("started_at", DateTime(timezone=True), nullable=True),  # S4.4
     Column("version", Integer, nullable=False),
 )

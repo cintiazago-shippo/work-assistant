@@ -1,4 +1,15 @@
-from sqlalchemy import Column, Date, DateTime, Index, Integer, String, Table, Text, text
+from sqlalchemy import (
+    Column,
+    Date,
+    DateTime,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    Table,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from work_assistant.shared_kernel.infrastructure.db import schema_metadata
@@ -22,6 +33,9 @@ todos = Table(
     Column("completed_at", DateTime(timezone=True), nullable=True),
     Column("deleted_at", DateTime(timezone=True), nullable=True),
     Column("source", String(20), nullable=True),  # None: typed in the app; "mcp" (M2-D18)
+    # One of that day's top 3 (S4.4, M4-D12): the day and the rank (1-3).
+    Column("pinned_on", Date, nullable=True),
+    Column("pin_rank", SmallInteger, nullable=True),
     Column("version", Integer, nullable=False),
     Index(
         "ix_todos_open_by_due_date",

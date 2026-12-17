@@ -32,6 +32,10 @@ class TodoRepository(Protocol):
         """Done todos with ``start <= completed_at < end``, latest first."""
         ...
 
+    async def pinned_on(self, day: date) -> list[Todo]:
+        """Todos pinned as ``day``'s top 3 (any status, not deleted), by rank (S4.4)."""
+        ...
+
     async def created_between(self, start: datetime, end: datetime) -> list[Todo]:
         """Todos (open or done, not deleted) with ``start <= created_at < end``, oldest
         first (S4.1)."""

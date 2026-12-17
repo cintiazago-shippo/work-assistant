@@ -190,6 +190,14 @@ export function TodoRow({
         />
       ) : (
         <>
+          {todo.top3_rank != null && view === 'today' && (
+            <span
+              className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
+              title={`Number ${todo.top3_rank} of the top 3 you chose when you closed yesterday`}
+            >
+              Top 3
+            </span>
+          )}
           <span
             className={cn('min-w-0 flex-1 truncate', done && 'text-zinc-400 line-through')}
             onDoubleClick={() => onEditingChange(true)}

@@ -58,6 +58,10 @@ class SqlTodoRepository:
         query = select(todos).where(_OPEN, todos.c.due_date <= day)
         return await self._all(query.order_by(todos.c.due_date, *_LIST_ORDER))
 
+    async def pinned_on(self, day: date) -> list[Todo]:
+        query = select(todos).where(_LIVE, todos.c.pinned_on == day)
+        return await self._all(query.order_by(todos.c.pin_rank))
+
     async def open_due_after(self, day: date) -> list[Todo]:
         query = select(todos).where(_OPEN, todos.c.due_date > day)
         return await self._all(query.order_by(todos.c.due_date, *_LIST_ORDER))
@@ -112,6 +116,8 @@ def _columns(todo: Todo) -> dict[str, Any]:
         "completed_at": todo.completed_at,
         "deleted_at": todo.deleted_at,
         "source": None if todo.source is None else todo.source.value,
+        "pinned_on": todo.pinned_on,
+        "pin_rank": todo.pin_rank,
         "version": todo.version,
     }
 
@@ -134,6 +140,8 @@ def _to_domain(row: RowMapping) -> Todo:
         completed_at=row["completed_at"],
         deleted_at=row["deleted_at"],
         source=None if row["source"] is None else TodoSource(row["source"]),
+        pinned_on=row["pinned_on"],
+        pin_rank=row["pin_rank"],
         version=row["version"],
     )
 

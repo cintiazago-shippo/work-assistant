@@ -14,6 +14,7 @@ from work_assistant.modules.performance.infrastructure.tables import metadata
 from work_assistant.modules.performance.interface.days_router import build_days_router
 from work_assistant.modules.performance.interface.mcp import goal_tools
 from work_assistant.modules.performance.interface.router import build_router
+from work_assistant.modules.performance.interface.start_router import build_start_router
 from work_assistant.platform.activity.api import ActivityRecorded
 from work_assistant.platform.agents.api import RunFinished
 from work_assistant.shared_kernel.application.mcp_tools import McpTool
@@ -55,6 +56,12 @@ class PerformanceModule(Module[PerformanceContainer]):
                 run_coach=container.run_coach(),
                 accept_suggestion=container.accept_suggestion(),
                 dismiss_suggestion=container.dismiss_suggestion(),
+            ),
+            build_start_router(
+                get_start=container.get_start(),
+                start_day=container.start_day(),
+                skip_start=container.skip_start(),
+                skip_day=container.skip_day(),
             ),
         ]
 

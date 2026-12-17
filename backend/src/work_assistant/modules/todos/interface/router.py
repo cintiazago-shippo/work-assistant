@@ -58,6 +58,8 @@ class TodoResponse(BaseModel):
     version: int
     #: null: typed in the app; "mcp": added through the app's MCP server (M2-D18).
     source: TodoSource | None = None
+    #: 1-3 when it is one of today's top 3 from the daily review (S4.4).
+    top3_rank: int | None = None
 
     @staticmethod
     def of(view: TodoView) -> "TodoResponse":

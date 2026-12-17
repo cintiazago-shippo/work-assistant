@@ -185,6 +185,25 @@ class DaySkipped(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class DayStarted(ActivityEvent):
+    """I confirmed the start-of-day panel (or skipped it: ``skipped``) (S4.4)."""
+
+    event_type: ClassVar[str] = "Performance.DayStarted"
+    date: date
+    planned: int
+    skipped: bool = False
+
+    def activity(self) -> ActivityRecord:
+        plural = "" if self.planned == 1 else "s"
+        return ActivityRecord(
+            kind="performance.day_started",
+            item=WorkItemRef("performance", "day", self.aggregate_id),
+            summary=f"Started the day: {self.planned} todo{plural} planned",
+            metadata={"date": self.date.isoformat(), "skipped": self.skipped},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class CoachStarted(DomainEvent):
     event_type: ClassVar[str] = "Performance.CoachStarted"
     run_id: str
@@ -223,6 +242,7 @@ EVENT_TYPES: tuple[type[DomainEvent], ...] = (
     DayClosed,
     DayReopened,
     DaySkipped,
+    DayStarted,
     CoachStarted,
     SuggestionsProposed,
     SuggestionAccepted,
@@ -254,6 +274,7 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         facts: tuple[Fact, ...] = (),
         suggestions: tuple[Suggestion, ...] = (),
         coach: CoachState | None = None,
+        started_at: datetime | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -275,6 +296,8 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         self.facts = facts
         self.suggestions = suggestions
         self.coach = coach or CoachState()
+        #: When I started the day from the start-of-day panel, or skipped it (S4.4).
+        self.started_at = started_at
 
     @staticmethod
     def open(day: date, planned: list[PlannedTodo], at: datetime) -> "DailyReview":
@@ -472,6 +495,40 @@ class DailyReview(AggregateRoot[DailyReviewId]):
             )
         )
 
+    @property
+    def start_due(self) -> bool:
+        """The start-of-day panel shows until I start or skip it (M4-D2)."""
+        return self.status is DayStatus.OPEN and self.started_at is None
+
+    def start(self, planned: list[PlannedTodo], at: datetime) -> None:
+        """Retakes the planned snapshot: "planned" is the Today list when I start (M4-D7)."""
+        self._ensure_open()
+        self.planned = tuple(dict.fromkeys(planned))[:MAX_PLANNED]
+        self.planned_at = at
+        self.started_at = at
+        self._record(
+            DayStarted(
+                aggregate_id=str(self.id), occurred_at=at, date=self.date, planned=len(self.planned)
+            )
+        )
+
+    def skip_start(self, at: datetime) -> None:
+        """Skip the panel for today; the snapshot taken when the day opened stays."""
+        if self.started_at is not None:
+            return
+        self.started_at = at
+        self._record(
+            DayStarted(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                date=self.date,
+                planned=len(self.planned),
+                skipped=True,
+            )
+        )
+
 
 def _with_id(s: Suggestion, new_id: str) -> Suggestion:
     return replace(s, id=new_id)
+
+    # ------------------------------------------------------------------ start of day (S4.4)

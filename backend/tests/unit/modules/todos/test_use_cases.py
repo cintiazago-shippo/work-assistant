@@ -23,6 +23,7 @@ from work_assistant.modules.todos.application.use_cases import (
     PurgeDeletedTodos,
     SummarizeTodosHandler,
     TodoAction,
+    TodoCommandsHandler,
     TodoListView,
     TodosConfig,
 )
@@ -76,6 +77,10 @@ class FakeRepository:
     async def open_due_on_or_before(self, day: date) -> list[Todo]:
         found = [t for t in self._live if t.status is TodoStatus.OPEN and t.due_date <= day]
         return sorted(found, key=lambda t: (t.due_date, t.order_key))
+
+    async def pinned_on(self, day: date) -> list[Todo]:
+        found = [t for t in self._live if t.pinned_on == day]
+        return sorted(found, key=lambda t: t.pin_rank or 0)
 
     async def open_due_after(self, day: date) -> list[Todo]:
         found = [t for t in self._live if t.status is TodoStatus.OPEN and t.due_date > day]
@@ -160,6 +165,7 @@ class Todos:
         self.find = FindOpenTodoHandler(*deps())
         self.summary = SummarizeTodosHandler(*deps())
         self.purge = PurgeDeletedTodos(*deps())
+        self.commands = TodoCommandsHandler(*deps())
 
     async def titles(self, view: TodoListView = TodoListView.TODAY) -> list[str]:
         return [t.title for t in await self.list(view)]
@@ -347,3 +353,25 @@ async def test_tod_fr_09_find_open_todo_by_id_exact_or_partial_title(todos: Todo
     await todos.change(ChangeTodo(deploy.id, TodoAction.COMPLETE))
     with pytest.raises(NotFound):  # only open todos
         await todos.find("deploy")
+
+
+async def test_m4_d12_top3_pins_show_first_on_their_day(todos: Todos) -> None:
+    a = await todos.add("A")
+    b = await todos.add("B")
+    c = await todos.add("C")
+    old = await todos.add("Old")
+    await todos.commands.pin([old.id], TODAY)
+
+    changes = await todos.commands.pin([c.id, a.id, "missing"], TODAY)
+
+    assert changes.skipped == ["missing"]
+    view = await todos.list(TodoListView.TODAY)
+    assert [(t.title, t.top3_rank) for t in view] == [
+        ("C", 1),
+        ("A", 2),
+        ("B", None),
+        ("Old", None),
+    ]
+    assert b.top3_rank is None
+    await todos.commands.pin([a.id], TODAY + timedelta(days=1))  # another day: no mark today
+    assert [t.top3_rank for t in await todos.list(TodoListView.TODAY)][:2] == [1, None]

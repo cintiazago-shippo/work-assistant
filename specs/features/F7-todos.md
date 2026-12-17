@@ -68,7 +68,15 @@ Deliberately **not** a project manager (that's Tasks).
 - **Facade** `TODO_COMMANDS` (S4.2), used when the daily review closes the day:
   `reschedule(ids, due)` (not before today), `drop(ids)` (open todos only; others are
   skipped and reported), `add(title, due, priority)` (the title as typed, no quick-add parsing; the day coach's
-  *Add*, S4.3).
+  *Add*, S4.3), `pin(ids, day)` (S4.4: open todos, at most 3, in order; unpins that day's
+  others).
+- **Top 3** (S4.4, M4-D12): closing a day pins its top-3 todos on the next work day
+  (`pinned_on`, `pin_rank` 1–3). On that day's **Today** list they come first, in top-3 order,
+  with a **Top 3** mark (`top3_rank` in the API, null on other days and views). The pin is
+  cleared when the todo is done, dropped or rescheduled.
+- **TOD-FR-06 bulk carry-over (S4.4)**: the start-of-day panel lists overdue todos with
+  checkboxes (due on the previous work day ticked, older unticked) and moves the ticked ones to
+  today when I start the day (F1 DSH-FR-07).
 
 ## Non-functional
 - TOD-NFR-01: Add/check feels instant (optimistic UI, < 50 ms perceived).
