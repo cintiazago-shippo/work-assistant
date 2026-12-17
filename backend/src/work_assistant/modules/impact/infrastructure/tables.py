@@ -64,6 +64,10 @@ deliveries = Table(
     Column("rating_run_at", DateTime(timezone=True), nullable=True),
     Column("rating_cost_usd", Float, nullable=False, server_default="0"),
     Column("rating_error", String(300), nullable=True),
+    # S3.5.4 — my curation
+    Column("pinned", Boolean, nullable=False, server_default="false"),
+    Column("hidden", Boolean, nullable=False, server_default="false"),
+    Column("note", String(300), nullable=True),
     Column("version", Integer, nullable=False),
     UniqueConstraint("source", "external_id", name="uq_deliveries_source_external_id"),
     Index("ix_deliveries_merged_at", "merged_at"),

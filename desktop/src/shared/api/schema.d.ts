@@ -363,6 +363,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact/deliveries/{item_id}/curation': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Put Curation
+     * @description Pin, hide or note a delivery (IMP-FR-14); fields left out don't change.
+     */
+    put: operations['curateDelivery']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/impact/deliveries/{item_id}/level': {
     parameters: {
       query?: never
@@ -395,6 +415,27 @@ export interface paths {
      * @description What each level means: the same words in the app, the deck and the rater's prompt.
      */
     get: operations['listComplexityLevels']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/report': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Report
+     * @description The page in one call (IMP-NFR-02): deliveries (a ticket with its PRs, or a PR with
+     *     no ticket), complexity and weighted delivery, groups by epic, reviews by author.
+     */
+    get: operations['getImpactReport']
     put?: never
     post?: never
     delete?: never
@@ -2644,6 +2685,51 @@ export interface components {
       /** Went Well */
       went_well: string
     }
+    /** ImpactComplexity */
+    ImpactComplexity: {
+      /** Deliveries */
+      deliveries: number
+      /** Previous Deliveries */
+      previous_deliveries: number | null
+      /** Previous Weighted */
+      previous_weighted: number | null
+      prs: components['schemas']['ImpactLevelCounts']
+      tickets: components['schemas']['ImpactLevelCounts']
+      /** Unrated */
+      unrated: number
+      /** Weighted */
+      weighted: number
+    }
+    /** ImpactCuratedResponse */
+    ImpactCuratedResponse: {
+      /** Hidden */
+      hidden: boolean
+      /** Id */
+      id: string
+      /** Note */
+      note: string | null
+      /** Pinned */
+      pinned: boolean
+      /** Version */
+      version: number
+    }
+    /** ImpactCurationRequest */
+    ImpactCurationRequest: {
+      /** Hidden */
+      hidden?: boolean | null
+      /**
+       * Note
+       * @description Empty clears it; at most 280 characters
+       */
+      note?: string | null
+      /** Pinned */
+      pinned?: boolean | null
+      /**
+       * Version
+       * @description The delivery's version (412 if stale)
+       */
+      version?: number | null
+    }
     /** ImpactDeliveryResponse */
     ImpactDeliveryResponse: {
       /** Additions */
@@ -2691,6 +2777,32 @@ export interface components {
       /** Version */
       version: number
     }
+    /** ImpactEpicGroup */
+    ImpactEpicGroup: {
+      /** Delivery Ids */
+      delivery_ids: string[]
+      /** Header Id */
+      header_id: string | null
+      /** Key */
+      key: string
+      /**
+       * Kind
+       * @description epic | project | repo
+       */
+      kind: string
+      /** Prs */
+      prs: number
+      /** Repos */
+      repos: string[]
+      /** Tickets */
+      tickets: number
+      /** Title */
+      title: string
+      /** Url */
+      url: string | null
+      /** Weighted */
+      weighted: number
+    }
     /** ImpactImportStatusResponse */
     ImpactImportStatusResponse: {
       /** Backfilled */
@@ -2714,6 +2826,19 @@ export interface components {
       step: string | null
       /** Tickets */
       tickets: number
+    }
+    /** ImpactLevelCounts */
+    ImpactLevelCounts: {
+      /** High */
+      high: number
+      /** Low */
+      low: number
+      /** Medium */
+      medium: number
+      /** Unrated */
+      unrated: number
+      /** Very High */
+      very_high: number
     }
     /** ImpactLevelResponse */
     ImpactLevelResponse: {
@@ -2777,6 +2902,31 @@ export interface components {
       /** Tickets Done */
       tickets_done: number
     }
+    /** ImpactPrRow */
+    ImpactPrRow: {
+      /** Additions */
+      additions: number
+      /** Deletions */
+      deletions: number
+      /** External Id */
+      external_id: string
+      /** Id */
+      id: string
+      /**
+       * Merged At
+       * Format: date-time
+       */
+      merged_at: string
+      rating: components['schemas']['ImpactRating']
+      /** Repo */
+      repo: string
+      /** Title */
+      title: string
+      /** Url */
+      url: string
+      /** Version */
+      version: number
+    }
     /** ImpactRatedResponse */
     ImpactRatedResponse: {
       /** Id */
@@ -2821,6 +2971,93 @@ export interface components {
       /** Waiting */
       waiting: number
     }
+    /**
+     * ImpactReportDelivery
+     * @description A ticket with its PRs, or a PR with no ticket (M3.5-D20).
+     */
+    ImpactReportDelivery: {
+      /** Additions */
+      additions: number
+      /** Cycle Time S */
+      cycle_time_s: number | null
+      /** Deletions */
+      deletions: number
+      /**
+       * Done At
+       * Format: date-time
+       */
+      done_at: string
+      /** Files */
+      files: number
+      /** Group Key */
+      group_key: string
+      /**
+       * Group Kind
+       * @description epic | project | repo
+       */
+      group_kind: string
+      /** Hidden */
+      hidden: boolean
+      /** Id */
+      id: string
+      /** Is Epic */
+      is_epic: boolean
+      /** Issue Type */
+      issue_type: string | null
+      /**
+       * Kind
+       * @description ticket | pr
+       */
+      kind: string
+      /** Note */
+      note: string | null
+      /** Pinned */
+      pinned: boolean
+      /** Points */
+      points: number | null
+      /** Prs */
+      prs: components['schemas']['ImpactPrRow'][]
+      rating: components['schemas']['ImpactRating']
+      /** Ref */
+      ref: string
+      /** Repos */
+      repos: string[]
+      /** Review Comments */
+      review_comments: number
+      /** Review Rounds */
+      review_rounds: number
+      /** Reviewers */
+      reviewers: string[]
+      /** Stacked */
+      stacked: boolean
+      task: components['schemas']['ImpactTaskRef'] | null
+      /** Test Files */
+      test_files: number
+      /** Title */
+      title: string
+      /** Url */
+      url: string
+      /** Version */
+      version: number
+    }
+    /** ImpactReportResponse */
+    ImpactReportResponse: {
+      complexity: components['schemas']['ImpactComplexity']
+      /** Deliveries */
+      deliveries: components['schemas']['ImpactReportDelivery'][]
+      /** Epics */
+      epics: components['schemas']['ImpactEpicGroup'][]
+      reviews: components['schemas']['ImpactReviewsSummary']
+    }
+    /** ImpactReviewee */
+    ImpactReviewee: {
+      /** Author */
+      author: string
+      /** Comments */
+      comments: number
+      /** Prs */
+      prs: number
+    }
     /** ImpactReviewResponse */
     ImpactReviewResponse: {
       /** Author */
@@ -2848,6 +3085,17 @@ export interface components {
       title: string
       /** Url */
       url: string
+    }
+    /** ImpactReviewsSummary */
+    ImpactReviewsSummary: {
+      /** By Author */
+      by_author: components['schemas']['ImpactReviewee'][]
+      /** Comments */
+      comments: number
+      /** Median First Response S */
+      median_first_response_s: number | null
+      /** Prs */
+      prs: number
     }
     /** ImpactSummaryResponse */
     ImpactSummaryResponse: {
@@ -4236,16 +4484,26 @@ export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
+export type SchemaImpactComplexity = components['schemas']['ImpactComplexity']
+export type SchemaImpactCuratedResponse = components['schemas']['ImpactCuratedResponse']
+export type SchemaImpactCurationRequest = components['schemas']['ImpactCurationRequest']
 export type SchemaImpactDeliveryResponse = components['schemas']['ImpactDeliveryResponse']
+export type SchemaImpactEpicGroup = components['schemas']['ImpactEpicGroup']
 export type SchemaImpactImportStatusResponse = components['schemas']['ImpactImportStatusResponse']
+export type SchemaImpactLevelCounts = components['schemas']['ImpactLevelCounts']
 export type SchemaImpactLevelResponse = components['schemas']['ImpactLevelResponse']
 export type SchemaImpactLinkedPr = components['schemas']['ImpactLinkedPr']
 export type SchemaImpactMyLevelRequest = components['schemas']['ImpactMyLevelRequest']
 export type SchemaImpactNumbersResponse = components['schemas']['ImpactNumbersResponse']
+export type SchemaImpactPrRow = components['schemas']['ImpactPrRow']
 export type SchemaImpactRatedResponse = components['schemas']['ImpactRatedResponse']
 export type SchemaImpactRating = components['schemas']['ImpactRating']
 export type SchemaImpactRatingProgress = components['schemas']['ImpactRatingProgress']
+export type SchemaImpactReportDelivery = components['schemas']['ImpactReportDelivery']
+export type SchemaImpactReportResponse = components['schemas']['ImpactReportResponse']
+export type SchemaImpactReviewee = components['schemas']['ImpactReviewee']
 export type SchemaImpactReviewResponse = components['schemas']['ImpactReviewResponse']
+export type SchemaImpactReviewsSummary = components['schemas']['ImpactReviewsSummary']
 export type SchemaImpactSummaryResponse = components['schemas']['ImpactSummaryResponse']
 export type SchemaImpactTaskRef = components['schemas']['ImpactTaskRef']
 export type SchemaImpactTicketResponse = components['schemas']['ImpactTicketResponse']
@@ -5027,6 +5285,42 @@ export interface operations {
       }
     }
   }
+  curateDelivery: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImpactCurationRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactCuratedResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   setMyLevel: {
     parameters: {
       query?: never
@@ -5079,6 +5373,45 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImpactLevelResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getImpactReport: {
+    parameters: {
+      query: {
+        compare?: boolean
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Compare with this period */
+        previous_from?: string | null
+        previous_to?: string | null
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactReportResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

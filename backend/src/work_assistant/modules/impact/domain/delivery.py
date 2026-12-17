@@ -1,5 +1,5 @@
 """What I delivered (F8 Domain): merged PRs (S3.5.1), Done tickets and their links (S3.5.2)
-and their complexity rating (S3.5.3); curation arrives in S3.5.4. Pure Python."""
+their complexity rating (S3.5.3) and my curation (S3.5.4). Pure Python."""
 
 import re
 from dataclasses import dataclass
@@ -7,6 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from work_assistant.modules.impact.domain.curation import Curation, DeliveryCurated
 from work_assistant.modules.impact.domain.metrics import Flow, Size
 from work_assistant.modules.impact.domain.rating import (
     ComplexityLevel,
@@ -107,9 +108,12 @@ class Delivery(AggregateRoot[DeliveryId]):
         jira_keys: tuple[str, ...] | None = None,
         ticket: TicketInfo | None = None,
         rating: Rating | None = None,
+        curation: Curation | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
+        #: Pinned, hidden, my note (S3.5.4).
+        self.curation = curation or Curation()
         #: How complex it was (S3.5.3); empty until the first rating run.
         self.rating = rating or Rating()
         #: PRs: the branch, and the real tickets its title / branch / body name; None until
@@ -325,5 +329,30 @@ class Delivery(AggregateRoot[DeliveryId]):
                 occurred_at=at,
                 level=level.value if level else None,
                 ai_level=ai.value if ai else None,
+            )
+        )
+
+    # ---------------------------------------------------------------------- curation
+
+    def curate(
+        self,
+        *,
+        pinned: bool | None = None,
+        hidden: bool | None = None,
+        note: str | None = None,
+        at: datetime,
+    ) -> None:
+        """Pin, hide or note it (IMP-FR-14); ``None`` keeps a field, an empty note clears it."""
+        new = self.curation.changed(pinned=pinned, hidden=hidden, note=note)
+        if new == self.curation:
+            return
+        self.curation = new
+        self._record(
+            DeliveryCurated(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                pinned=new.pinned,
+                hidden=new.hidden,
+                note=new.note,
             )
         )

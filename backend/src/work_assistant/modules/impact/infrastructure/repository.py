@@ -14,6 +14,7 @@ from work_assistant.modules.impact.application.ports import (
     RatingCounts,
     ReviewRepository,
 )
+from work_assistant.modules.impact.domain.curation import Curation
 from work_assistant.modules.impact.domain.delivery import (
     Delivery,
     DeliveryId,
@@ -213,6 +214,9 @@ def _delivery_columns(item: Delivery) -> dict[str, Any]:
         "epic_title": t.epic_title if t else None,
         "role": t.role.value if t else None,
         **_rating_columns(item.rating),
+        "pinned": item.curation.pinned,
+        "hidden": item.curation.hidden,
+        "note": item.curation.note,
         "version": item.version,
     }
 
@@ -285,6 +289,7 @@ def _delivery(row: RowMapping) -> Delivery:
         if row["source"] == DeliverySource.JIRA_ISSUE.value
         else None,
         rating=_rating(row),
+        curation=Curation(pinned=row["pinned"], hidden=row["hidden"], note=row["note"]),
         version=row["version"],
     )
 
