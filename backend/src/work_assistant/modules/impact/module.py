@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from sqlalchemy import MetaData
 
 from work_assistant.modules.impact.container import ImpactContainer
-from work_assistant.modules.impact.domain.delivery import DeliveryImported
+from work_assistant.modules.impact.domain.delivery import DeliveryImported, DeliveryLinked
 from work_assistant.modules.impact.domain.import_run import EVENT_TYPES as IMPORT_EVENT_TYPES
 from work_assistant.modules.impact.domain.review import ReviewRecorded
 from work_assistant.modules.impact.infrastructure.tables import metadata
@@ -36,6 +36,7 @@ class ImpactModule(Module[ImpactContainer]):
         return [
             build_router(
                 deliveries=container.deliveries(),
+                tickets=container.tickets(),
                 reviews=container.reviews(),
                 summary=container.summary(),
                 status=container.status(),
@@ -44,7 +45,7 @@ class ImpactModule(Module[ImpactContainer]):
         ]
 
     def event_types(self) -> Sequence[type[DomainEvent]]:
-        return (DeliveryImported, ReviewRecorded, *IMPORT_EVENT_TYPES)
+        return (DeliveryImported, DeliveryLinked, ReviewRecorded, *IMPORT_EVENT_TYPES)
 
     def jobs(self, container: ImpactContainer) -> Sequence[JobDefinition]:
         # The handler catches GitHub's errors itself and keeps what it has: no retries.

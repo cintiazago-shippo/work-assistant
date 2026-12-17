@@ -3,6 +3,8 @@ Tools answer ``{"data": …}`` like Atlassian's; none carry ``readOnlyHint`` (so
 relies on names, M2-D17). Calls are recorded in ``CALLS``."""
 
 import json
+import re
+from datetime import date, timedelta
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -49,6 +51,116 @@ OPEN = [
 ]
 
 
+def last_month(day: int) -> str:
+    """A day of last month (Jira's resolution time format), so fixtures stay in range."""
+    first = date.today().replace(day=1)
+    d = (first - timedelta(days=1)).replace(day=day)
+    return f"{d.isoformat()}T15:00-0300"
+
+
+def _done(
+    key: str,
+    summary: str,
+    issue_type: str,
+    resolved_day: int,
+    *,
+    assignee: str,
+    copilots: list[str],
+    mine: bool,
+    points: float | None = None,
+    parent: str | None = None,
+    epic_link: str | None = None,
+) -> dict[str, Any]:
+    custom: dict[str, Any] = {
+        "Copilot": {"id": "customfield_11380", "value": [{"displayName": c} for c in copilots]},
+        "Story point estimate": {"id": "customfield_10016", "value": points},
+    }
+    if epic_link:
+        custom["Epic Link"] = {"id": "customfield_10009", "value": epic_link}
+    fields: dict[str, Any] = {
+        "summary": summary,
+        "status": {"name": "Done", "statusCategory": {"name": "Done"}},
+        "assignee": {"displayName": assignee},
+        "priority": {"name": "High"},
+        "issuetype": {"name": issue_type},
+        "project": {"key": key.split("-", maxsplit=1)[0]},
+        "labels": [],
+        "updated": last_month(resolved_day),
+        "resolutiondate": last_month(resolved_day),
+        "customFields": custom,
+    }
+    if parent:
+        fields["parent"] = {"key": parent, "fields": {"summary": "Royal Mail webhooks"}}
+    return {"key": key, "fields": fields, "_mine": mine}
+
+
+ME = "Cintia Oliveira Zago"
+#: Done last month (S3.5.2): mine as assignee, as Copilot (an Epic too), and one by someone
+#: else that only a PR of mine mentions.
+DONE = [
+    _done("ATP-9000", "Royal Mail webhooks", "Epic", 20, assignee="Ana", copilots=[ME], mine=True),
+    _done(
+        "ATP-9001",
+        "Parse Royal Mail events",
+        "Task",
+        12,
+        assignee=ME,
+        copilots=[],
+        mine=True,
+        points=3,
+        epic_link="ATP-9000",
+    ),
+    _done(
+        "ATP-9002",
+        "Retry webhook deliveries",
+        "Story",
+        15,
+        assignee="Ana",
+        copilots=[ME],
+        mine=True,
+        parent="ATP-9000",
+    ),
+    _done(
+        "CET-77",
+        "Zone rates in the rating service",
+        "Task",
+        13,
+        assignee="Bob",
+        copilots=[],
+        mine=False,
+    ),
+]
+
+
+def _matching(jql: str) -> list[dict[str, Any]]:
+    """Enough JQL for the import's queries: ``key in (…)``, and the mine + resolved window."""
+    keys = re.search(r"key in \(([^)]*)\)", jql)
+    if keys:
+        wanted = {k.strip().strip('"') for k in keys.group(1).split(",")}
+        return [i for i in DONE if i["key"] in wanted]
+    start = re.search(r'resolved >= "([0-9-]+)"', jql)
+    end = re.search(r'resolved < "([0-9-]+)"', jql)
+    copilot = "cf[" in jql
+
+    def who(i: dict[str, Any]) -> bool:
+        f = i["fields"]
+        if copilot:
+            return any(c.get("displayName") == ME for c in f["customFields"]["Copilot"]["value"])
+        return bool(f["assignee"] and f["assignee"]["displayName"] == ME)
+
+    return [
+        i
+        for i in DONE
+        if who(i)
+        and (not start or i["fields"]["resolutiondate"][:10] >= start.group(1))
+        and (not end or i["fields"]["resolutiondate"][:10] < end.group(1))
+    ]
+
+
+def _public(issue: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in issue.items() if not k.startswith("_")}
+
+
 MANIFESTS_PAGE = """# Goals
 
 - List a partner's manifests for the last 30 days, newest first.
@@ -72,15 +184,30 @@ def atlassian_tools(state: FakeOAuthState) -> MCPServer:
     ) -> str:
         """Get a Jira issue."""
         CALLS.append(("getJiraIssue", {"cloudId": cloudId, "issueIdOrKey": issueIdOrKey}))
+        done = next((i for i in DONE if i["key"] == issueIdOrKey), None)
+        if done is not None:
+            return json.dumps({"data": _public(done)})
         if issueIdOrKey != "CET-88":
             raise ToolError(f"Issue does not exist or you do not have permission: {issueIdOrKey}")
         return json.dumps({"data": CET_88})
 
     @mcp.tool(name="searchJiraIssuesUsingJql")
-    def search(cloudId: str, jql: str, maxResults: int = 50, view: str = "compact") -> str:  # noqa: N803
+    def search(
+        cloudId: str,  # noqa: N803
+        jql: str,
+        maxResults: int = 50,  # noqa: N803
+        view: str = "compact",
+        nextPageToken: str | None = None,  # noqa: N803
+    ) -> str:
         """Search Jira."""
         CALLS.append(("searchJiraIssuesUsingJql", {"cloudId": cloudId, "jql": jql}))
-        return json.dumps({"data": {"isLast": True, "issues": OPEN}})
+        if "statusCategory = Done" in jql or "key in (" in jql:
+            issues = [_public(i) for i in _matching(jql)]
+        elif "reporter = currentUser()" in jql:  # where custom fields are looked for
+            issues = [_public(DONE[1])]
+        else:
+            issues = OPEN
+        return json.dumps({"data": {"isLast": True, "issues": issues}})
 
     @mcp.tool(name="getConfluenceContent")
     def get_confluence_content(

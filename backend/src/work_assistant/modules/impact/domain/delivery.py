@@ -1,6 +1,7 @@
 """What I delivered (F8 Domain). S3.5.1 fills GitHub PRs; Jira, links, rating and curation
 arrive in later slices. Pure Python."""
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -13,6 +14,7 @@ from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.domain.ids import EntityId
 
 MAX_TITLE = 300
+ISSUE_KEY = re.compile(r"^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$")
 
 
 class DeliveryId(EntityId):
@@ -21,6 +23,42 @@ class DeliveryId(EntityId):
 
 class DeliverySource(StrEnum):
     GITHUB_PR = "github_pr"
+    JIRA_ISSUE = "jira_issue"
+
+
+class TicketRole(StrEnum):
+    """How a ticket is mine (M3.5-D12)."""
+
+    ASSIGNEE = "assignee"
+    COPILOT = "copilot"
+    #: Someone else's, mentioned by a merged PR of mine.
+    VIA_PR = "via_pr"
+
+
+@dataclass(frozen=True, slots=True)
+class TicketInfo:
+    """A Jira ticket's fields at Done (S3.5.2)."""
+
+    issue_type: str
+    priority: str | None
+    points: float | None
+    project: str
+    #: The epic it belongs to; an Epic has none (it groups others, M3.5-D15).
+    epic_key: str | None
+    epic_title: str | None
+    role: TicketRole
+
+    @property
+    def is_epic(self) -> bool:
+        return self.issue_type.lower() == "epic"
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeliveryLinked(DomainEvent):
+    """A PR's ticket keys were read (S3.5.2)."""
+
+    event_type: ClassVar[str] = "Impact.DeliveryLinked"
+    jira_keys: tuple[str, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,9 +94,18 @@ class Delivery(AggregateRoot[DeliveryId]):
         size: Size,
         flow: Flow,
         imported_at: datetime,
+        head_ref: str | None = None,
+        jira_keys: tuple[str, ...] | None = None,
+        ticket: TicketInfo | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
+        #: PRs: the branch, and the real tickets its title / branch / body name; None until
+        #: read (PRs imported before S3.5.2 are read once more).
+        self.head_ref = head_ref
+        self.jira_keys = jira_keys
+        #: Tickets only.
+        self.ticket = ticket
         self.source = source
         self.external_id = external_id
         self.url = url
@@ -91,6 +138,8 @@ class Delivery(AggregateRoot[DeliveryId]):
         size: Size,
         flow: Flow,
         at: datetime,
+        head_ref: str | None = None,
+        jira_keys: tuple[str, ...] | None = None,
     ) -> "Delivery":
         if not external_id or "#" not in external_id:
             raise InvalidValue(f"{external_id!r} is not owner/repo#number")
@@ -113,6 +162,8 @@ class Delivery(AggregateRoot[DeliveryId]):
             size=size,
             flow=flow,
             imported_at=at,
+            head_ref=head_ref,
+            jira_keys=jira_keys,
         )
         item._record(
             DeliveryImported(
@@ -123,3 +174,57 @@ class Delivery(AggregateRoot[DeliveryId]):
             )
         )
         return item
+
+    @classmethod
+    def import_ticket(
+        cls,
+        *,
+        key: str,
+        url: str,
+        title: str,
+        opened_at: datetime,
+        resolved_at: datetime,
+        assignee: str,
+        ticket: TicketInfo,
+        at: datetime,
+    ) -> "Delivery":
+        """A Jira ticket that reached Done; ``merged_at`` holds its resolution time."""
+        if not ISSUE_KEY.match(key):
+            raise InvalidValue(f"{key!r} is not a Jira key")
+        item = cls(
+            DeliveryId.new(),
+            source=DeliverySource.JIRA_ISSUE,
+            external_id=key,
+            url=url,
+            title=" ".join(title.split())[:MAX_TITLE] or key,
+            repo="",
+            author=assignee,
+            opened_at=min(opened_at, resolved_at),
+            merged_at=resolved_at,
+            first_commit_at=None,
+            base="",
+            stacked=False,
+            size=Size(),
+            flow=Flow(),
+            imported_at=at,
+            ticket=ticket,
+        )
+        item._record(
+            DeliveryImported(
+                aggregate_id=str(item.id), occurred_at=at, source=item.source.value, external_id=key
+            )
+        )
+        return item
+
+    @property
+    def resolved_at(self) -> datetime:
+        return self.merged_at
+
+    def link(self, head_ref: str, keys: tuple[str, ...], at: datetime) -> None:
+        """A PR's ticket keys, read once (S3.5.2)."""
+        if self.source is not DeliverySource.GITHUB_PR:
+            raise InvalidValue("only PRs link to tickets by key")
+        if (self.head_ref, self.jira_keys) == (head_ref, keys):
+            return
+        self.head_ref, self.jira_keys = head_ref, keys
+        self._record(DeliveryLinked(aggregate_id=str(self.id), occurred_at=at, jira_keys=keys))

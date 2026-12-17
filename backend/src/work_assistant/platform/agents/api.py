@@ -4,9 +4,11 @@ Modules start runs for their items (Tasks → implementer, Reviews → pr-review
 ``AGENT_RUNS`` and react to ``Agents.*`` events.
 """
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from work_assistant.platform.agents.application.use_cases import (
+    OwnerRuns,
     RunView,
     SendMessage,
     StartRun,
@@ -27,12 +29,15 @@ __all__ = [
     "AGENT_MESSAGE",
     "AGENT_RUN",
     "AGENT_RUNS",
+    "AGENT_RUN_COSTS",
     "AgentCancel",
     "AgentDiscard",
     "AgentMessage",
     "AgentRun",
+    "AgentRunCosts",
     "AgentRuns",
     "ApprovalRequested",
+    "OwnerRuns",
     "RepoRef",
     "RunDocument",
     "RunFinished",
@@ -87,3 +92,12 @@ class AgentDiscard(Protocol):
 
 
 AGENT_DISCARD = FacadeKey[AgentDiscard]("agents.discard_workspace")
+
+
+class AgentRunCosts(Protocol):
+    async def __call__(self, module: str, owner_ids: Sequence[str]) -> list[OwnerRuns]:
+        """Runs and their cost per owner id of ``module`` (S3.5.2). Read-only."""
+        ...
+
+
+AGENT_RUN_COSTS = FacadeKey[AgentRunCosts]("agents.run_costs")

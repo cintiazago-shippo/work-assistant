@@ -18,7 +18,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from tests.conftest import TEST_TOKEN
 from tests.integration.platform.test_agent_runs import make_settings
-from tests.support.fake_atlassian import CALLS, running_fake_atlassian
+from tests.support.fake_atlassian import CALLS, last_month, running_fake_atlassian
 from tests.support.fake_oauth_mcp import FakeOAuthState, free_port
 from tests.unit.platform.agents.test_claude_access import MemoryKeyring
 from work_assistant.platform.integrations.api import (
@@ -175,6 +175,30 @@ async def test_the_jira_gateway(client: httpx.AsyncClient, served: tuple[FastAPI
         name == "searchJiraIssuesUsingJql" and "currentUser()" in args["jql"]
         for name, args in CALLS
     )
+
+
+async def test_s3_5_2_jira_fields_and_done_search(
+    client: httpx.AsyncClient, served: tuple[FastAPI, str]
+) -> None:
+    jira: JiraGateway = facades(served).get(JIRA)
+    await connected(client)
+    fields = await jira.fields()
+    assert (fields.copilot, fields.points) == ("customfield_11380", "customfield_10016")
+
+    window = f'AND statusCategory = Done AND resolved >= "{last_month(1)[:10]}"'
+    found = await jira.search(f"assignee = currentUser() {window}")
+    found += await jira.search(f"cf[11380] = currentUser() {window}")
+    by_key = {i.key: i for i in found}
+    assert set(by_key) == {"ATP-9000", "ATP-9001", "ATP-9002"}
+    task = by_key["ATP-9001"]
+    assert (task.points, task.epic_link, task.copilots) == (3.0, "ATP-9000", ())
+    assert task.resolved_at is not None
+    story = by_key["ATP-9002"]
+    assert (story.parent_key, story.copilots) == ("ATP-9000", ("Cintia Oliveira Zago",))
+    assert [i.key for i in await jira.search('key in ("CET-77") AND statusCategory = Done')] == [
+        "CET-77"
+    ]
+    assert all(name != "executeWrite" for name, _ in CALLS)
 
 
 async def test_m2_d17_runs_read_but_cannot_write_through_the_proxy(

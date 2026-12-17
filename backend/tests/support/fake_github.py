@@ -185,6 +185,7 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
                     "repo": {"default_branch": p.get("default_branch", "main")},
                 },
                 "head": {"ref": p["head"], "sha": f"sha{number}"},
+                "body": p.get("body", ""),
                 "updated_at": "2026-12-16T12:00:00Z",
             }
         )

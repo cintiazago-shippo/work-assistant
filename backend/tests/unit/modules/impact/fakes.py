@@ -7,11 +7,14 @@ from types import TracebackType
 from typing import Self
 
 from work_assistant.modules.impact.application.ports import (
+    AppTask,
     GitHubUnavailable,
+    JiraUnavailable,
     PrDetail,
     PrRef,
+    Ticket,
 )
-from work_assistant.modules.impact.domain.delivery import Delivery
+from work_assistant.modules.impact.domain.delivery import Delivery, DeliverySource
 from work_assistant.modules.impact.domain.import_run import ImportRun
 from work_assistant.modules.impact.domain.review import ReviewDone
 from work_assistant.shared_kernel.domain.errors import NotFound
@@ -35,11 +38,38 @@ class Deliveries:
         self._s.deliveries[item.external_id] = item
         self._s.events += item.pull_events()
 
+    async def save(self, item: Delivery) -> None:
+        self._s.events += item.pull_events()
+
     async def known(self, external_ids: Sequence[str]) -> set[str]:
         return {i for i in external_ids if i in self._s.deliveries}
 
+    async def by_external_ids(self, external_ids: Sequence[str]) -> dict[str, Delivery]:
+        return {i: self._s.deliveries[i] for i in external_ids if i in self._s.deliveries}
+
+    async def unlinked_prs(self, limit: int) -> list[Delivery]:
+        found = [
+            d
+            for d in self._s.deliveries.values()
+            if d.source is DeliverySource.GITHUB_PR and d.jira_keys is None
+        ]
+        return sorted(found, key=lambda d: d.merged_at)[:limit]
+
+    async def prs_for_keys(self, keys: Sequence[str]) -> list[Delivery]:
+        return [d for d in self._s.deliveries.values() if set(d.jira_keys or ()) & set(keys)]
+
     async def merged_between(self, start: datetime, end: datetime) -> list[Delivery]:
-        found = [d for d in self._s.deliveries.values() if start <= d.merged_at < end]
+        return self._between(DeliverySource.GITHUB_PR, start, end)
+
+    async def resolved_between(self, start: datetime, end: datetime) -> list[Delivery]:
+        return self._between(DeliverySource.JIRA_ISSUE, start, end)
+
+    def _between(self, source: DeliverySource, start: datetime, end: datetime) -> list[Delivery]:
+        found = [
+            d
+            for d in self._s.deliveries.values()
+            if d.source is source and start <= d.merged_at < end
+        ]
         return sorted(found, key=lambda d: d.merged_at, reverse=True)
 
 
@@ -133,3 +163,49 @@ class FakeGitHub:
 
     async def review_detail(self, ref: PrRef) -> PrDetail:
         return await self.merged_detail(ref)
+
+    #: Branch and body of PRs imported earlier (S3.5.2), by number.
+    texts: dict[int, tuple[str, str]] = field(default_factory=dict)
+    text_calls: list[int] = field(default_factory=list)
+
+    async def pr_text(self, owner: str, repo: str, number: int) -> tuple[str, str]:
+        self.text_calls.append(number)
+        return self.texts.get(number, ("", ""))
+
+
+@dataclass
+class FakeJira:
+    #: role ("assignee" | "copilot") → tickets
+    mine: dict[str, list[Ticket]] = field(default_factory=dict)
+    others: list[Ticket] = field(default_factory=list)
+    unavailable: bool = False
+    lookups: list[str] = field(default_factory=list)
+
+    def _check(self) -> None:
+        if self.unavailable:
+            raise JiraUnavailable("connect Atlassian in Settings → Integrations")
+
+    def _all(self) -> list[Ticket]:
+        return [t for ts in self.mine.values() for t in ts] + self.others
+
+    async def done_by_me(self, first: date, last: date, *, as_copilot: bool) -> list[Ticket]:
+        self._check()
+        found = self.mine.get("copilot" if as_copilot else "assignee", [])
+        return [t for t in found if t.resolved_at and first <= t.resolved_at.date() <= last]
+
+    async def existing(self, keys: Sequence[str]) -> list[Ticket]:
+        self._check()
+        return [t for t in self._all() if t.key in keys]
+
+    async def issue(self, key: str) -> Ticket | None:
+        self._check()
+        self.lookups.append(key)
+        return next((t for t in self._all() if t.key == key), None)
+
+
+@dataclass
+class FakeApp:
+    tasks: list[AppTask] = field(default_factory=list)
+
+    async def tasks_done(self, start: datetime, end: datetime) -> list[AppTask]:
+        return [t for t in self.tasks if start <= t.done_at < end]

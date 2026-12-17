@@ -68,6 +68,20 @@ class SqlRunRepository:
             raise ConcurrencyConflict(f"run {run.id} was changed concurrently")
         run.version += 1
 
+    async def costs_by_owner(
+        self, module: str, owner_ids: Sequence[str]
+    ) -> dict[str, tuple[int, float]]:
+        if not owner_ids:
+            return {}
+        owner_id = runs.c.owner["id"].astext
+        query = (
+            select(owner_id, func.count(), func.coalesce(func.sum(runs.c.cost_usd), 0.0))
+            .where(runs.c.owner["module"].astext == module, owner_id.in_(list(owner_ids)))
+            .group_by(owner_id)
+        )
+        rows = (await self._session.execute(query)).all()
+        return {str(r[0]): (int(r[1]), float(r[2])) for r in rows}
+
     async def page(self, statuses: Sequence[RunStatus], page: PageRequest) -> Page[AgentRun]:
         query = select(runs)
         if statuses:

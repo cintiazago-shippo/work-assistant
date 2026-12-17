@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from work_assistant.modules.tasks.application.done import pr_refs
 from work_assistant.modules.tasks.domain.task import (
     JiraSnapshot,
     OutcomeAdded,
@@ -134,3 +135,30 @@ def test_tsk_fr_07_outcomes_are_added_once_and_removed() -> None:
 def test_an_outcome_needs_an_http_link_or_text(url: str | None, content: str | None) -> None:
     with pytest.raises(InvalidValue):
         task().add_outcome(kind=OutcomeKind.OTHER, title="x", url=url, content_md=content, at=LATER)
+
+
+def test_s3_5_2_done_at_follows_the_status() -> None:
+    item = task()
+    assert item.done_at is None
+    item.move_to(TaskStatus.DONE, LATER)
+    assert item.done_at == LATER
+    item.move_to(TaskStatus.IN_PROGRESS, LATER + timedelta(hours=1))
+    assert item.done_at is None
+
+
+def test_s3_5_2_pr_refs_from_outcomes() -> None:
+    item = task()
+    item.add_outcome(
+        kind=OutcomeKind.PULL_REQUEST,
+        title="PR",
+        at=LATER,
+        url="https://github.com/goshippo/rating/pull/233",
+    )
+    item.add_outcome(kind=OutcomeKind.DOCUMENT, title="Doc", at=LATER, url="https://x.dev/doc")
+    item.add_outcome(
+        kind=OutcomeKind.PULL_REQUEST,
+        title="Same PR",
+        at=LATER,
+        url="https://github.com/goshippo/rating/pull/233/files",
+    )
+    assert pr_refs(item) == ("goshippo/rating#233",)

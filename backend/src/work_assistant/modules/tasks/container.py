@@ -13,6 +13,7 @@ from work_assistant.modules.tasks.application.context import (
     RemoveContextHandler,
     RunContextBuilder,
 )
+from work_assistant.modules.tasks.application.done import TasksDoneHandler
 from work_assistant.modules.tasks.application.steps import StepsService
 from work_assistant.modules.tasks.application.sync import PrSyncService
 from work_assistant.modules.tasks.application.use_cases import (
@@ -124,3 +125,5 @@ class TasksContainer(containers.DeclarativeContainer):
     approve_plan = providers.Factory(
         ApprovePlanHandler, uow=unit_of_work.provider, clock=core.clock
     )
+    # Impact reads tasks done in a period (S3.5.2).
+    tasks_done = providers.Singleton(TasksDoneHandler, uow=unit_of_work.provider)

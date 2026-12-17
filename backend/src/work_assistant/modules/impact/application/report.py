@@ -1,12 +1,12 @@
 """What the Impact page reads (F8 IMP-FR-11, 12, 17; S3.5.1 subset). Read only."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from statistics import median
 
 from work_assistant.modules.impact.application.importer import ImportGitHubHandler
-from work_assistant.modules.impact.application.ports import ImpactUnitOfWork
+from work_assistant.modules.impact.application.ports import AppReader, AppTask, ImpactUnitOfWork
 from work_assistant.modules.impact.domain.delivery import Delivery
 from work_assistant.modules.impact.domain.review import ReviewDone
 from work_assistant.shared_kernel.application.ports import Clock
@@ -52,9 +52,11 @@ class DeliveryView:
     review_rounds: int
     review_comments: int
     reviewers: list[str]
+    jira_keys: list[str] = field(default_factory=list)
+    task: "TaskRef | None" = None
 
     @staticmethod
-    def of(d: Delivery) -> "DeliveryView":
+    def of(d: Delivery, task: "TaskRef | None" = None) -> "DeliveryView":
         return DeliveryView(
             id=str(d.id),
             external_id=d.external_id,
@@ -72,7 +74,45 @@ class DeliveryView:
             review_rounds=d.flow.review_rounds,
             review_comments=d.flow.review_comments,
             reviewers=list(d.flow.reviewers),
+            jira_keys=list(d.jira_keys or ()),
+            task=task,
         )
+
+
+@dataclass(frozen=True)
+class TaskRef:
+    """A task in the app, done (S3.5.2)."""
+
+    id: str
+    title: str
+
+
+@dataclass(frozen=True)
+class LinkedPr:
+    external_id: str
+    title: str
+    url: str
+    additions: int
+    deletions: int
+
+
+@dataclass(frozen=True)
+class TicketView:
+    id: str
+    key: str
+    url: str
+    title: str
+    issue_type: str
+    priority: str | None
+    points: float | None
+    project: str
+    epic_key: str | None
+    epic_title: str | None
+    #: assignee | copilot | via_pr (M3.5-D12)
+    role: str
+    resolved_at: datetime
+    prs: list[LinkedPr]
+    task: TaskRef | None
 
 
 @dataclass(frozen=True)
@@ -118,6 +158,10 @@ class Numbers:
     tests_pct: int | None
     median_cycle_time_s: int | None
     median_review_rounds: float | None
+    tickets_done: int = 0
+    tasks_done: int = 0
+    agent_runs: int = 0
+    agent_cost_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -142,9 +186,18 @@ class ImportStatus:
     reviews: int
     #: False until the first import finished.
     backfilled: bool
+    tickets: int = 0
+    #: Why the last run couldn't read Jira (GitHub still imported).
+    jira_error: str | None = None
 
 
-def numbers(deliveries: list[Delivery], reviews: list[ReviewDone]) -> Numbers:
+def numbers(
+    deliveries: list[Delivery],
+    reviews: list[ReviewDone],
+    tickets: list[Delivery] | None = None,
+    tasks: list[AppTask] | None = None,
+) -> Numbers:
+    tasks = tasks or []
     files = sum(d.size.files for d in deliveries)
     cycle = [d.flow.cycle_time_s for d in deliveries if d.flow.cycle_time_s is not None]
     return Numbers(
@@ -161,13 +214,22 @@ def numbers(deliveries: list[Delivery], reviews: list[ReviewDone]) -> Numbers:
         median_review_rounds=float(median(d.flow.review_rounds for d in deliveries))
         if deliveries
         else None,
+        tickets_done=len(tickets or []),
+        tasks_done=len(tasks),
+        agent_runs=sum(t.agent_runs for t in tasks),
+        agent_cost_usd=round(sum(t.agent_cost_usd for t in tasks), 2),
     )
 
 
+#: A ticket's or PR's task is looked for among tasks done this long around the period.
+TASK_MARGIN = timedelta(days=60)
+
+
 class _Reader:
-    def __init__(self, *, uow: UowFactory, clock: Clock) -> None:
+    def __init__(self, *, uow: UowFactory, clock: Clock, app: AppReader) -> None:
         self._uow = uow
         self._clock = clock
+        self._app = app
 
     def _range(self, period: Period) -> tuple[datetime, datetime]:
         tz = self._clock.user_timezone()
@@ -183,10 +245,71 @@ class _Reader:
         async with self._uow() as uow:
             return await uow.reviews.reviewed_between(*self._range(period))
 
+    async def _tickets(self, period: Period) -> list[Delivery]:
+        async with self._uow() as uow:
+            return await uow.deliveries.resolved_between(*self._range(period))
+
+    async def _tasks(self, period: Period, *, margin: timedelta = timedelta(0)) -> list[AppTask]:
+        start, end = self._range(period)
+        return await self._app.tasks_done(start - margin, end + margin)
+
+
+def _task_for(
+    tasks: list[AppTask], *, pr: str | None = None, key: str | None = None
+) -> TaskRef | None:
+    for t in tasks:
+        if (pr and pr in t.prs) or (key and t.jira_key == key):
+            return TaskRef(t.id, t.title)
+    return None
+
 
 class ListDeliveriesHandler(_Reader):
     async def __call__(self, period: Period) -> list[DeliveryView]:
-        return [DeliveryView.of(d) for d in await self._deliveries(period)]
+        tasks = await self._tasks(period, margin=TASK_MARGIN)
+        return [
+            DeliveryView.of(d, _task_for(tasks, pr=d.external_id))
+            for d in await self._deliveries(period)
+        ]
+
+
+class ListTicketsHandler(_Reader):
+    """Tickets resolved in the period with their PRs and task (IMP-FR-02)."""
+
+    async def __call__(self, period: Period) -> list[TicketView]:
+        tickets = await self._tickets(period)
+        async with self._uow() as uow:
+            prs = await uow.deliveries.prs_for_keys([t.external_id for t in tickets])
+        tasks = await self._tasks(period, margin=TASK_MARGIN)
+        found: list[TicketView] = []
+        for t in tickets:
+            info = t.ticket
+            assert info is not None  # noqa: S101 - tickets have their info
+            linked = [p for p in prs if t.external_id in (p.jira_keys or ())]
+            task = _task_for(tasks, key=t.external_id) or next(
+                (r for p in linked if (r := _task_for(tasks, pr=p.external_id))), None
+            )
+            found.append(
+                TicketView(
+                    id=str(t.id),
+                    key=t.external_id,
+                    url=t.url,
+                    title=t.title,
+                    issue_type=info.issue_type,
+                    priority=info.priority,
+                    points=info.points,
+                    project=info.project,
+                    epic_key=info.epic_key,
+                    epic_title=info.epic_title,
+                    role=info.role.value,
+                    resolved_at=t.resolved_at,
+                    prs=[
+                        LinkedPr(p.external_id, p.title, p.url, p.size.additions, p.size.deletions)
+                        for p in linked
+                    ],
+                    task=task,
+                )
+            )
+        return found
 
 
 class ListReviewsHandler(_Reader):
@@ -200,7 +323,7 @@ class SummaryHandler(_Reader):
     async def __call__(
         self, period: Period, *, compare: bool = True, previous: Period | None = None
     ) -> Summary:
-        current = numbers(await self._deliveries(period), await self._reviews(period))
+        current = await self._numbers(period)
         if not compare:
             return Summary(period.first, period.last, current)
         before = previous or period.previous()
@@ -210,7 +333,15 @@ class SummaryHandler(_Reader):
             current,
             before.first,
             before.last,
-            numbers(await self._deliveries(before), await self._reviews(before)),
+            await self._numbers(before),
+        )
+
+    async def _numbers(self, period: Period) -> Numbers:
+        return numbers(
+            await self._deliveries(period),
+            await self._reviews(period),
+            await self._tickets(period),
+            await self._tasks(period),
         )
 
 
@@ -232,6 +363,8 @@ class ImportStatusHandler:
             prs=run.prs if run else 0,
             reviews=run.reviews if run else 0,
             backfilled=bool(run and run.backfilled),
+            tickets=run.tickets if run else 0,
+            jira_error=run.jira_error if run else None,
         )
 
 

@@ -322,6 +322,22 @@ class ListRunsHandler(_Handler):
         return Page([RunView.of(r) for r in runs.items], runs.next_cursor)
 
 
+@dataclass(frozen=True)
+class OwnerRuns:
+    owner_id: str
+    runs: int
+    cost_usd: float
+
+
+class RunCostsHandler(_Handler):
+    """``AGENT_RUN_COSTS``: runs and cost per owner (Impact, S3.5.2). Read-only."""
+
+    async def __call__(self, module: str, owner_ids: Sequence[str]) -> list[OwnerRuns]:
+        async with self._uow() as uow:
+            found = await uow.runs.costs_by_owner(module, owner_ids)
+        return [OwnerRuns(owner, n, round(cost, 4)) for owner, (n, cost) in found.items()]
+
+
 class GetRunHandler(_Handler):
     async def __call__(self, run_id: str) -> RunView:
         async with self._uow() as uow:

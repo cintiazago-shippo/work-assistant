@@ -54,6 +54,8 @@ tasks = Table(
     Column("prs_sync_error", Text, nullable=True),
     Column("done_hint_dismissed", Boolean, nullable=False, server_default=text("false")),
     Column("cleaned_up_at", DateTime(timezone=True), nullable=True),
+    #: When it last moved to Done (S3.5.2).
+    Column("done_at", DateTime(timezone=True), nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

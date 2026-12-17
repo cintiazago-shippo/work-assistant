@@ -85,6 +85,7 @@ class RestGitHubGateway:
             changed_files=int(data.get("changed_files") or 0),
             default_branch=((data["base"].get("repo") or {}).get("default_branch") or ""),
             author_is_bot=_is_bot(data.get("user")),
+            body=str(data.get("body") or "")[:20_000],
         )
 
     async def review_requests(self) -> list[PullRequestSummary]:

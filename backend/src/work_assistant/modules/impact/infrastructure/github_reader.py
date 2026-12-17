@@ -70,7 +70,13 @@ class FacadeGitHubReader:
                 if v.submitted_at is not None
             ],
             comments=[PrComment(c.author, c.author_is_bot, c.kind) for c in comments],
+            head_ref=pr.head,
+            body=pr.body,
         )
+
+    async def pr_text(self, owner: str, repo: str, number: int) -> tuple[str, str]:
+        pr = await _guard(lambda: self._github.pull_request(owner, repo, number))
+        return pr.head, pr.body
 
     async def review_detail(self, ref: PrRef) -> PrDetail:
         gh, o, r, n = self._github, ref.owner, ref.repo, ref.number

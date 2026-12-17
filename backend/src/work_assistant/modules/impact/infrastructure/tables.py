@@ -2,6 +2,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     Index,
     Integer,
     String,
@@ -40,6 +41,17 @@ deliveries = Table(
     Column("review_comments", Integer, nullable=False),
     Column("reviewers", JSONB, nullable=False),
     Column("imported_at", DateTime(timezone=True), nullable=False),
+    # S3.5.2 — PRs: the branch and the tickets it names (NULL: not read yet)
+    Column("head_ref", String(255), nullable=True),
+    Column("jira_keys", JSONB(none_as_null=True), nullable=True),  # None → SQL NULL
+    # S3.5.2 — tickets (``merged_at`` holds the resolution time)
+    Column("issue_type", String(50), nullable=True),
+    Column("priority", String(50), nullable=True),
+    Column("points", Float, nullable=True),
+    Column("project", String(50), nullable=True),
+    Column("epic_key", String(50), nullable=True),
+    Column("epic_title", String(300), nullable=True),
+    Column("role", String(10), nullable=True),
     Column("version", Integer, nullable=False),
     UniqueConstraint("source", "external_id", name="uq_deliveries_source_external_id"),
     Index("ix_deliveries_merged_at", "merged_at"),
@@ -76,5 +88,8 @@ import_runs = Table(
     Column("retry_at", DateTime(timezone=True), nullable=True),
     Column("prs", Integer, nullable=False),
     Column("reviews", Integer, nullable=False),
+    Column("tickets", Integer, nullable=False, server_default="0"),
+    Column("jira_cursor", DateTime(timezone=True), nullable=True),
+    Column("jira_error", String(300), nullable=True),
     Column("version", Integer, nullable=False),
 )

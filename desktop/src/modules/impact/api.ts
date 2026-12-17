@@ -7,6 +7,7 @@ import type { PeriodRanges, Range } from './periods'
 
 export type Delivery = components['schemas']['ImpactDeliveryResponse']
 export type ReviewDone = components['schemas']['ImpactReviewResponse']
+export type JiraTicket = components['schemas']['ImpactTicketResponse']
 export type Summary = components['schemas']['ImpactSummaryResponse']
 export type Numbers = components['schemas']['ImpactNumbersResponse']
 export type ImportStatus = components['schemas']['ImpactImportStatusResponse']
@@ -16,6 +17,7 @@ export const impactKeys = {
   all: ['impact'] as const,
   deliveries: (r: Range) => ['impact', 'deliveries', r.from, r.to] as const,
   reviews: (r: Range) => ['impact', 'reviews', r.from, r.to] as const,
+  tickets: (r: Range) => ['impact', 'tickets', r.from, r.to] as const,
   summary: (p: PeriodRanges, compare: boolean) =>
     ['impact', 'summary', p.current.from, p.current.to, p.previous.from, compare] as const,
   status: ['impact', 'status'] as const,
@@ -27,6 +29,13 @@ export function useDeliveries(range: Range) {
   return useQuery({
     queryKey: impactKeys.deliveries(range),
     queryFn: () => unwrap(api().GET('/api/v1/impact/deliveries', { params: query(range) })),
+  })
+}
+
+export function useTickets(range: Range) {
+  return useQuery({
+    queryKey: impactKeys.tickets(range),
+    queryFn: () => unwrap(api().GET('/api/v1/impact/tickets', { params: query(range) })),
   })
 }
 

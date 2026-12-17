@@ -2148,6 +2148,13 @@
             "title": "Id",
             "type": "string"
           },
+          "jira_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Jira Keys",
+            "type": "array"
+          },
           "merged_at": {
             "format": "date-time",
             "title": "Merged At",
@@ -2181,6 +2188,16 @@
             "title": "Stacked",
             "type": "boolean"
           },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactTaskRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "test_files": {
             "title": "Test Files",
             "type": "integer"
@@ -2210,7 +2227,9 @@
           "cycle_time_s",
           "review_rounds",
           "review_comments",
-          "reviewers"
+          "reviewers",
+          "jira_keys",
+          "task"
         ],
         "title": "ImpactDeliveryResponse",
         "type": "object"
@@ -2220,6 +2239,17 @@
           "backfilled": {
             "title": "Backfilled",
             "type": "boolean"
+          },
+          "jira_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jira Error"
           },
           "last_error": {
             "anyOf": [
@@ -2278,6 +2308,10 @@
               }
             ],
             "title": "Step"
+          },
+          "tickets": {
+            "title": "Tickets",
+            "type": "integer"
           }
         },
         "required": [
@@ -2288,15 +2322,52 @@
           "retry_at",
           "prs",
           "reviews",
-          "backfilled"
+          "backfilled",
+          "tickets",
+          "jira_error"
         ],
         "title": "ImpactImportStatusResponse",
+        "type": "object"
+      },
+      "ImpactLinkedPr": {
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["external_id", "title", "url", "additions", "deletions"],
+        "title": "ImpactLinkedPr",
         "type": "object"
       },
       "ImpactNumbersResponse": {
         "properties": {
           "additions": {
             "title": "Additions",
+            "type": "integer"
+          },
+          "agent_cost_usd": {
+            "title": "Agent Cost Usd",
+            "type": "number"
+          },
+          "agent_runs": {
+            "title": "Agent Runs",
             "type": "integer"
           },
           "deletions": {
@@ -2341,6 +2412,10 @@
             "title": "Repos",
             "type": "integer"
           },
+          "tasks_done": {
+            "title": "Tasks Done",
+            "type": "integer"
+          },
           "tests_pct": {
             "anyOf": [
               {
@@ -2351,6 +2426,10 @@
               }
             ],
             "title": "Tests Pct"
+          },
+          "tickets_done": {
+            "title": "Tickets Done",
+            "type": "integer"
           }
         },
         "required": [
@@ -2362,7 +2441,11 @@
           "files",
           "tests_pct",
           "median_cycle_time_s",
-          "median_review_rounds"
+          "median_review_rounds",
+          "tickets_done",
+          "tasks_done",
+          "agent_runs",
+          "agent_cost_usd"
         ],
         "title": "ImpactNumbersResponse",
         "type": "object"
@@ -2486,6 +2569,137 @@
         },
         "required": ["first", "last", "numbers", "previous_first", "previous_last", "previous"],
         "title": "ImpactSummaryResponse",
+        "type": "object"
+      },
+      "ImpactTaskRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["id", "title"],
+        "title": "ImpactTaskRef",
+        "type": "object"
+      },
+      "ImpactTicketResponse": {
+        "properties": {
+          "epic_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epic Key"
+          },
+          "epic_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epic Title"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "issue_type": {
+            "title": "Issue Type",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "prs": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactLinkedPr"
+            },
+            "title": "Prs",
+            "type": "array"
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "title": "Resolved At",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactTaskRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "url",
+          "title",
+          "issue_type",
+          "priority",
+          "points",
+          "project",
+          "epic_key",
+          "epic_title",
+          "role",
+          "resolved_at",
+          "prs",
+          "task"
+        ],
+        "title": "ImpactTicketResponse",
         "type": "object"
       },
       "ImportCandidateResponse": {
@@ -7107,6 +7321,71 @@
           }
         },
         "summary": "Get Summary",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/tickets": {
+      "get": {
+        "description": "Jira tickets resolved in the period (mine as assignee or Copilot, or mentioned by my\nPRs), newest first, with their PRs and their task in the app (IMP-FR-02).",
+        "operationId": "listTickets",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImpactTicketResponse"
+                  },
+                  "title": "Response Listtickets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Tickets",
         "tags": ["impact"]
       }
     },

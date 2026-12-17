@@ -4,7 +4,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import RowMapping, insert, select, update
+from sqlalchemy import RowMapping, Text, cast, insert, select, update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.impact.application.ports import (
@@ -12,7 +13,13 @@ from work_assistant.modules.impact.application.ports import (
     ImportRunRepository,
     ReviewRepository,
 )
-from work_assistant.modules.impact.domain.delivery import Delivery, DeliveryId, DeliverySource
+from work_assistant.modules.impact.domain.delivery import (
+    Delivery,
+    DeliveryId,
+    DeliverySource,
+    TicketInfo,
+    TicketRole,
+)
 from work_assistant.modules.impact.domain.import_run import ImportRun, ImportRunId
 from work_assistant.modules.impact.domain.metrics import Flow, Size
 from work_assistant.modules.impact.domain.review import MyReviewing, ReviewDone, ReviewDoneId
@@ -33,32 +40,52 @@ class SqlDeliveryRepository(_Repo):
     async def add(self, item: Delivery) -> None:
         item.version = 1
         await self._session.execute(
-            insert(deliveries).values(
-                id=item.id.value,
-                source=item.source.value,
-                external_id=item.external_id,
-                url=item.url,
-                title=item.title,
-                repo=item.repo,
-                author=item.author,
-                opened_at=item.opened_at,
-                merged_at=item.merged_at,
-                first_commit_at=item.first_commit_at,
-                base=item.base,
-                stacked=item.stacked,
-                additions=item.size.additions,
-                deletions=item.size.deletions,
-                files=item.size.files,
-                test_files=item.size.test_files,
-                cycle_time_s=item.flow.cycle_time_s,
-                review_rounds=item.flow.review_rounds,
-                review_comments=item.flow.review_comments,
-                reviewers=list(item.flow.reviewers),
-                imported_at=item.imported_at,
-                version=item.version,
-            )
+            insert(deliveries).values(id=item.id.value, **_delivery_columns(item))
         )
         self._uow.track(item)
+
+    async def save(self, item: Delivery) -> None:
+        if not item.pending_events:
+            return
+        result = await self._session.execute(
+            update(deliveries)
+            .where(deliveries.c.id == item.id.value, deliveries.c.version == item.version)
+            .values(**{**_delivery_columns(item), "version": item.version + 1})
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            raise ConcurrencyConflict(f"delivery {item.external_id} was changed concurrently")
+        item.version += 1
+
+    async def by_external_ids(self, external_ids: Sequence[str]) -> dict[str, Delivery]:
+        if not external_ids:
+            return {}
+        query = select(deliveries).where(deliveries.c.external_id.in_(list(external_ids)))
+        found = [_delivery(r) for r in (await self._session.execute(query)).mappings()]
+        for item in found:
+            self._uow.track(item)
+        return {d.external_id: d for d in found}
+
+    async def unlinked_prs(self, limit: int) -> list[Delivery]:
+        query = (
+            select(deliveries)
+            .where(
+                deliveries.c.source == DeliverySource.GITHUB_PR.value,
+                deliveries.c.jira_keys.is_(None),
+            )
+            .order_by(deliveries.c.merged_at)
+            .limit(limit)
+        )
+        return [_delivery(r) for r in (await self._session.execute(query)).mappings()]
+
+    async def prs_for_keys(self, keys: Sequence[str]) -> list[Delivery]:
+        if not keys:
+            return []
+        query = (
+            select(deliveries)
+            .where(deliveries.c.jira_keys.op("?|")(cast(list(keys), ARRAY(Text))))
+            .order_by(deliveries.c.merged_at)
+        )
+        return [_delivery(r) for r in (await self._session.execute(query)).mappings()]
 
     async def known(self, external_ids: Sequence[str]) -> set[str]:
         if not external_ids:
@@ -69,12 +96,60 @@ class SqlDeliveryRepository(_Repo):
         return set((await self._session.execute(query)).scalars())
 
     async def merged_between(self, start: datetime, end: datetime) -> list[Delivery]:
+        return await self._between(DeliverySource.GITHUB_PR, start, end)
+
+    async def resolved_between(self, start: datetime, end: datetime) -> list[Delivery]:
+        return await self._between(DeliverySource.JIRA_ISSUE, start, end)
+
+    async def _between(
+        self, source: DeliverySource, start: datetime, end: datetime
+    ) -> list[Delivery]:
         query = (
             select(deliveries)
-            .where(deliveries.c.merged_at >= start, deliveries.c.merged_at < end)
+            .where(
+                deliveries.c.source == source.value,
+                deliveries.c.merged_at >= start,
+                deliveries.c.merged_at < end,
+            )
             .order_by(deliveries.c.merged_at.desc())
         )
         return [_delivery(r) for r in (await self._session.execute(query)).mappings()]
+
+
+def _delivery_columns(item: Delivery) -> dict[str, Any]:
+    t = item.ticket
+    return {
+        "source": item.source.value,
+        "external_id": item.external_id,
+        "url": item.url,
+        "title": item.title,
+        "repo": item.repo,
+        "author": item.author,
+        "opened_at": item.opened_at,
+        "merged_at": item.merged_at,
+        "first_commit_at": item.first_commit_at,
+        "base": item.base,
+        "stacked": item.stacked,
+        "additions": item.size.additions,
+        "deletions": item.size.deletions,
+        "files": item.size.files,
+        "test_files": item.size.test_files,
+        "cycle_time_s": item.flow.cycle_time_s,
+        "review_rounds": item.flow.review_rounds,
+        "review_comments": item.flow.review_comments,
+        "reviewers": list(item.flow.reviewers),
+        "imported_at": item.imported_at,
+        "head_ref": item.head_ref,
+        "jira_keys": None if item.jira_keys is None else list(item.jira_keys),
+        "issue_type": t.issue_type if t else None,
+        "priority": t.priority if t else None,
+        "points": t.points if t else None,
+        "project": t.project if t else None,
+        "epic_key": t.epic_key if t else None,
+        "epic_title": t.epic_title if t else None,
+        "role": t.role.value if t else None,
+        "version": item.version,
+    }
 
 
 def _delivery(row: RowMapping) -> Delivery:
@@ -99,6 +174,19 @@ def _delivery(row: RowMapping) -> Delivery:
             tuple(row["reviewers"]),
         ),
         imported_at=row["imported_at"],
+        head_ref=row["head_ref"],
+        jira_keys=None if row["jira_keys"] is None else tuple(row["jira_keys"]),
+        ticket=TicketInfo(
+            issue_type=row["issue_type"] or "",
+            priority=row["priority"],
+            points=row["points"],
+            project=row["project"] or "",
+            epic_key=row["epic_key"],
+            epic_title=row["epic_title"],
+            role=TicketRole(row["role"] or TicketRole.ASSIGNEE.value),
+        )
+        if row["source"] == DeliverySource.JIRA_ISSUE.value
+        else None,
         version=row["version"],
     )
 
@@ -191,6 +279,9 @@ class SqlImportRunRepository(_Repo):
             retry_at=row["retry_at"],
             prs=row["prs"],
             reviews=row["reviews"],
+            tickets=row["tickets"],
+            jira_cursor=row["jira_cursor"],
+            jira_error=row["jira_error"],
             version=row["version"],
         )
         self._uow.track(item)
@@ -224,6 +315,9 @@ def _run_columns(item: ImportRun) -> dict[str, Any]:
         "retry_at": item.retry_at,
         "prs": item.prs,
         "reviews": item.reviews,
+        "tickets": item.tickets,
+        "jira_cursor": item.jira_cursor,
+        "jira_error": item.jira_error,
         "version": item.version,
     }
 

@@ -95,6 +95,19 @@ class SqlTaskRepository:
         rows = (await self._session.execute(query)).mappings().all()
         return [self._track(_to_domain(row)) for row in rows]
 
+    async def done_between(self, start: datetime, end: datetime) -> Sequence[Task]:
+        query = (
+            select(tasks)
+            .where(
+                tasks.c.status == TaskStatus.DONE.value,
+                tasks.c.done_at >= start,
+                tasks.c.done_at < end,
+            )
+            .order_by(tasks.c.done_at.desc())
+        )
+        rows = (await self._session.execute(query)).mappings().all()
+        return [_to_domain(row) for row in rows]
+
     async def open_for_jira(self, key: str) -> Task | None:
         query = select(tasks).where(tasks.c.jira_key == key, tasks.c.status.not_in(_CLOSED))
         row = (await self._session.execute(query.limit(1))).mappings().one_or_none()
@@ -129,6 +142,7 @@ def _columns(task: Task) -> dict[str, Any]:
         "prs_sync_error": task.prs_sync_error,
         "done_hint_dismissed": task.done_hint_dismissed,
         "cleaned_up_at": task.cleaned_up_at,
+        "done_at": task.done_at,
         "queue_context_ids": (
             list(task.queue_context_ids) if task.queue_context_ids is not None else None
         ),
@@ -408,6 +422,7 @@ def _to_domain(row: Any) -> Task:
         prs_sync_error=row["prs_sync_error"],
         done_hint_dismissed=row["done_hint_dismissed"],
         cleaned_up_at=row["cleaned_up_at"],
+        done_at=row["done_at"],
         queue_context_ids=(
             tuple(row["queue_context_ids"]) if row["queue_context_ids"] is not None else None
         ),

@@ -10,6 +10,7 @@ from work_assistant.modules.impact.application.report import (
     ImportStatusHandler,
     ListDeliveriesHandler,
     ListReviewsHandler,
+    ListTicketsHandler,
     Period,
     RefreshHandler,
     SummaryHandler,
@@ -20,6 +21,36 @@ Day = date  # for fields next to one named ``date``
 
 class _Model(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class ImpactTaskRef(_Model):
+    id: str
+    title: str
+
+
+class ImpactLinkedPr(_Model):
+    external_id: str
+    title: str
+    url: str
+    additions: int
+    deletions: int
+
+
+class ImpactTicketResponse(_Model):
+    id: str
+    key: str
+    url: str
+    title: str
+    issue_type: str
+    priority: str | None
+    points: float | None
+    project: str
+    epic_key: str | None
+    epic_title: str | None
+    role: str
+    resolved_at: datetime
+    prs: list[ImpactLinkedPr]
+    task: ImpactTaskRef | None
 
 
 class ImpactDeliveryResponse(_Model):
@@ -39,6 +70,8 @@ class ImpactDeliveryResponse(_Model):
     review_rounds: int
     review_comments: int
     reviewers: list[str]
+    jira_keys: list[str]
+    task: ImpactTaskRef | None
 
 
 class ImpactReviewResponse(_Model):
@@ -65,6 +98,10 @@ class ImpactNumbersResponse(_Model):
     tests_pct: int | None
     median_cycle_time_s: int | None
     median_review_rounds: float | None
+    tickets_done: int
+    tasks_done: int
+    agent_runs: int
+    agent_cost_usd: float
 
 
 class ImpactSummaryResponse(_Model):
@@ -85,6 +122,8 @@ class ImpactImportStatusResponse(_Model):
     prs: int
     reviews: int
     backfilled: bool
+    tickets: int
+    jira_error: str | None
 
 
 From = Annotated[date, Query(alias="from", description="First day, YYYY-MM-DD")]
@@ -94,6 +133,7 @@ To = Annotated[date, Query(alias="to", description="Last day (inclusive)")]
 def build_router(
     *,
     deliveries: ListDeliveriesHandler,
+    tickets: ListTicketsHandler,
     reviews: ListReviewsHandler,
     summary: SummaryHandler,
     status: ImportStatusHandler,
@@ -109,6 +149,12 @@ def build_router(
         return [
             ImpactDeliveryResponse.model_validate(d) for d in await deliveries(Period(first, last))
         ]
+
+    @router.get("/tickets", response_model=list[ImpactTicketResponse], operation_id="listTickets")
+    async def list_tickets(first: From, last: To) -> list[ImpactTicketResponse]:
+        """Jira tickets resolved in the period (mine as assignee or Copilot, or mentioned by my
+        PRs), newest first, with their PRs and their task in the app (IMP-FR-02)."""
+        return [ImpactTicketResponse.model_validate(t) for t in await tickets(Period(first, last))]
 
     @router.get("/reviews", response_model=list[ImpactReviewResponse], operation_id="listReviews")
     async def list_reviews(first: From, last: To) -> list[ImpactReviewResponse]:

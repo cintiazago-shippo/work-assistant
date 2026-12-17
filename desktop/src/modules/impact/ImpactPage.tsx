@@ -9,6 +9,7 @@ import { Tabs } from '@/shared/ui/Tabs'
 import {
   type Delivery,
   type ImportStatus,
+  type JiraTicket,
   type Numbers,
   type ReviewDone,
   useDeliveries,
@@ -16,10 +17,11 @@ import {
   useRefresh,
   useReviews,
   useSummary,
+  useTickets,
 } from './api'
 import { ago, duration, type PeriodKind, PERIODS, type Range, rangeLabel, ranges } from './periods'
 
-type Tab = 'prs' | 'reviews'
+type Tab = 'prs' | 'tickets' | 'reviews'
 
 /**
  * Impact (F8, S3.5.1): what I delivered in a period — my merged PRs and the PRs I reviewed,
@@ -34,6 +36,7 @@ export function ImpactPage() {
   const status = useImportStatus()
   const deliveries = useDeliveries(period.current)
   const reviews = useReviews(period.current)
+  const tickets = useTickets(period.current)
   const summary = useSummary(period, compare)
 
   const never = status.data && !status.data.backfilled && !status.data.running
@@ -116,6 +119,7 @@ export function ImpactPage() {
             label="Impact"
             tabs={[
               { id: 'prs', label: 'PRs merged', badge: deliveries.data?.length },
+              { id: 'tickets', label: 'Tickets', badge: tickets.data?.length },
               { id: 'reviews', label: 'Reviews', badge: reviews.data?.length },
             ]}
             value={tab}
@@ -126,6 +130,12 @@ export function ImpactPage() {
                 items={deliveries.data}
                 pending={deliveries.isPending}
                 error={deliveries.isError}
+              />
+            ) : tab === 'tickets' ? (
+              <TicketTable
+                items={tickets.data}
+                pending={tickets.isPending}
+                error={tickets.isError}
               />
             ) : (
               <ReviewTable
@@ -166,6 +176,9 @@ function SyncStatus({ status }: { status?: ImportStatus }) {
         {status.last_error && !status.running && (
           <div className="max-w-80 text-amber-700 dark:text-amber-400">{status.last_error}</div>
         )}
+        {status.jira_error && !status.running && (
+          <div className="max-w-80 text-amber-700 dark:text-amber-400">{status.jira_error}</div>
+        )}
       </div>
       {status.backfilled || status.running ? <RefreshButton status={status} /> : null}
     </div>
@@ -182,7 +195,9 @@ interface Tile {
 
 const TILES: Tile[] = [
   { label: 'PRs merged', value: (n) => n.prs_merged },
+  { label: 'Tickets done', value: (n) => n.tickets_done },
   { label: 'PRs reviewed', value: (n) => n.prs_reviewed },
+  { label: 'Tasks done', value: (n) => n.tasks_done },
   { label: 'Repos', value: (n) => n.repos },
   {
     label: 'Lines changed',
@@ -201,6 +216,13 @@ const TILES: Tile[] = [
     label: 'Median review rounds',
     value: (n) => n.median_review_rounds,
     format: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1)),
+    lowerIsBetter: true,
+  },
+  { label: 'Agent runs', value: (n) => n.agent_runs },
+  {
+    label: 'Agent cost',
+    value: (n) => n.agent_cost_usd,
+    format: (v) => `$${v.toFixed(2)}`,
     lowerIsBetter: true,
   },
 ]
@@ -307,6 +329,13 @@ function PrTable({
                 <ExternalLink className="size-3 text-zinc-400" aria-hidden />
               </a>
               {d.stacked && <span className="ml-1.5 text-xs text-zinc-500">stacked</span>}
+              {(d.jira_keys.length > 0 || d.task) && (
+                <div className="text-xs text-zinc-500">
+                  {d.jira_keys.join(', ')}
+                  {d.jira_keys.length > 0 && d.task ? ' · ' : ''}
+                  {d.task && `task: ${d.task.title}`}
+                </div>
+              )}
             </td>
             <td className={cn(td, 'text-zinc-600 dark:text-zinc-400')}>{d.repo.split('/')[1]}</td>
             <td className={cn(td, 'text-right whitespace-nowrap')}>
@@ -373,6 +402,83 @@ function ReviewTable({
             <td className={td}>{r.states.map((s) => STATE_LABEL[s] ?? s).join(', ')}</td>
             <td className={cn(td, 'text-right')}>{r.comments}</td>
             <td className={cn(td, 'text-right')}>{duration(r.first_response_s)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  assignee: 'assignee',
+  copilot: 'copilot',
+  via_pr: 'via my PR',
+}
+
+function TicketTable({
+  items,
+  pending,
+  error,
+}: {
+  items?: JiraTicket[]
+  pending: boolean
+  error: boolean
+}) {
+  if (!items || items.length === 0)
+    return <Loading pending={pending} error={error} empty="No Jira tickets done in this period." />
+  return (
+    <table className="w-full text-[13px]" aria-label="Tickets">
+      <thead>
+        <tr>
+          <th className={th}>Ticket</th>
+          <th className={th}>Type</th>
+          <th className={cn(th, 'text-right')}>Points</th>
+          <th className={th}>Epic</th>
+          <th className={th}>Role</th>
+          <th className={th}>PRs</th>
+          <th className={th}>Done</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
+        {items.map((t) => (
+          <tr key={t.id} aria-label={`${t.key} ${t.title}`}>
+            <td className={td}>
+              <a href={t.url} target="_blank" rel="noreferrer" className="hover:underline">
+                <span className="font-medium">{t.key}</span> {t.title}
+              </a>
+              {t.task && <div className="text-xs text-zinc-500">task: {t.task.title}</div>}
+            </td>
+            <td className={td}>{t.issue_type}</td>
+            <td className={cn(td, 'text-right')}>{t.points ?? '—'}</td>
+            <td
+              className={cn(td, 'text-zinc-600 dark:text-zinc-400')}
+              title={t.epic_title ?? undefined}
+            >
+              {t.epic_key ?? '—'}
+            </td>
+            <td className={td}>{ROLE_LABEL[t.role] ?? t.role}</td>
+            <td className={td}>
+              {t.prs.length === 0
+                ? '—'
+                : t.prs.map((p) => (
+                    <a
+                      key={p.external_id}
+                      href={p.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mr-2 hover:underline"
+                      title={p.title}
+                    >
+                      #{p.external_id.split('#')[1]}
+                    </a>
+                  ))}
+            </td>
+            <td className={cn(td, 'whitespace-nowrap text-zinc-600 dark:text-zinc-400')}>
+              {new Date(t.resolved_at).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+              })}
+            </td>
           </tr>
         ))}
       </tbody>

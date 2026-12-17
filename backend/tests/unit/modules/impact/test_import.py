@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from tests.unit.modules.impact.fakes import FakeGitHub, Store, Uow
+from tests.unit.modules.impact.fakes import FakeApp, FakeGitHub, FakeJira, Store, Uow
 from work_assistant.modules.impact.application.importer import (
     ImportConfig,
     ImportGitHubHandler,
@@ -88,16 +88,19 @@ class World:
         self.store = Store()
         self.clock = FixedClock(NOW)
         self.github = FakeGitHub()
+        self.jira = FakeJira()
+        self.app = FakeApp()
         self.uow = lambda: Uow(self.store)
         self.importer = ImportGitHubHandler(
             uow=self.uow,  # type: ignore[arg-type]
             clock=self.clock,
             github=self.github,
+            jira=self.jira,
             config=ImportConfig(backfill),
         )
 
     def reader[R](self, cls: type[R]) -> R:
-        return cls(uow=self.uow, clock=self.clock)  # type: ignore[call-arg]
+        return cls(uow=self.uow, clock=self.clock, app=self.app)  # type: ignore[call-arg]
 
 
 @pytest.fixture

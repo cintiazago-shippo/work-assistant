@@ -17,7 +17,10 @@ backlog → planning → in_progress → in_review → done
 - **in_progress**: one or more `implementer` runs execute plan steps in worktrees;
   `doc-writer` can run in parallel.
 - **in_review**: draft PR(s) opened (with approval); CI and review status synced.
-- **done**: PRs merged (auto-detected) or manually closed.
+- **done**: PRs merged (auto-detected) or manually closed. The task records **`done_at`** when
+  it moves to Done (cleared if it moves out again; tasks done before S3.5.2 got their last
+  update time). Impact reads tasks done in a period through the read-only `TASKS_DONE`
+  facade (id, title, done time, Jira key, PR outcomes as `owner/repo#n`).
 
 ## Functional requirements
 | ID | P | Requirement |
