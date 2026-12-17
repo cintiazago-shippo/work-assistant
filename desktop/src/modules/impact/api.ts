@@ -14,6 +14,10 @@ export type ImportStatus = components['schemas']['ImpactImportStatusResponse']
 export type Rating = components['schemas']['ImpactRating']
 export type ComplexityLevel = components['schemas']['ImpactLevelResponse']['level']
 export type LevelDefinition = components['schemas']['ImpactLevelResponse']
+export type Report = components['schemas']['ImpactReportResponse']
+export type ReportDelivery = components['schemas']['ImpactReportDelivery']
+export type EpicGroup = components['schemas']['ImpactEpicGroup']
+export type LevelCounts = components['schemas']['ImpactLevelCounts']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
 export const impactKeys = {
@@ -25,6 +29,8 @@ export const impactKeys = {
     ['impact', 'summary', p.current.from, p.current.to, p.previous.from, compare] as const,
   status: ['impact', 'status'] as const,
   levels: ['impact', 'levels'] as const,
+  report: (p: PeriodRanges, compare: boolean) =>
+    ['impact', 'report', p.current.from, p.current.to, p.previous.from, compare] as const,
 }
 
 const query = (r: Range) => ({ query: { from: r.from, to: r.to } })
@@ -139,6 +145,48 @@ export function useSetMyLevel() {
         api().PUT('/api/v1/impact/deliveries/{item_id}/level', {
           params: { path: { item_id: v.id } },
           body: { level: v.level, version: v.version },
+        }),
+      ),
+    onSettled: () => refreshLists(queryClient),
+  })
+}
+
+/** The page in one call (S3.5.4, IMP-NFR-02). */
+export function useReport(period: PeriodRanges, compare: boolean) {
+  return useQuery({
+    queryKey: impactKeys.report(period, compare),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/impact/report', {
+          params: {
+            query: {
+              from: period.current.from,
+              to: period.current.to,
+              compare,
+              previous_from: period.previous.from,
+              previous_to: period.previous.to,
+            },
+          },
+        }),
+      ),
+  })
+}
+
+/** Pin, hide or note a delivery (IMP-FR-14); fields left out don't change. */
+export function useCurate() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (v: {
+      id: string
+      pinned?: boolean
+      hidden?: boolean
+      note?: string
+      version?: number
+    }) =>
+      unwrap(
+        api().PUT('/api/v1/impact/deliveries/{item_id}/curation', {
+          params: { path: { item_id: v.id } },
+          body: { pinned: v.pinned, hidden: v.hidden, note: v.note, version: v.version },
         }),
       ),
     onSettled: () => refreshLists(queryClient),

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConnection } from '@/shared/api/connection'
 import { renderShell } from '@/test/render'
 
-import type { Delivery, ImportStatus, JiraTicket, Numbers, Rating, ReviewDone } from './api'
+import type { ImportStatus, Numbers, Rating, Report, ReportDelivery, ReviewDone } from './api'
 
 import { featureModule } from '.'
 
@@ -54,58 +54,6 @@ const unrated = (over: Partial<Rating> = {}): Rating =>
     ...over,
   })
 
-let delivery: Delivery
-const baseDelivery: Delivery = {
-  id: 'd1',
-  external_id: 'goshippo/rating#233',
-  url: 'https://github.com/goshippo/rating/pull/233',
-  title: 'Rate shopping by zone',
-  repo: 'goshippo/rating',
-  opened_at: '2026-11-08T08:00:00Z',
-  merged_at: '2026-11-10T18:00:00Z',
-  stacked: true,
-  additions: 120,
-  deletions: 30,
-  files: 3,
-  test_files: 1,
-  cycle_time_s: 2 * 86400 + 12 * 3600,
-  review_rounds: 2,
-  review_comments: 2,
-  reviewers: ['bob'],
-  jira_keys: ['ATP-9001'],
-  task: { id: 't1', title: 'Parse events' },
-  rating: rating(),
-  version: 3,
-}
-
-let ticket: JiraTicket
-const baseTicket: JiraTicket = {
-  id: 'j1',
-  key: 'ATP-9000',
-  url: 'https://shippo.atlassian.net/browse/ATP-9000',
-  title: 'Royal Mail webhooks',
-  issue_type: 'Epic',
-  priority: 'High',
-  points: null,
-  project: 'ATP',
-  epic_key: null,
-  epic_title: null,
-  role: 'copilot',
-  resolved_at: '2026-11-20T18:00:00Z',
-  prs: [
-    {
-      external_id: 'goshippo/rating#233',
-      title: 'Rate shopping by zone',
-      url: 'https://github.com/goshippo/rating/pull/233',
-      additions: 120,
-      deletions: 30,
-    },
-  ],
-  task: null,
-  rating: unrated(),
-  version: 1,
-}
-
 const review: ReviewDone = {
   id: 'r1',
   external_id: 'goshippo/api#9',
@@ -120,6 +68,186 @@ const review: ReviewDone = {
   pr_state: 'merged',
 }
 
+const reportDelivery = (over: Partial<ReportDelivery>): ReportDelivery => ({
+  id: 'x',
+  kind: 'pr',
+  ref: 'goshippo/docs#12',
+  title: 'Onboarding guide refresh',
+  url: 'https://github.com/goshippo/docs/pull/12',
+  done_at: '2026-11-06T18:00:00Z',
+  issue_type: null,
+  points: null,
+  group_kind: 'repo',
+  group_key: 'goshippo/docs',
+  is_epic: false,
+  task: null,
+  rating: unrated(),
+  pinned: false,
+  hidden: false,
+  note: null,
+  version: 1,
+  additions: 2900,
+  deletions: 40,
+  files: 8,
+  test_files: 0,
+  repos: ['goshippo/docs'],
+  stacked: false,
+  cycle_time_s: 2 * 86400,
+  review_rounds: 1,
+  review_comments: 0,
+  reviewers: [],
+  prs: [],
+  ...over,
+})
+
+let report: Report
+const baseReport = (): Report => ({
+  deliveries: [
+    reportDelivery({
+      id: 'e1',
+      kind: 'ticket',
+      ref: 'CET-60',
+      title: 'Carrier rate caching',
+      url: 'https://shippo.atlassian.net/browse/CET-60',
+      done_at: '2026-11-28T18:00:00Z',
+      issue_type: 'Epic',
+      group_kind: 'epic',
+      group_key: 'CET-60',
+      is_epic: true,
+      rating: rating({ level: 'high', ai_level: 'high', reason: 'Two services' }),
+      additions: 0,
+      deletions: 0,
+      files: 0,
+      repos: [],
+      cycle_time_s: null,
+      review_rounds: 0,
+    }),
+    reportDelivery({
+      id: 'k1',
+      kind: 'ticket',
+      ref: 'CET-102',
+      title: 'Rate cache warm-up on deploy',
+      url: 'https://shippo.atlassian.net/browse/CET-102',
+      done_at: '2026-11-24T18:00:00Z',
+      issue_type: 'Story',
+      points: 5,
+      group_kind: 'epic',
+      group_key: 'CET-60',
+      task: { id: 't1', title: 'Warm the cache' },
+      rating: rating({
+        level: 'very_high',
+        ai_level: 'very_high',
+        reason: 'Deploy path of two services',
+      }),
+      version: 7,
+      additions: 1240,
+      deletions: 380,
+      files: 46,
+      test_files: 14,
+      repos: ['goshippo/rating', 'goshippo/rateService'],
+      stacked: true,
+      cycle_time_s: 6 * 86400,
+      review_rounds: 2,
+      review_comments: 14,
+      reviewers: ['ana', 'bob'],
+      prs: [
+        {
+          id: 'p1',
+          external_id: 'goshippo/rating#233',
+          title: 'Warm the cache after deploy',
+          url: 'https://github.com/goshippo/rating/pull/233',
+          repo: 'goshippo/rating',
+          additions: 1000,
+          deletions: 300,
+          merged_at: '2026-11-20T18:00:00Z',
+          version: 2,
+          rating: rating({ level: 'high', ai_level: 'high' }),
+        },
+        {
+          id: 'p2',
+          external_id: 'goshippo/rateService#87',
+          title: 'Expose warm-up endpoint',
+          url: 'https://github.com/goshippo/rateService/pull/87',
+          repo: 'goshippo/rateService',
+          additions: 240,
+          deletions: 80,
+          merged_at: '2026-11-22T18:00:00Z',
+          version: 1,
+          rating: unrated(),
+        },
+      ],
+    }),
+    reportDelivery({
+      id: 's1',
+      pinned: true,
+      note: 'Fixed onboarding for partners',
+      rating: rating({ level: 'low', ai_level: 'medium', my_level: 'low', reason: 'Docs only' }),
+    }),
+    reportDelivery({
+      id: 's2',
+      ref: 'goshippo/ci-config#77',
+      title: 'Bump Node to 22',
+      group_key: 'goshippo/ci-config',
+      hidden: true,
+      done_at: '2026-11-15T18:00:00Z',
+      rating: rating({ level: 'medium', ai_level: 'medium' }),
+    }),
+  ],
+  complexity: {
+    prs: { low: 1, medium: 1, high: 1, very_high: 0, unrated: 1 },
+    tickets: { low: 0, medium: 0, high: 1, very_high: 1, unrated: 0 },
+    weighted: 11,
+    deliveries: 4,
+    unrated: 0,
+    previous_weighted: 8,
+    previous_deliveries: 3,
+  },
+  epics: [
+    {
+      kind: 'epic',
+      key: 'CET-60',
+      title: 'CET-60 Carrier rate caching',
+      url: 'https://shippo.atlassian.net/browse/CET-60',
+      header_id: 'e1',
+      tickets: 2,
+      prs: 2,
+      repos: ['goshippo/rateService', 'goshippo/rating'],
+      weighted: 8,
+      delivery_ids: ['k1'],
+    },
+    {
+      kind: 'repo',
+      key: 'goshippo/docs',
+      title: 'No ticket · goshippo/docs',
+      url: null,
+      header_id: null,
+      tickets: 0,
+      prs: 1,
+      repos: ['goshippo/docs'],
+      weighted: 1,
+      delivery_ids: ['s1'],
+    },
+  ],
+  reviews: {
+    prs: 5,
+    comments: 21,
+    median_first_response_s: 5 * 3600,
+    by_author: [
+      { author: 'ana', prs: 2, comments: 9 },
+      { author: 'bob', prs: 1, comments: 4 },
+      { author: 'cid', prs: 1, comments: 4 },
+      { author: 'dee', prs: 1, comments: 4 },
+    ],
+  },
+})
+
+/** The ith element, failing the test when there isn't one. */
+function at(items: HTMLElement[], i: number): HTMLElement {
+  const item = items[i]
+  if (!item) throw new Error(`no item ${i}`)
+  return item
+}
+
 let status: ImportStatus
 let calls: { method: string; path: string; search: string; body?: unknown }[] = []
 
@@ -132,8 +260,7 @@ const LEVELS = [
 
 beforeEach(() => {
   calls = []
-  delivery = { ...baseDelivery }
-  ticket = { ...baseTicket }
+  report = baseReport()
   status = {
     running: false,
     step: null,
@@ -150,33 +277,58 @@ beforeEach(() => {
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
-    const body = request.method === 'PUT' ? await request.clone().json() : undefined
+    const body: unknown = request.method === 'PUT' ? await request.clone().json() : undefined
     calls.push({ method: request.method, path: url.pathname, search: url.search, body })
-    if (url.pathname === `/api/v1/impact/deliveries/${delivery.id}/level`) {
-      const { level } = body as { level: Rating['my_level'] }
-      delivery = {
-        ...delivery,
-        version: delivery.version + 1,
-        rating: { ...delivery.rating, my_level: level, level: level ?? delivery.rating.ai_level },
+    const update = (id: string, change: (r: Rating) => Rating) => {
+      report = {
+        ...report,
+        deliveries: report.deliveries.map((d) =>
+          d.id === id
+            ? { ...d, rating: change(d.rating), version: d.version + 1 }
+            : {
+                ...d,
+                prs: d.prs.map((p) => (p.id === id ? { ...p, rating: change(p.rating) } : p)),
+              },
+        ),
       }
-      return json({ id: delivery.id, version: delivery.version, rating: delivery.rating })
+      const d = report.deliveries.find((x) => x.id === id)
+      return { id, version: d?.version ?? 1, rating: d?.rating }
     }
-    if (url.pathname.endsWith(':rate')) {
-      const going = (r: Rating): Rating => ({ ...r, state: 'rating' })
-      let answer: { id: string; version: number; rating: Rating }
-      if (url.pathname.includes(ticket.id)) {
-        ticket = { ...ticket, rating: going(ticket.rating) }
-        answer = { id: ticket.id, version: ticket.version, rating: ticket.rating }
-      } else {
-        delivery = { ...delivery, rating: going(delivery.rating) }
-        answer = { id: delivery.id, version: delivery.version, rating: delivery.rating }
-      }
-      return new Response(JSON.stringify(answer), {
+    const levelPath = /^\/api\/v1\/impact\/deliveries\/([^/]+)\/level$/.exec(url.pathname)
+    if (levelPath?.[1]) {
+      const { level } = body as { level: Rating['my_level'] }
+      return json(
+        update(levelPath[1], (r) => ({ ...r, my_level: level, level: level ?? r.ai_level })),
+      )
+    }
+    const ratePath = /^\/api\/v1\/impact\/deliveries\/([^/]+):rate$/.exec(url.pathname)
+    if (ratePath?.[1]) {
+      return new Response(JSON.stringify(update(ratePath[1], (r) => ({ ...r, state: 'rating' }))), {
         status: 202,
         headers: { 'content-type': 'application/json' },
       })
     }
+    const curation = /^\/api\/v1\/impact\/deliveries\/([^/]+)\/curation$/.exec(url.pathname)
+    if (curation) {
+      const change = body as Partial<ReportDelivery>
+      report = {
+        ...report,
+        deliveries: report.deliveries.map((d) =>
+          d.id === curation[1] ? { ...d, ...change, version: d.version + 1 } : d,
+        ),
+      }
+      const d = report.deliveries.find((x) => x.id === curation[1])
+      return json({
+        id: d?.id,
+        version: d?.version,
+        pinned: d?.pinned,
+        hidden: d?.hidden,
+        note: d?.note,
+      })
+    }
     switch (url.pathname) {
+      case '/api/v1/impact/report':
+        return json(report)
       case '/api/v1/impact/levels':
         return json(LEVELS)
       case '/api/v1/impact/status':
@@ -184,12 +336,8 @@ beforeEach(() => {
       case '/api/v1/impact:refresh':
         status = { ...status, running: true, step: 'Importing December 2026…' }
         return json(status)
-      case '/api/v1/impact/deliveries':
-        return json([delivery])
       case '/api/v1/impact/reviews':
         return json([review])
-      case '/api/v1/impact/tickets':
-        return json([ticket])
       case '/api/v1/impact/summary':
         return json({
           first: '2026-11-01',
@@ -207,8 +355,8 @@ beforeEach(() => {
   })
 })
 
-describe('Impact (S3.5.1)', () => {
-  it('shows last month by default: summary with changes and the PRs with size and flow', async () => {
+describe('Impact (S3.5.1, S3.5.4)', () => {
+  it('opens on the Overview: summary, complexity, weighted delivery and the rating note', async () => {
     renderShell([featureModule], '/impact')
     const summary = await screen.findByRole('region', { name: 'Summary' })
     expect(screen.getByRole('button', { name: 'Last month' })).toHaveAttribute(
@@ -216,31 +364,169 @@ describe('Impact (S3.5.1)', () => {
       'true',
     )
     await waitFor(() => expect(within(summary).getByText('▲ from 1')).toBeInTheDocument())
-    // Cycle time went down: better
     expect(within(summary).getByText('▼ from 3d')).toHaveClass('text-emerald-700')
-    expect(within(summary).getByText('180')).toBeInTheDocument() // lines changed
 
-    const row = await screen.findByRole('row', { name: 'Rate shopping by zone' })
-    expect(within(row).getByText('stacked')).toBeInTheDocument()
-    expect(within(row).getByText('2d 12h')).toBeInTheDocument()
-    expect(screen.getByText(/Synced 2 h ago/)).toBeInTheDocument()
+    const complexity = screen.getByRole('region', { name: 'Complexity' })
+    expect(
+      within(complexity).getByRole('img', {
+        name: 'Pull requests merged: Low 1, Medium 1, High 1, not rated 1',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(complexity).getByRole('img', { name: 'Jira tickets done: High 1, Very high 1' }),
+    ).toBeInTheDocument()
+    expect(within(complexity).getByTestId('weighted')).toHaveTextContent('11')
+    expect(within(complexity).getByText('▲ 38% vs 8')).toBeInTheDocument()
+    expect(
+      within(complexity).getByText(/from 4 deliveries · ▲ 33% vs 3 in count/),
+    ).toBeInTheDocument()
+    expect(
+      within(complexity).getByText(/2 tickets with their PRs, each counted once/),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Ratings: AI-assisted, reviewed by me')).toBeInTheDocument()
 
-    const summaryCall = calls.find((c) => c.path === '/api/v1/impact/summary')
+    const summaryCall = calls.find((c) => c.path === '/api/v1/impact/report')
     expect(summaryCall?.search).toContain('compare=true')
-    expect(summaryCall?.search).toContain('previous_from=')
+    expect(screen.getByText(/Synced 2 h ago/)).toBeInTheDocument()
   })
 
-  it('the Tickets tab lists my tickets with their PRs; PRs show their ticket and task', async () => {
+  it('highlights: pinned first, then hardest; hidden ones stay out until asked', async () => {
+    renderShell([featureModule], '/impact')
+    const highlights = await screen.findByRole('region', { name: 'Highlights' })
+    const rows = within(highlights).getAllByRole('listitem')
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Onboarding guide refresh',
+      'Rate cache warm-up on deploy',
+      'Carrier rate caching',
+    ])
+    expect(within(at(rows, 0)).getByText('Pinned')).toBeInTheDocument()
+    expect(
+      within(at(rows, 0)).getByText('My note: Fixed onboarding for partners'),
+    ).toBeInTheDocument()
+    expect(within(at(rows, 1)).getByText('Deploy path of two services')).toBeInTheDocument()
+    expect(
+      within(at(rows, 1)).getByText(/CET-102 · 2 PRs in rating, rateService · task in the app/),
+    ).toBeInTheDocument()
+    expect(
+      within(at(rows, 1)).getByText(
+        '+1,240 −380 · 46 files · 2 repos · stacked · 6d · 2 review rounds',
+      ),
+    ).toBeInTheDocument()
+
+    const user = userEvent.setup()
+    await user.click(within(highlights).getByRole('button', { name: 'Show 1 hidden' }))
+    expect(within(highlights).getByRole('listitem', { name: 'Bump Node to 22' })).toHaveTextContent(
+      'Hidden',
+    )
+  })
+
+  it('Pin, Note and Hide curate a highlight', async () => {
     const user = userEvent.setup()
     renderShell([featureModule], '/impact')
-    const prRow = await screen.findByRole('row', { name: 'Rate shopping by zone' })
-    expect(within(prRow).getByText('ATP-9001 · task: Parse events')).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: /Tickets/ }))
-    const row = await screen.findByRole('row', { name: 'ATP-9000 Royal Mail webhooks' })
-    expect(within(row).getByText('Epic')).toBeInTheDocument()
-    expect(within(row).getByText('copilot')).toBeInTheDocument()
-    expect(within(row).getByRole('link', { name: '#233' })).toBeInTheDocument()
-    expect(screen.getByText('$0.42')).toBeInTheDocument()
+    const highlights = await screen.findByRole('region', { name: 'Highlights' })
+    await user.click(
+      within(highlights).getByRole('button', { name: 'Pin Rate cache warm-up on deploy' }),
+    )
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PUT')).toMatchObject({
+        path: '/api/v1/impact/deliveries/k1/curation',
+        body: { pinned: true },
+      }),
+    )
+    const row = await within(highlights).findByRole('listitem', {
+      name: 'Rate cache warm-up on deploy',
+    })
+    expect(within(row).getByText('Pinned')).toBeInTheDocument()
+
+    await user.click(within(row).getByRole('button', { name: 'Note Rate cache warm-up on deploy' }))
+    await user.type(
+      within(row).getByRole('textbox', { name: 'My note for the presentation' }),
+      'Cut p95 latency',
+    )
+    await user.click(within(row).getByRole('button', { name: 'Save note' }))
+    expect(await within(highlights).findByText('My note: Cut p95 latency')).toBeInTheDocument()
+
+    await user.click(within(highlights).getByRole('button', { name: 'Hide Carrier rate caching' }))
+    await waitFor(() =>
+      expect(
+        within(highlights).queryByRole('listitem', { name: 'Carrier rate caching' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(within(highlights).getByRole('button', { name: 'Show 2 hidden' })).toBeInTheDocument()
+  })
+
+  it('By epic: the Epic heads its group; a row opens the delivery panel; Esc closes it', async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await user.click(await screen.findByRole('tab', { name: /By epic/ }))
+    const group = screen.getByRole('region', { name: 'CET-60 Carrier rate caching' })
+    expect(within(group).getByRole('button', { name: 'Open the Epic CET-60' })).toHaveTextContent(
+      'High',
+    )
+    expect(
+      within(group).getByText(
+        /Epic done Nov 28 · 2 tickets · 2 PRs · 2 repos · weighted 8 \(the Epic counts once\)/,
+      ),
+    ).toBeInTheDocument()
+    const rows = within(group).getAllByRole('row')
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      null,
+      'Rate cache warm-up on deploy',
+    ])
+    expect(screen.getByRole('region', { name: 'No ticket · goshippo/docs' })).toBeInTheDocument()
+
+    await user.click(
+      within(group).getByRole('button', { name: /CET-102 Rate cache warm-up on deploy/ }),
+    )
+    const panel = await screen.findByRole('region', {
+      name: 'Delivery: Rate cache warm-up on deploy',
+    })
+    expect(within(panel).getByText('Deploy path of two services')).toBeInTheDocument()
+    expect(within(panel).getByText('+1,240 −380 · 46 files (14 tests)')).toBeInTheDocument()
+    expect(within(panel).getByText('Task: Warm the cache')).toBeInTheDocument()
+    const prs = within(panel).getByRole('region', { name: 'Pull requests' })
+    expect(
+      within(prs).getByRole('button', { name: /Complexity of Warm the cache after deploy: High/ }),
+    ).toBeInTheDocument()
+    expect(
+      within(prs).getByRole('button', { name: 'Rate Expose warm-up endpoint' }),
+    ).toBeInTheDocument()
+
+    await user.click(within(panel).getByRole('button', { name: 'High' }))
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PUT')).toMatchObject({
+        path: '/api/v1/impact/deliveries/k1/level',
+        body: { level: 'high', version: 7 },
+      }),
+    )
+    await user.click(within(panel).getByRole('button', { name: 'Pin' }))
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'PUT').at(-1)).toMatchObject({
+        path: '/api/v1/impact/deliveries/k1/curation',
+        body: { pinned: true },
+      }),
+    )
+
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /Delivery: / })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('By complexity lists every delivery, hardest first', async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await user.click(await screen.findByRole('tab', { name: /By complexity/ }))
+    const table = screen.getByRole('table', { name: 'Deliveries by complexity' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Rate cache warm-up on deploy',
+      'Carrier rate caching',
+      'Bump Node to 22',
+      'Onboarding guide refresh',
+    ])
+    expect(within(at(rows, 3)).getByText(/rated by me \(AI said Medium\)/)).toBeInTheDocument()
+    expect(within(at(rows, 2)).getByText('hidden')).toBeInTheDocument()
   })
 
   it('a Jira problem shows next to Refresh', async () => {
@@ -249,10 +535,12 @@ describe('Impact (S3.5.1)', () => {
     expect(await screen.findByText(/connect Atlassian/)).toBeInTheDocument()
   })
 
-  it('the Reviews tab lists my reviews', async () => {
+  it('the Reviews tab lists my reviews; the Overview sums them by author', async () => {
     const user = userEvent.setup()
     renderShell([featureModule], '/impact')
-    await user.click(await screen.findByRole('tab', { name: /Reviews/ }))
+    const where = await screen.findByRole('region', { name: 'Where the work went' })
+    expect(within(where).getByText('1 other')).toBeInTheDocument()
+    await user.click(within(where).getByRole('button', { name: 'All 5 →' }))
     const row = await screen.findByRole('row', { name: 'Fix the label cache' })
     expect(within(row).getByText('commented, approved')).toBeInTheDocument()
     expect(within(row).getByText('5h')).toBeInTheDocument()
@@ -281,36 +569,37 @@ describe('Impact (S3.5.1)', () => {
 })
 
 describe('Complexity rating (S3.5.3)', () => {
+  const complexityTab = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('tab', { name: /By complexity/ }))
+    return screen.getByRole('table', { name: 'Deliveries by complexity' })
+  }
+
   it('the level chip opens the rating; my level wins and the AI level stays visible', async () => {
     const user = userEvent.setup()
     renderShell([featureModule], '/impact')
-    const row = await screen.findByRole('row', { name: 'Rate shopping by zone' })
-    const chip = within(row).getByRole('button', { name: /Complexity of .*: Medium$/ })
-    await user.click(chip)
+    const table = await complexityTab(user)
+    const row = within(table).getByRole('row', { name: 'Bump Node to 22' })
+    await user.click(within(row).getByRole('button', { name: /Complexity of .*: Medium$/ }))
 
-    const popover = screen.getByRole('dialog', { name: 'Complexity of Rate shopping by zone' })
+    const popover = screen.getByRole('dialog', { name: 'Complexity of Bump Node to 22' })
     expect(within(popover).getByText('Two layers of one service, 33% tests')).toBeInTheDocument()
     expect(within(popover).getByText('Sonnet · rated Nov 11 · $0.03')).toBeInTheDocument()
     expect(within(popover).getByRole('button', { name: 'Clear my level' })).toBeDisabled()
 
     await user.click(within(popover).getByRole('button', { name: 'Low' }))
-    const put = calls.find((c) => c.method === 'PUT')
-    expect(put?.path).toBe('/api/v1/impact/deliveries/d1/level')
-    expect(put?.body).toEqual({ level: 'low', version: 3 })
-    expect(await within(popover).findByText('rated by me (AI said Medium)')).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: /Low, rated by me$/ })).toHaveTextContent(
-      'Low· me',
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PUT')).toMatchObject({
+        path: '/api/v1/impact/deliveries/s2/level',
+        body: { level: 'low', version: 1 },
+      }),
     )
-    expect(within(popover).getByRole('button', { name: 'Low' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(await screen.findByText('rated by me (AI said Medium)')).toBeInTheDocument()
 
-    await user.click(within(popover).getByRole('button', { name: 'Clear my level' }))
+    await user.click(screen.getByRole('button', { name: 'Clear my level' }))
     await waitFor(() =>
       expect(calls.filter((c) => c.method === 'PUT').at(-1)?.body).toEqual({
         level: null,
-        version: 4,
+        version: 2,
       }),
     )
   })
@@ -318,7 +607,8 @@ describe('Complexity rating (S3.5.3)', () => {
   it('Re-rate starts a run; the info button shows what the levels mean; Esc closes', async () => {
     const user = userEvent.setup()
     renderShell([featureModule], '/impact')
-    const row = await screen.findByRole('row', { name: 'Rate shopping by zone' })
+    const table = await complexityTab(user)
+    const row = within(table).getByRole('row', { name: 'Bump Node to 22' })
     await user.click(within(row).getByRole('button', { name: /Complexity of/ }))
     const popover = screen.getByRole('dialog')
     await user.click(within(popover).getByRole('button', { name: 'What the levels mean' }))
@@ -331,26 +621,32 @@ describe('Complexity rating (S3.5.3)', () => {
     await user.click(within(row).getByRole('button', { name: /Complexity of/ }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Re-rate' }))
     expect(
-      calls.some((c) => c.method === 'POST' && c.path === '/api/v1/impact/deliveries/d1:rate'),
+      calls.some((c) => c.method === 'POST' && c.path === '/api/v1/impact/deliveries/s2:rate'),
     ).toBe(true)
   })
 
   it('unrated items show Rate, failed ones say why, running ones say Rating…', async () => {
     const user = userEvent.setup()
-    delivery = { ...baseDelivery, rating: unrated({ state: 'failed', error: 'the run timed out' }) }
+    report = {
+      ...report,
+      deliveries: report.deliveries.map((d) =>
+        d.id === 's2'
+          ? { ...d, rating: unrated({ state: 'failed', error: 'the run timed out' }) }
+          : d,
+      ),
+    }
     renderShell([featureModule], '/impact')
-    const prRow = await screen.findByRole('row', { name: 'Rate shopping by zone' })
+    const table = await complexityTab(user)
+    const failed = within(table).getByRole('row', { name: 'Bump Node to 22' })
+    expect(within(failed).getByRole('button', { name: 'Rate Bump Node to 22' })).toHaveAttribute(
+      'title',
+      'The rating failed: the run timed out',
+    )
+    await user.click(within(failed).getByRole('button', { name: 'Rate Bump Node to 22' }))
     expect(
-      within(prRow).getByRole('button', { name: 'Rate Rate shopping by zone' }),
-    ).toHaveAttribute('title', 'The rating failed: the run timed out')
-
-    await user.click(screen.getByRole('tab', { name: /Tickets/ }))
-    const row = await screen.findByRole('row', { name: 'ATP-9000 Royal Mail webhooks' })
-    await user.click(within(row).getByRole('button', { name: 'Rate ATP-9000 Royal Mail webhooks' }))
-    expect(
-      calls.some((c) => c.method === 'POST' && c.path === '/api/v1/impact/deliveries/j1:rate'),
+      calls.some((c) => c.method === 'POST' && c.path === '/api/v1/impact/deliveries/s2:rate'),
     ).toBe(true)
-    expect(await within(row).findByText('Rating…')).toBeInTheDocument()
+    expect(await within(failed).findByText('Rating…')).toBeInTheDocument()
   })
 
   it('shows how far the ratings are next to Refresh', async () => {
