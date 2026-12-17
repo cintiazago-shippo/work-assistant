@@ -30,7 +30,8 @@ Screenshots land in `out/e2e/`.
 ## Layout
 
 ```
-electron/main/     main process: startup (Docker → database → backend), window, IPC
+electron/main/     main process: startup (Docker → database → backend), window, IPC,
+                   menu bar count, the reminder to close the day (native notification)
 electron/preload/  the only bridge to the page: window.workAssistant (typed in electron/shared)
 electron/shared/   types shared by main, preload and renderer
 src/app/           shell, startup screen, router, module registry
@@ -42,9 +43,11 @@ src/modules/<id>/  one folder per section; imports only src/shared and itself
 Server state uses TanStack Query (keys start with the module id, so live events from the
 backend refresh them); UI state uses Zustand. Pages can put details in the shell's right
 panel with `<DetailsPanel>` (`src/shared/ui`); Tasks uses it for a step's live log,
-approvals and follow-ups. Shortcuts: ⌘1–8 sections, ⌘, settings, ⌘N new task (Tasks and
-the dashboard), ⌘⇧T quick add from anywhere (a small window), ⌘Z undo after a delete or
-archive.
+approvals and follow-ups. Modules can add overlays (the start-of-day panel), dashboard
+widgets and quick actions, status items and Settings sections. Shortcuts: ⌘1–8 sections, ⌘,
+settings, ⌘N new task (Tasks and the dashboard), ⌘⇧E end day (today's Daily review), ⌘⇧T
+quick add from anywhere (a small window), ⌘Z undo after a delete or archive, Esc skips the
+start-of-day panel for today.
 
 ## How startup works
 

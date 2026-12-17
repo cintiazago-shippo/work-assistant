@@ -1,6 +1,6 @@
 # Plan — M4 End of day
 
-Status: **Approved** (2026-12-16, with proposals P1–P5) · Milestone: M4 (specs/12-roadmap.md)
+Status: **Done** (2026-12-17, PRs #57–#63; approved 2026-12-16 with proposals P1–P5) · Milestone: M4 (specs/12-roadmap.md)
 
 Goal: close every day with a clear picture of what I did, get concrete suggestions for
 tomorrow, and start the next day from them. Exit criterion from the roadmap: *close the day
@@ -41,13 +41,13 @@ DSH-FR-07 start-of-day flow), F7 (TOD-FR-06 bulk carry-over), 04 (`day-coach` pr
 ## Slices (one PR each)
 | Slice | What | Requirements | Done when |
 |-------|------|--------------|-----------|
-| S4.0 | **Design**: update the Daily review board (unfinished todos, GitHub items, history) and add the **start-of-day** panel (unclosed yesterday, suggestions accepted, carry-over, goals, reminder step), images in F6 — reviewed with you before code | F6, F1 | You approve the design |
-| S4.1 | **Day model and summary**: day boundary, `DailyReview` aggregate (open / closed / skipped), planned snapshot, summary query from the activity log, todos, goals, tasks, agent runs and GitHub (new gateway search calls, reused by M3.5), API | PRF-FR-11, 15 (store) | `GET /performance/days/{date}` returns the day's summary with links |
-| S4.2 | **Daily review page**: Performance tabs, End day (button, ⌘⇧E), summary by section, unfinished todos choices, reflections + energy, top 3, Close the day, reopen, History by day | PRF-FR-10, 12, 14 (top 3), 15 | I close a day from the page and see it in History |
-| S4.3 | **Day coach**: fact rules, `day-coach` profile (structured output, Sonnet, $0.20/day), rule-based fallback, Regenerate, Add as todo / goal, Dismiss | PRF-FR-13, 14, NFR-01, 02 | 3–5 suggestions citing their data; Add makes tomorrow's todo |
-| S4.4 | **Start-of-day flow**: first open after 04:00, unclosed yesterday (close now / skip), yesterday's accepted suggestions and top 3, bulk carry-over with confirmation, confirm today's goals, planned snapshot | DSH-FR-07, TOD-FR-06 | Opening the app in the morning walks me through the day's start |
-| S4.5 | **Reminder**: the one-time step in the start-of-day flow, Settings → Performance, native notification (click opens Daily review), none once closed | PRF-FR-10 (reminder) | The notification shows at my time and opens the review |
-| — | Close the milestone (`finish-milestone`) | | READMEs, roadmap |
+| S4.0 ✅ #58 | **Design**: update the Daily review board (unfinished todos, GitHub items, history) and add the **start-of-day** panel (unclosed yesterday, suggestions accepted, carry-over, goals, reminder step), images in F6 — reviewed with you before code | F6, F1 | You approve the design |
+| S4.1 ✅ #59 | **Day model and summary**: day boundary, `DailyReview` aggregate (open / closed / skipped), planned snapshot, summary query from the activity log, todos, goals, tasks, agent runs and GitHub (new gateway search calls, reused by M3.5), API | PRF-FR-11, 15 (store) | `GET /performance/days/{date}` returns the day's summary with links |
+| S4.2 ✅ #60 | **Daily review page**: Performance tabs, End day (button, ⌘⇧E), summary by section, unfinished todos choices, reflections + energy, top 3, Close the day, reopen, History by day | PRF-FR-10, 12, 14 (top 3), 15 | I close a day from the page and see it in History |
+| S4.3 ✅ #61 | **Day coach**: fact rules, `day-coach` profile (structured output, Sonnet, $0.20/day), rule-based fallback, Regenerate, Add as todo / goal, Dismiss | PRF-FR-13, 14, NFR-01, 02 | 3–5 suggestions citing their data; Add makes tomorrow's todo |
+| S4.4 ✅ #62 | **Start-of-day flow**: first open after 04:00, unclosed yesterday (close now / skip), yesterday's accepted suggestions and top 3, bulk carry-over with confirmation, confirm today's goals, planned snapshot | DSH-FR-07, TOD-FR-06 | Opening the app in the morning walks me through the day's start |
+| S4.5 ✅ #63 | **Reminder**: the one-time step in the start-of-day flow, Settings → Performance, native notification (click opens Daily review), none once closed | PRF-FR-10 (reminder) | The notification shows at my time and opens the review |
+| — | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m4`) |
 
 ## Design (S4.0, 2026-12-16)
 Boards on the design canvas (row "M4 · End of day"), previews in
