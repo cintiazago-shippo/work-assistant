@@ -77,6 +77,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
             "repos_root": settings.repos_root,
             "day_starts_at": settings.day_starts_at,
             "github_orgs": [o.strip() for o in settings.github_orgs.split(",") if o.strip()],
+            "impact_backfill_months": settings.impact_backfill_months,
         }
     )
 

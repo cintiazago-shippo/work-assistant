@@ -2115,6 +2115,379 @@
         "title": "HistoryRowResponse",
         "type": "object"
       },
+      "ImpactDeliveryResponse": {
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "cycle_time_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Time S"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "merged_at": {
+            "format": "date-time",
+            "title": "Merged At",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "review_comments": {
+            "title": "Review Comments",
+            "type": "integer"
+          },
+          "review_rounds": {
+            "title": "Review Rounds",
+            "type": "integer"
+          },
+          "reviewers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reviewers",
+            "type": "array"
+          },
+          "stacked": {
+            "title": "Stacked",
+            "type": "boolean"
+          },
+          "test_files": {
+            "title": "Test Files",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "external_id",
+          "url",
+          "title",
+          "repo",
+          "opened_at",
+          "merged_at",
+          "stacked",
+          "additions",
+          "deletions",
+          "files",
+          "test_files",
+          "cycle_time_s",
+          "review_rounds",
+          "review_comments",
+          "reviewers"
+        ],
+        "title": "ImpactDeliveryResponse",
+        "type": "object"
+      },
+      "ImpactImportStatusResponse": {
+        "properties": {
+          "backfilled": {
+            "title": "Backfilled",
+            "type": "boolean"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "prs": {
+            "title": "Prs",
+            "type": "integer"
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry At"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "running",
+          "step",
+          "last_success_at",
+          "last_error",
+          "retry_at",
+          "prs",
+          "reviews",
+          "backfilled"
+        ],
+        "title": "ImpactImportStatusResponse",
+        "type": "object"
+      },
+      "ImpactNumbersResponse": {
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "median_cycle_time_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Cycle Time S"
+          },
+          "median_review_rounds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Review Rounds"
+          },
+          "prs_merged": {
+            "title": "Prs Merged",
+            "type": "integer"
+          },
+          "prs_reviewed": {
+            "title": "Prs Reviewed",
+            "type": "integer"
+          },
+          "repos": {
+            "title": "Repos",
+            "type": "integer"
+          },
+          "tests_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tests Pct"
+          }
+        },
+        "required": [
+          "prs_merged",
+          "prs_reviewed",
+          "repos",
+          "additions",
+          "deletions",
+          "files",
+          "tests_pct",
+          "median_cycle_time_s",
+          "median_review_rounds"
+        ],
+        "title": "ImpactNumbersResponse",
+        "type": "object"
+      },
+      "ImpactReviewResponse": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "comments": {
+            "title": "Comments",
+            "type": "integer"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "first_response_s": {
+            "title": "First Response S",
+            "type": "integer"
+          },
+          "first_review_at": {
+            "format": "date-time",
+            "title": "First Review At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pr_state": {
+            "title": "Pr State",
+            "type": "string"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "states": {
+            "items": {
+              "type": "string"
+            },
+            "title": "States",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "external_id",
+          "url",
+          "title",
+          "repo",
+          "author",
+          "states",
+          "comments",
+          "first_review_at",
+          "first_response_s",
+          "pr_state"
+        ],
+        "title": "ImpactReviewResponse",
+        "type": "object"
+      },
+      "ImpactSummaryResponse": {
+        "properties": {
+          "first": {
+            "format": "date",
+            "title": "First",
+            "type": "string"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "numbers": {
+            "$ref": "#/components/schemas/ImpactNumbersResponse"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactNumbersResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_first": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous First"
+          },
+          "previous_last": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Last"
+          }
+        },
+        "required": ["first", "last", "numbers", "previous_first", "previous_last", "previous"],
+        "title": "ImpactSummaryResponse",
+        "type": "object"
+      },
       "ImportCandidateResponse": {
         "properties": {
           "args": {
@@ -6463,6 +6836,313 @@
         },
         "summary": "Get Health",
         "tags": ["system"]
+      }
+    },
+    "/api/v1/impact/deliveries": {
+      "get": {
+        "description": "My PRs merged in the period, newest first, with size and flow (IMP-FR-03).",
+        "operationId": "listDeliveries",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImpactDeliveryResponse"
+                  },
+                  "title": "Response Listdeliveries",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Deliveries",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/reviews": {
+      "get": {
+        "description": "PRs by others I first reviewed in the period, newest first (IMP-FR-17).",
+        "operationId": "listReviews",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImpactReviewResponse"
+                  },
+                  "title": "Response Listreviews",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Reviews",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/status": {
+      "get": {
+        "description": "The GitHub import: running (and which month), last success, last error.",
+        "operationId": "getImpactStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactImportStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Status",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/summary": {
+      "get": {
+        "description": "Counts and medians, with the previous period (the same number of days before, or\nthe one given \u2014 the page sends the previous calendar month) (IMP-FR-11, 12).",
+        "operationId": "getImpactSummary",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Compare",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Compare with this period",
+            "in": "query",
+            "name": "previous_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Compare with this period",
+              "title": "Previous From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "previous_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Previous To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Summary",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact:refresh": {
+      "post": {
+        "description": "Import now, in the background (ignored while a run is going).",
+        "operationId": "refreshImpact",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactImportStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Do Refresh",
+        "tags": ["impact"]
       }
     },
     "/api/v1/integrations/atlassian": {

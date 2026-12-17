@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     day_starts_at: str = Field(default="04:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     #: GitHub organizations the daily review (and Impact) read, comma-separated (M4-D4).
     github_orgs: str = "goshippo"
+    #: How many months back Impact's first GitHub import reads (M3.5-D9).
+    impact_backfill_months: int = Field(default=6, ge=1, le=24)
     #: Where Tasks looks for git repositories (decision D3, TSK-FR-02).
     repos_root: Path = Path("~/dev/projects")
     #: The backend executable; ``<it> mcp`` runs the app MCP server's stdio bridge (M2-D18).

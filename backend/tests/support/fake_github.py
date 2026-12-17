@@ -3,6 +3,7 @@ GitHub's hosted one. Both require ``Authorization: Bearer <TOKEN>``; the MCP sid
 the headers it got (to check ``X-MCP-Readonly``)."""
 
 import base64
+import re
 import threading
 import time
 from collections.abc import Iterator
@@ -33,10 +34,15 @@ class FakeGitHubState:
     #: Pull requests the REST API serves (S3.7 sync), by number: state (open | closed |
     #: merged), base, head, ci (success | failure | pending | none), reviews [states].
     #: Unknown numbers get an open draft PR with passing CI. ``POST /_test/pulls/{number}``
-    #: changes one (no token needed), e.g. ``{"state": "merged"}``.
+    #: changes one (no token needed), e.g. ``{"state": "merged"}``. Impact (S3.5.1) also
+    #: reads ``author``, ``author_type``, ``created_at``, ``merged_at``, ``additions``,
+    #: ``deletions``, ``files`` [paths], ``default_branch``, ``commits`` [[authored,
+    #: committed]], ``review_comments`` and ``conversation`` [logins].
     pulls: dict[int, dict[str, Any]] = field(default_factory=dict)
     #: What ``/search/issues`` answers (S4.1), by the query's kind: ``merged`` (is:merged),
-    #: ``reviewed`` (reviewed-by), ``authored`` (anything else); items as GitHub sends them.
+    #: ``reviewed`` (reviewed-by), ``authored`` (anything else); items as GitHub sends them,
+    #: kept to the query's ``merged:`` / ``updated:`` / ``created:`` days. ``POST
+    #: /_test/search/{kind}`` sets them (S3.5.1).
     search: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     queries: list[str] = field(default_factory=list)
 
@@ -76,9 +82,40 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
         )
 
     async def comments(request: Request) -> Response:
+        p = state.pulls.get(int(request.path_params["number"]), {})
+        if "conversation" in p:
+            return JSONResponse(_comments(p["conversation"]) if _first_page(request) else [])
         return JSONResponse([{"user": {"login": "bob"}, "body": "Looks good, one nit."}])
 
+    async def review_comments(request: Request) -> Response:
+        p = state.pulls.get(int(request.path_params["number"]), {})
+        return JSONResponse(_comments(p.get("review_comments", [])) if _first_page(request) else [])
+
+    async def commits(request: Request) -> Response:
+        p = state.pulls.get(int(request.path_params["number"]), {})
+        return JSONResponse(
+            [
+                {
+                    "sha": f"c{i}",
+                    "commit": {"author": {"date": a}, "committer": {"date": c}},
+                }
+                for i, (a, c) in enumerate(p.get("commits", []))
+            ]
+            if _first_page(request)
+            else []
+        )
+
     async def pull_files(request: Request) -> Response:
+        p = state.pulls.get(int(request.path_params["number"]), {})
+        if "files" in p:
+            return JSONResponse(
+                [
+                    {"filename": f, "status": "modified", "additions": 1, "deletions": 0}
+                    for f in p["files"]
+                ]
+                if _first_page(request)
+                else []
+            )
         return JSONResponse(
             [
                 {
@@ -134,12 +171,19 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
                 "number": number,
                 "title": f"PR {number}",
                 "state": "closed" if merged else p["state"],
-                "merged_at": "2026-12-16T12:00:00Z" if merged else None,
+                "merged_at": p.get("merged_at", "2026-12-16T12:00:00Z") if merged else None,
+                "created_at": p.get("created_at", "2026-12-14T12:00:00Z"),
                 "draft": True,
-                "user": {"login": "cintia"},
+                "user": {"login": p.get("author", "cintia"), "type": p.get("author_type", "User")},
+                "additions": p.get("additions", 0),
+                "deletions": p.get("deletions", 0),
+                "changed_files": len(p.get("files", [])),
                 "html_url": f"https://github.com/{request.path_params['owner']}/"
                 f"{request.path_params['repo']}/pull/{number}",
-                "base": {"ref": p["base"]},
+                "base": {
+                    "ref": p["base"],
+                    "repo": {"default_branch": p.get("default_branch", "main")},
+                },
                 "head": {"ref": p["head"], "sha": f"sha{number}"},
                 "updated_at": "2026-12-16T12:00:00Z",
             }
@@ -177,8 +221,12 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
         q = request.query_params.get("q", "")
         state.queries.append(q)
         kind = "merged" if "is:merged" in q else "reviewed" if "reviewed-by" in q else "authored"
-        items = state.search.get(kind, [])
+        items = [i for i in state.search.get(kind, []) if _in_range(q, i)]
         return JSONResponse({"total_count": len(items), "items": items})
+
+    async def set_search(request: Request) -> Response:
+        state.search[request.path_params["kind"]] = await request.json()
+        return JSONResponse({"items": len(state.search[request.path_params["kind"]])})
 
     async def set_pull(request: Request) -> Response:
         number = int(request.path_params["number"])
@@ -200,15 +248,49 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}", issue))
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}/comments", comments))
     app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/files", pull_files))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/commits", commits))
+    app.router.routes.append(
+        Route("/repos/{owner}/{repo}/pulls/{number}/comments", review_comments)
+    )
     app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}", pull_request))
     app.router.routes.append(Route("/repos/{owner}/{repo}/pulls/{number}/reviews", reviews))
     app.router.routes.append(Route("/repos/{owner}/{repo}/commits/{sha}/check-runs", check_runs))
     app.router.routes.append(Route("/repos/{owner}/{repo}/commits/{sha}/status", commit_status))
     app.router.routes.append(Route("/_test/pulls/{number}", set_pull, methods=["POST"]))
+    app.router.routes.append(Route("/_test/search/{kind}", set_search, methods=["POST"]))
     app.router.routes.append(Route("/repos/{owner}/{repo}/contents/{path:path}", contents))
     app.router.routes.append(Route("/pages/{name}", page))
     app.add_middleware(RequireToken)
     return app
+
+
+def _in_range(query: str, item: dict[str, Any]) -> bool:
+    """``merged:A..B`` / ``updated:A..B`` / ``created:A..B``, by calendar day (S3.5.1):
+    items without that date always match."""
+    for qualifier, value in (
+        ("merged", (item.get("pull_request") or {}).get("merged_at")),
+        ("updated", item.get("updated_at")),
+        ("created", item.get("created_at")),
+    ):
+        found = re.search(rf"\b{qualifier}:(\S+)\.\.(\S+)", query)
+        if found and value and not found.group(1)[:10] <= value[:10] <= found.group(2)[:10]:
+            return False
+    return True
+
+
+def _first_page(request: Request) -> bool:
+    return request.query_params.get("page", "1") == "1"
+
+
+def _comments(logins: list[str]) -> list[dict[str, Any]]:
+    return [
+        {
+            "user": {"login": who, "type": "Bot" if who.endswith("[bot]") else "User"},
+            "body": "…",
+            "created_at": "2026-12-15T12:00:00Z",
+        }
+        for who in logins
+    ]
 
 
 @contextmanager

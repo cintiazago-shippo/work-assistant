@@ -50,6 +50,7 @@ describe('Shell', () => {
       .map((link) => link.textContent?.replace(/(⌘|Ctrl\+).*/, '').trim())
     const planned = ['Dashboard', 'Todos', 'Tasks', 'Incidents', 'Reviews', 'Study', 'Performance']
     expect(labels.filter((l) => planned.includes(l ?? ''))).toEqual(planned)
+    expect(labels[labels.indexOf('Performance') + 1]).toBe('Impact') // M3.5-D3
     expect(labels.at(-1)).toBe('Settings')
   })
 

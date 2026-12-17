@@ -207,6 +207,61 @@ async def test_s4_1_search_pages_and_reads_created_and_merged_times() -> None:
     assert found[1].merged_at is None
 
 
+async def test_s3_5_1_gateway_reads_commits_comments_and_pr_details() -> None:
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        path, page = request.url.path, request.url.params.get("page", "1")
+        if path.endswith("/pulls/7"):
+            return httpx2.Response(
+                200,
+                json={
+                    "number": 7,
+                    "title": "t",
+                    "state": "closed",
+                    "user": {"login": "dependabot[bot]", "type": "Bot"},
+                    "html_url": "u",
+                    "base": {"ref": "wa/x", "repo": {"default_branch": "main"}},
+                    "head": {"ref": "h", "sha": "s"},
+                    "created_at": "2026-12-01T10:00:00Z",
+                    "merged_at": "2026-12-02T10:00:00Z",
+                    "changed_files": 4,
+                    "updated_at": "2026-12-02T10:00:00Z",
+                },
+            )
+        if path.endswith("/commits"):
+            n = 100 if page in ("1", "2") else 50  # 250 at most: three pages
+            return httpx2.Response(
+                200,
+                json=[
+                    {
+                        "sha": f"{page}-{i}",
+                        "commit": {
+                            "author": {"date": "2026-11-30T09:00:00Z"},
+                            "committer": {"date": "2026-12-01T09:00:00Z"},
+                        },
+                    }
+                    for i in range(n)
+                ],
+            )
+        kind_user = {"login": "ana"} if path.endswith("/pulls/7/comments") else {"login": "ci[bot]"}
+        return httpx2.Response(
+            200, json=[{"user": kind_user, "created_at": "2026-12-01T12:00:00Z"}]
+        )
+
+    gateway = RestGitHubGateway(StaticGh([TOKEN]), transport=httpx2.MockTransport(handle))
+    pr = await gateway.pull_request("goshippo", "rating", 7)
+    assert (pr.default_branch, pr.changed_files, pr.author_is_bot) == ("main", 4, True)
+    assert pr.merged_at == datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
+    commits = await gateway.pull_request_commits("goshippo", "rating", 7)
+    assert len(commits) == 250
+    assert commits[0].authored_at == datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+    assert commits[0].committed_at == datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    comments = await gateway.pull_request_comments("goshippo", "rating", 7)
+    assert [(c.author, c.author_is_bot, c.kind) for c in comments] == [
+        ("ana", False, "review"),
+        ("ci[bot]", True, "conversation"),
+    ]
+
+
 async def test_gateway_asks_gh_again_after_a_401() -> None:
     gh = StaticGh(["gho_expired", TOKEN])
     gateway = RestGitHubGateway(gh, transport=github_api([]))

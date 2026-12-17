@@ -26,7 +26,7 @@ module's data uses that module's id in its key (e.g. Settings → Integrations u
 /api/v1/todos                 GET, POST
 /api/v1/todos/{id}            GET, PATCH, DELETE
 /api/v1/todos/{id}:complete   POST          # custom actions use ":verb"
-/api/v1/tasks/...  /incidents/...  /reviews/...  /study/...  /performance/...
+/api/v1/tasks/...  /incidents/...  /reviews/...  /study/...  /performance/...  /impact/...
 /api/v1/agents/runs/{id}      GET
 /api/v1/agents/runs/{id}:cancel | :message | /approvals/{aid}:resolve
 /api/v1/dashboard             GET           # aggregated widgets payload

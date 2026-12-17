@@ -192,6 +192,61 @@ if (canImport) {
     ].join('\n'),
     { mode: 0o755 },
   )
+  // Impact (S3.5.1): one PR of mine merged last month and one I reviewed, so the first
+  // import (a minute after startup) and Refresh find them.
+  const now = new Date()
+  const lastMonth = (d) => {
+    const day = new Date(now.getFullYear(), now.getMonth() - 1, d)
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+  }
+  const searchItem = (number, author, day) => ({
+    repository_url: 'https://api.github.com/repos/goshippo/rating',
+    number,
+    title: number === 501 ? 'Rate shopping by zone' : 'Fix the label cache',
+    user: { login: author, type: 'User' },
+    html_url: `https://github.com/goshippo/rating/pull/${number}`,
+    state: 'closed',
+    created_at: `${lastMonth(day - 2)}T08:00:00Z`,
+    updated_at: `${lastMonth(day)}T20:00:00Z`,
+    pull_request: { merged_at: `${lastMonth(day)}T18:00:00Z` },
+  })
+  const control = (path, body) =>
+    fetch(`${fakeGitHubUrl}/_test/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  await control('search/merged', [searchItem(501, 'cintiazago-shippo', 12)])
+  await control('search/reviewed', [searchItem(601, 'ana', 14)])
+  await control('pulls/501', {
+    state: 'merged',
+    author: 'cintiazago-shippo',
+    created_at: `${lastMonth(10)}T08:00:00Z`,
+    merged_at: `${lastMonth(12)}T18:00:00Z`,
+    additions: 240,
+    deletions: 60,
+    files: ['src/zones.py', 'tests/test_zones.py'],
+    commits: [[`${lastMonth(9)}T18:00:00Z`, `${lastMonth(9)}T18:00:00Z`]],
+    reviews: [
+      { user: { login: 'bob' }, state: 'APPROVED', submitted_at: `${lastMonth(11)}T12:00:00Z` },
+    ],
+    review_comments: ['bob'],
+    conversation: [],
+  })
+  await control('pulls/601', {
+    state: 'merged',
+    author: 'ana',
+    reviews: [
+      {
+        user: { login: 'cintiazago-shippo' },
+        state: 'APPROVED',
+        submitted_at: `${lastMonth(13)}T15:00:00Z`,
+      },
+    ],
+    review_comments: ['cintiazago-shippo'],
+    conversation: [],
+  })
 }
 
 // Linux has no Keychain: OAuth tokens go to a throwaway file keyring (dev dependency).
@@ -275,7 +330,7 @@ try {
     .allInnerTexts()
   check(
     labels.map((l) => l.split('\n')[0].trim()).join(',') ===
-      'Dashboard,Todos,Tasks,Incidents,Reviews,Study,Performance,Agents,Settings',
+      'Dashboard,Todos,Tasks,Incidents,Reviews,Study,Performance,Impact,Agents,Settings',
     'sidebar lists the sections in spec order',
   )
 
@@ -822,6 +877,24 @@ try {
     check(worktreesBefore > 1 && worktrees() === 1, 'done removed the worktrees after I confirmed')
   } else {
     console.log('note - MCP import skipped (no backend venv for the fixture server)')
+  }
+
+  // Impact (S3.5.1): ⌘9 → Refresh → last month's PR and review, with size and flow.
+  if (fakeGitHubUrl) {
+    await window.keyboard.press(`${modifier}+9`)
+    const impactRefresh = window.getByRole('button', { name: /^(Refresh|Import from GitHub)$/ })
+    await impactRefresh.click({ timeout: 15_000 })
+    const prRow = window.getByRole('row', { name: 'Rate shopping by zone' })
+    await prRow.waitFor({ timeout: 60_000 })
+    check(
+      (await prRow.textContent()).includes('+240') && (await prRow.textContent()).includes('3d'),
+      'Impact imports last month’s PR from GitHub with its size and cycle time',
+    )
+    await window.getByText(/^Synced /).waitFor({ timeout: 60_000 })
+    await screenshot(window, 'impact.png')
+    await window.getByRole('tab', { name: /Reviews/ }).click()
+    await window.getByRole('row', { name: 'Fix the label cache' }).waitFor({ timeout: 10_000 })
+    check(true, 'Impact lists the PR I reviewed')
   }
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.

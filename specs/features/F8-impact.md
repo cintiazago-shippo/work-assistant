@@ -33,11 +33,64 @@ present it full screen or hand over a PowerPoint deck.
   reviewers), Jira fields, **links** (PR ↔ ticket by key in title/branch/body; task ↔ PR through
   Tasks' outcomes), **rating** (`level`, `reason`, `source` ai|me, `ai_level` kept when I
   override, run id, rated_at, cost) and **curation** (`pinned`, `hidden`, `note`).
-- `ReviewDone`: a PR I reviewed (repo, number, author, rounds, comments, first response).
+- `ReviewDone`: a PR I reviewed (repo, number, author, my states, my comments, first
+  response); refreshed while the PR is open, frozen after.
+- `ImportRun` (one row): cursor, last success, last error, retry time, what the last run added.
 - `ComplexityLevel` value object: Low · Medium · High · Very high, weights **1 · 2 · 3 · 5**;
   `weighted delivery` = the sum of the weights.
-- Events: `Impact.DeliveryImported`, `Impact.DeliveryRated`, `Impact.RatingOverridden`,
-  `Impact.DeliveryCurated`.
+- Events: `Impact.DeliveryImported`, `Impact.ReviewRecorded`, `Impact.ImportFinished`
+  (activity `impact.import_finished`), `Impact.ImportChecked` (nothing new), `Impact.ImportFailed`;
+  later `Impact.DeliveryRated`, `Impact.RatingOverridden`, `Impact.DeliveryCurated`.
+
+## The GitHub import (S3.5.1, docs/plans/M3.5-S3.5.1-github-import.md)
+- **What it reads** (my `gh` login, GET only — IMP-NFR-01): in the orgs of `WA_GITHUB_ORGS`
+  (default `goshippo`, M3.5-D8), my merged PRs (`is:pr is:merged author:@me merged:A..B`) and
+  others' PRs I reviewed (`is:pr reviewed-by:@me -author:@me updated:A..B`), **one calendar
+  month per search** (the search API stops at 1,000 results). For each new PR of mine: the PR,
+  its files, commits, reviews and comments (review + conversation); for a PR I reviewed: its
+  reviews and comments.
+- **When**: the first run starts a minute after the app starts and reads the last
+  `WA_IMPACT_BACKFILL_MONTHS` months (default 6, M3.5-D9), month by month, newest first; the
+  page refreshes after each month. Then the job `impact.import` runs every day at 07:10 (my
+  time zone), and *Refresh* runs it now (in the app, in the background; a second click while it
+  runs is ignored; Refresh also replaces a first run that is still waiting). Later runs read from
+  the cursor (the latest merge / first review imported) minus 2 days.
+- **Once**: a merged PR is measured once, when imported (IMP-NFR-04); a PR I reviewed is
+  looked at again while it's open (my new reviews) and frozen once merged or closed. A PR
+  that is gone since the search (404) is skipped.
+- **Measures** (IMP-FR-03): *test files* = under `test/`, `tests/`, `__tests__/`, `spec/`, or
+  named `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`; *stacked* = the base isn't the repo's
+  default branch (unknown default: not stacked); *cycle time* = earliest commit author date →
+  merge, or the PR's opening when commits can't be read (M3.5-D10); *review rounds* = 0
+  without reviews, else 1 + the pushes (commit dates) that came after someone else's review and
+  before the merge, each push counted once; *review comments* = review + conversation
+  comments by others (not me, not bots); *reviewers* = distinct people, not bots, not me.
+- **Reviews** (M3.5-D11): PRs by humans only (author `type: Bot` or a login ending in `[bot]`
+  are skipped), any of my states (approved, changes requested, commented; only pending or
+  dismissed reviews don't count); my comments; *first response* = PR opened → my first review
+  (the review-request time isn't read).
+- **Errors** keep what was imported: rate limit → "GitHub rate limit — continues at 10:42
+  UTC" (a partial backfill starts over next time, skipping known PRs; a later run keeps its
+  cursor); `gh` signed out → "… Sign in with `gh auth login`"; anything else → "The import
+  failed: …". Shown next to *Refresh*.
+- **Activity**: "Impact: imported 23 PRs and 31 reviews" only when a run brought something new.
+- **API**: `GET /impact/deliveries?from&to` (merged in the range, newest first), `GET
+  /impact/reviews?from&to` (my first review in the range), `GET
+  /impact/summary?from&to&compare&previous_from&previous_to` (PRs merged and reviewed, repos,
+  lines, files, % test files, median cycle time and review rounds; the previous period is the
+  one given — the page sends the previous calendar month / quarter, or the same days of last
+  month for "This month" — else the same number of days before), `GET /impact/status`, `POST
+  /impact:refresh`. Periods are local calendar days, at most 400.
+- **The page (a first, plain version; the full design is S3.5.4)**: Impact in the sidebar
+  after Performance, **⌘9**; period buttons (Last month by default, This month, Last 30 days,
+  This quarter, Custom with two dates) and *Compare with the previous period*; eight summary
+  tiles with "▲ from 1" (green when better; lower is better for cycle time and rounds); tabs
+  **PRs merged** (PR with link and "stacked", repo, +/−, files, tests, cycle time, rounds,
+  merged) and **Reviews** (PR, author, my review, comments, first response); "Synced 2 h ago" /
+  "Importing September 2026…" and *Refresh*; before the first import, an empty state that says
+  what it reads, with *Import from GitHub*.
+
+![Impact as built in S3.5.1](images/F8-impact-s3.5.1.png)
 
 ## Functional requirements
 ### Import and rating
