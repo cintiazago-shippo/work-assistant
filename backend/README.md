@@ -29,7 +29,7 @@ src/work_assistant/
     integrations/   MCP connections, OAuth sign-in, Keychain secrets, GitHub / Jira gateways
     mcp_server/     the app's own MCP server (HTTP + stdio bridge)
   modules/        one bounded context each (own schema, routes at /api/v1/<name>)
-    todos/  performance/  tasks/
+    todos/  performance/  tasks/  impact/
 tests/            unit/, integration/ (Postgres), architecture/, support/ (fakes: MCP, OAuth, GitHub, Atlassian)
 ```
 Each module and context has `domain/` (pure Python), `application/` (use cases + ports),
@@ -40,7 +40,8 @@ Built-in agent profiles (`platform/agents/profiles/`): `general`, `demo` (script
 step on its branch; returns the PR title and body), `day-coach` (Sonnet, no workspace or
 tools, $0.08 a run; suggestions citing the day's facts). A YAML with the same id in
 `<WA_DATA_DIR>/agents/` replaces one. Background jobs include `tasks.sync_prs` (every 5 min:
-the PRs of tasks in review) and `performance.open_day` (at the day start: the day's record and
+the PRs of tasks in review), `impact.import` (daily at 07:10: my merged PRs and reviews from
+GitHub; the first run starts a minute after startup) and `performance.open_day` (at the day start: the day's record and
 its planned snapshot). The reminder to close the day is timed by the desktop's main process
 from `GET /performance/reminder`.
 
@@ -59,7 +60,8 @@ from `GET /performance/reminder`.
 | `WA_CLAUDE_CLI` | `claude` on PATH | Claude Code CLI used by agents |
 | `WA_REPOS_ROOT` | `~/dev/projects` | Where Tasks finds git repositories |
 | `WA_DAY_STARTS_AT` | `04:00` | When a work day starts (daily review); work before it counts for the day before |
-| `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review reads (comma-separated) |
+| `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review and Impact read (comma-separated) |
+| `WA_IMPACT_BACKFILL_MONTHS` | 6 | How many months back Impact's first GitHub import reads (1–24) |
 | `WA_ENV` | `prod` | `prod`, `dev` or `test`; only `test` turns on test-only settings |
 | `WA_TEST_NOW_OFFSET` | `0` | With `WA_ENV=test` only: hours (−48…48) added to the backend's clock, e.g. `24` for "tomorrow morning" in the e2e |
 | `WA_GH_CLI` | `gh` on PATH (or Homebrew's) | GitHub CLI for the GitHub gateway and draft PRs |

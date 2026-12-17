@@ -178,6 +178,15 @@ Status: Draft
   `ReminderShown`.
 - **FocusSession** (Entity, P1): start/end, linked item.
 
+### Impact (F8)
+- **Delivery** (Aggregate): a merged PR of mine with size and flow, measured once when
+  imported (S3.5.1); Jira tickets, links, ratings and curation arrive in later slices.
+- **ReviewDone** (Aggregate): a PR by someone else I reviewed; frozen once it closes.
+- **ImportRun** (Aggregate, one row): the GitHub import's cursor and last result.
+- Reads GitHub only through the integrations `GITHUB` facade; events
+  `Impact.DeliveryImported`, `Impact.ReviewRecorded`, `Impact.ImportFinished` (activity),
+  `Impact.ImportChecked`, `Impact.ImportFailed`.
+
 ### Platform: Agents
 - **AgentRun** (AR): `id, profile_id, owner: WorkItemRef, status(queued|running|waiting_approval
   |succeeded|failed|cancelled|interrupted), workspace (worktree path?), instructions,
@@ -214,6 +223,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Performance.ReminderChanged` | reminder to close the day set or turned off (activity) | activity; the main process looks again |
 | `Performance.ReminderShown` | the reminder showed for a work day | — |
 | `Performance.GoalProgressed` | | Dashboard |
+| `Impact.ImportFinished` | the GitHub import brought new PRs or reviews (activity `impact.import_finished`) | activity |
 | `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 
 All events are persisted via the outbox and forwarded to the UI over SSE.

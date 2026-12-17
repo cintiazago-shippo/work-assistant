@@ -302,6 +302,107 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact:refresh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Do Refresh
+     * @description Import now, in the background (ignored while a run is going).
+     */
+    post: operations['refreshImpact']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/deliveries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Deliveries
+     * @description My PRs merged in the period, newest first, with size and flow (IMP-FR-03).
+     */
+    get: operations['listDeliveries']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/reviews': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Reviews
+     * @description PRs by others I first reviewed in the period, newest first (IMP-FR-17).
+     */
+    get: operations['listReviews']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Status
+     * @description The GitHub import: running (and which month), last success, last error.
+     */
+    get: operations['getImpactStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Summary
+     * @description Counts and medians, with the previous period (the same number of days before, or
+     *     the one given — the page sends the previous calendar month) (IMP-FR-11, 12).
+     */
+    get: operations['getImpactSummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/integrations/atlassian': {
     parameters: {
       query?: never
@@ -2456,6 +2557,134 @@ export interface components {
       /** Went Well */
       went_well: string
     }
+    /** ImpactDeliveryResponse */
+    ImpactDeliveryResponse: {
+      /** Additions */
+      additions: number
+      /** Cycle Time S */
+      cycle_time_s: number | null
+      /** Deletions */
+      deletions: number
+      /** External Id */
+      external_id: string
+      /** Files */
+      files: number
+      /** Id */
+      id: string
+      /**
+       * Merged At
+       * Format: date-time
+       */
+      merged_at: string
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string
+      /** Repo */
+      repo: string
+      /** Review Comments */
+      review_comments: number
+      /** Review Rounds */
+      review_rounds: number
+      /** Reviewers */
+      reviewers: string[]
+      /** Stacked */
+      stacked: boolean
+      /** Test Files */
+      test_files: number
+      /** Title */
+      title: string
+      /** Url */
+      url: string
+    }
+    /** ImpactImportStatusResponse */
+    ImpactImportStatusResponse: {
+      /** Backfilled */
+      backfilled: boolean
+      /** Last Error */
+      last_error: string | null
+      /** Last Success At */
+      last_success_at: string | null
+      /** Prs */
+      prs: number
+      /** Retry At */
+      retry_at: string | null
+      /** Reviews */
+      reviews: number
+      /** Running */
+      running: boolean
+      /** Step */
+      step: string | null
+    }
+    /** ImpactNumbersResponse */
+    ImpactNumbersResponse: {
+      /** Additions */
+      additions: number
+      /** Deletions */
+      deletions: number
+      /** Files */
+      files: number
+      /** Median Cycle Time S */
+      median_cycle_time_s: number | null
+      /** Median Review Rounds */
+      median_review_rounds: number | null
+      /** Prs Merged */
+      prs_merged: number
+      /** Prs Reviewed */
+      prs_reviewed: number
+      /** Repos */
+      repos: number
+      /** Tests Pct */
+      tests_pct: number | null
+    }
+    /** ImpactReviewResponse */
+    ImpactReviewResponse: {
+      /** Author */
+      author: string
+      /** Comments */
+      comments: number
+      /** External Id */
+      external_id: string
+      /** First Response S */
+      first_response_s: number
+      /**
+       * First Review At
+       * Format: date-time
+       */
+      first_review_at: string
+      /** Id */
+      id: string
+      /** Pr State */
+      pr_state: string
+      /** Repo */
+      repo: string
+      /** States */
+      states: string[]
+      /** Title */
+      title: string
+      /** Url */
+      url: string
+    }
+    /** ImpactSummaryResponse */
+    ImpactSummaryResponse: {
+      /**
+       * First
+       * Format: date
+       */
+      first: string
+      /**
+       * Last
+       * Format: date
+       */
+      last: string
+      numbers: components['schemas']['ImpactNumbersResponse']
+      previous: components['schemas']['ImpactNumbersResponse'] | null
+      /** Previous First */
+      previous_first: string | null
+      /** Previous Last */
+      previous_last: string | null
+    }
     /** ImportCandidateResponse */
     ImportCandidateResponse: {
       /** Args */
@@ -3780,6 +4009,11 @@ export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
+export type SchemaImpactDeliveryResponse = components['schemas']['ImpactDeliveryResponse']
+export type SchemaImpactImportStatusResponse = components['schemas']['ImpactImportStatusResponse']
+export type SchemaImpactNumbersResponse = components['schemas']['ImpactNumbersResponse']
+export type SchemaImpactReviewResponse = components['schemas']['ImpactReviewResponse']
+export type SchemaImpactSummaryResponse = components['schemas']['ImpactSummaryResponse']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
@@ -4447,6 +4681,175 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  refreshImpact: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactImportStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listDeliveries: {
+    parameters: {
+      query: {
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactDeliveryResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listReviews: {
+    parameters: {
+      query: {
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactReviewResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getImpactStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactImportStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getImpactSummary: {
+    parameters: {
+      query: {
+        compare?: boolean
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Compare with this period */
+        previous_from?: string | null
+        previous_to?: string | null
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactSummaryResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

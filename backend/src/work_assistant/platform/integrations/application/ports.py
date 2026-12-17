@@ -225,6 +225,31 @@ class PullRequest:
     additions: int
     deletions: int
     updated_at: datetime
+    #: For Impact (S3.5.1).
+    created_at: datetime | None = None
+    merged_at: datetime | None = None
+    changed_files: int = 0
+    #: The repository's default branch (a PR on another base is stacked).
+    default_branch: str = ""
+    author_is_bot: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestCommit:
+    sha: str
+    #: When it was written (the earliest is where a PR's cycle time starts, M3.5-D10).
+    authored_at: datetime
+    #: When it was (re)committed: pushes after a review count as review rounds.
+    committed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestComment:
+    author: str
+    author_is_bot: bool
+    created_at: datetime
+    #: ``review`` (on a line of the diff) or ``conversation``.
+    kind: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +265,9 @@ class PullRequestSummary:
     #: From the search API (S4.1); None where a caller didn't ask for them.
     created_at: datetime | None = None
     merged_at: datetime | None = None
+    author_is_bot: bool = False
+    #: open | closed (the search API's state; merged ones have ``merged_at``).
+    state: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +276,7 @@ class Review:
     #: APPROVED | CHANGES_REQUESTED | COMMENTED | DISMISSED | PENDING
     state: str
     submitted_at: datetime | None
+    author_is_bot: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,6 +362,18 @@ class GitHubGateway(Protocol):
 
     async def reviews(self, owner: str, repo: str, number: int) -> list[Review]:
         """The PR's reviews, oldest first (S3.7)."""
+        ...
+
+    async def pull_request_commits(
+        self, owner: str, repo: str, number: int
+    ) -> list[PullRequestCommit]:
+        """The PR's commits, oldest first, at most 250 (GitHub's limit) (S3.5.1)."""
+        ...
+
+    async def pull_request_comments(
+        self, owner: str, repo: str, number: int
+    ) -> list[PullRequestComment]:
+        """Review comments and conversation comments, at most 300 of each (S3.5.1)."""
         ...
 
 

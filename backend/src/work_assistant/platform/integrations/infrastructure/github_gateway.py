@@ -17,6 +17,8 @@ from work_assistant.platform.integrations.application.ports import (
     GitHubRateLimited,
     GitHubUser,
     PullRequest,
+    PullRequestComment,
+    PullRequestCommit,
     PullRequestSummary,
     Review,
 )
@@ -29,6 +31,8 @@ MAX_ITEMS = 100
 MAX_FILE_BYTES = 1_000_000
 MAX_COMMENTS = 30
 MAX_CHANGED_FILES = 300
+MAX_COMMITS = 250  # GitHub lists at most 250 commits of a PR
+MAX_PR_COMMENTS = 300
 
 
 class RestGitHubGateway:
@@ -76,6 +80,11 @@ class RestGitHubGateway:
             additions=int(data.get("additions") or 0),
             deletions=int(data.get("deletions") or 0),
             updated_at=_time(data["updated_at"]),
+            created_at=_time(data["created_at"]) if data.get("created_at") else None,
+            merged_at=_time(data["merged_at"]) if data.get("merged_at") else None,
+            changed_files=int(data.get("changed_files") or 0),
+            default_branch=((data["base"].get("repo") or {}).get("default_branch") or ""),
+            author_is_bot=_is_bot(data.get("user")),
         )
 
     async def review_requests(self) -> list[PullRequestSummary]:
@@ -134,9 +143,57 @@ class RestGitHubGateway:
                 (item.get("user") or {}).get("login", ""),
                 item.get("state", ""),
                 _time(item["submitted_at"]) if item.get("submitted_at") else None,
+                _is_bot(item.get("user")),
             )
             for item in items
         ]
+
+    async def pull_request_commits(
+        self, owner: str, repo: str, number: int
+    ) -> list[PullRequestCommit]:
+        path = f"/repos/{_part(owner)}/{_part(repo)}/pulls/{int(number)}/commits"
+        found: list[PullRequestCommit] = []
+        for items in await self._pages(path, MAX_COMMITS):
+            for item in items:
+                commit = item.get("commit") or {}
+                authored = (commit.get("author") or {}).get("date")
+                committed = (commit.get("committer") or {}).get("date") or authored
+                if authored and committed:
+                    found.append(
+                        PullRequestCommit(item.get("sha", ""), _time(authored), _time(committed))
+                    )
+        return found
+
+    async def pull_request_comments(
+        self, owner: str, repo: str, number: int
+    ) -> list[PullRequestComment]:
+        o, r, n = _part(owner), _part(repo), int(number)
+        found: list[PullRequestComment] = []
+        for kind, path in (
+            ("review", f"/repos/{o}/{r}/pulls/{n}/comments"),
+            ("conversation", f"/repos/{o}/{r}/issues/{n}/comments"),
+        ):
+            for items in await self._pages(path, MAX_PR_COMMENTS):
+                found += [
+                    PullRequestComment(
+                        (c.get("user") or {}).get("login", ""),
+                        _is_bot(c.get("user")),
+                        _time(c["created_at"]),
+                        kind,
+                    )
+                    for c in items
+                    if isinstance(c, dict) and c.get("created_at")
+                ]
+        return found
+
+    async def _pages(self, path: str, limit: int) -> list[list[Any]]:
+        pages: list[list[Any]] = []
+        for page in range(1, -(-limit // MAX_ITEMS) + 1):
+            items = await self._get(path, params={"per_page": str(MAX_ITEMS), "page": str(page)})
+            pages.append(items if isinstance(items, list) else [])
+            if not isinstance(items, list) or len(items) < MAX_ITEMS:
+                break
+        return pages
 
     async def file(self, owner: str, repo: str, path: str, ref: str | None = None) -> GitHubFile:
         clean = "/".join(p for p in path.split("/") if p not in ("", ".", ".."))
@@ -242,7 +299,16 @@ def _summary(item: dict[str, Any]) -> PullRequestSummary:
         updated_at=_time(item["updated_at"]),
         created_at=_time(item["created_at"]) if item.get("created_at") else None,
         merged_at=_time(merged_at) if merged_at else None,
+        author_is_bot=_is_bot(item.get("user")),
+        state=item.get("state") or "",
     )
+
+
+def _is_bot(user: Any) -> bool:
+    """GitHub marks apps as ``type: Bot``; their logins end in ``[bot]`` (M3.5-D11)."""
+    if not isinstance(user, dict):
+        return False
+    return user.get("type") == "Bot" or str(user.get("login", "")).endswith("[bot]")
 
 
 def _part(value: str) -> str:
