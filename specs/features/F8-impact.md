@@ -211,6 +211,14 @@ and keyboard hint; the .pptx export has the same slides (IMP-FR-20 to 22).
 
 ![Present mode](images/F8-impact-present.png)
 
+**Complexity rating (S3.5.3)** — the level chip in each PR and ticket row (AI level, my level
+marked "me", *Rating…*, *Rate*, *Rate* with a warning when the last try failed) and the rating
+popover: the reason, "rated by me (AI said …)", model and cost, *My level*, *Clear my level*,
+*Re-rate*, and the level definitions behind the info icon (IMP-FR-04, IMP-FR-05). Board
+"Impact — complexity rating" on the design canvas.
+
+![Complexity rating](images/F8-impact-rating.png)
+
 ## Open questions
 - GitHub orgs (default `goshippo`), the 6-month backfill, and the rater's model and cap per
   item: to confirm before S3.5.1 / S3.5.3 (plan, "Assumptions to confirm").
