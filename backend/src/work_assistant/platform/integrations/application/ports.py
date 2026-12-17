@@ -325,6 +325,8 @@ class ChangedFile:
     status: str
     additions: int
     deletions: int
+    #: The file's unified diff; GitHub leaves it out for binary or very large files (S3.5.3).
+    patch: str | None = None
 
 
 class GitHubGateway(Protocol):

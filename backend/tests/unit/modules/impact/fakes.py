@@ -1,6 +1,6 @@
 """In-memory fakes for Impact's ports."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from types import TracebackType
@@ -8,14 +8,20 @@ from typing import Self
 
 from work_assistant.modules.impact.application.ports import (
     AppTask,
+    FileDiff,
     GitHubUnavailable,
     JiraUnavailable,
     PrDetail,
+    PrDiff,
     PrRef,
+    RaterResult,
+    RaterUnavailable,
+    RatingCounts,
     Ticket,
 )
-from work_assistant.modules.impact.domain.delivery import Delivery, DeliverySource
+from work_assistant.modules.impact.domain.delivery import Delivery, DeliveryId, DeliverySource
 from work_assistant.modules.impact.domain.import_run import ImportRun
+from work_assistant.modules.impact.domain.rating import RatingState
 from work_assistant.modules.impact.domain.review import ReviewDone
 from work_assistant.shared_kernel.domain.errors import NotFound
 from work_assistant.shared_kernel.domain.events import DomainEvent
@@ -39,7 +45,41 @@ class Deliveries:
         self._s.events += item.pull_events()
 
     async def save(self, item: Delivery) -> None:
+        if item.pending_events:
+            item.version += 1
         self._s.events += item.pull_events()
+
+    async def get(self, item_id: DeliveryId) -> Delivery | None:
+        return next((d for d in self._s.deliveries.values() if d.id == item_id), None)
+
+    async def by_rating_run(self, run_id: str) -> Delivery | None:
+        return next((d for d in self._s.deliveries.values() if d.rating.run_id == run_id), None)
+
+    async def waiting_for_rating(self, limit: int) -> list[Delivery]:
+        found = [d for d in self._s.deliveries.values() if d.rating.waits_for_the_job]
+        return sorted(found, key=lambda d: d.merged_at, reverse=True)[:limit]
+
+    async def being_rated(self) -> list[str]:
+        return [d.rating.run_id for d in self._s.deliveries.values() if d.rating.run_id]
+
+    async def rating_counts(self) -> RatingCounts:
+        states = [d.rating.state for d in self._s.deliveries.values()]
+        return RatingCounts(
+            waiting=sum(1 for d in self._s.deliveries.values() if d.rating.waits_for_the_job),
+            rating=states.count(RatingState.RATING),
+            rated=states.count(RatingState.RATED),
+            failed=states.count(RatingState.FAILED),
+        )
+
+    async def auto_rating_cost_since(self, start: datetime) -> float:
+        return sum(
+            d.rating.cost_usd
+            for d in self._s.deliveries.values()
+            if d.rating.run_auto
+            and d.rating.run_id is None
+            and d.rating.run_at is not None
+            and d.rating.run_at >= start
+        )
 
     async def known(self, external_ids: Sequence[str]) -> set[str]:
         return {i for i in external_ids if i in self._s.deliveries}
@@ -171,6 +211,60 @@ class FakeGitHub:
     async def pr_text(self, owner: str, repo: str, number: int) -> tuple[str, str]:
         self.text_calls.append(number)
         return self.texts.get(number, ("", ""))
+
+    #: What the rater reads of a PR (S3.5.3), by number; missing → NotFound.
+    diffs: dict[int, PrDiff] = field(default_factory=dict)
+    diff_error: GitHubUnavailable | None = None
+
+    async def pr_diff(self, owner: str, repo: str, number: int) -> PrDiff:
+        if self.diff_error:
+            raise self.diff_error
+        if number not in self.diffs:
+            raise NotFound(f"no PR {number}")
+        return self.diffs[number]
+
+
+def diff(body: str = "", *files: tuple[str, int, int, str | None]) -> PrDiff:
+    return PrDiff(body=body, files=[FileDiff(*f) for f in files])
+
+
+@dataclass
+class FakeRater:
+    """``RaterRuns``: runs start "running"; ``finish`` sets how they ended."""
+
+    started: list[dict[str, str]] = field(default_factory=list)
+    results: dict[str, RaterResult] = field(default_factory=dict)
+    cancelled: list[str] = field(default_factory=list)
+    unavailable: str | None = None
+
+    async def start(self, *, delivery_id: str, title: str, instructions: str) -> str:
+        if self.unavailable:
+            raise RaterUnavailable(self.unavailable)
+        run_id = f"run-{len(self.started) + 1}"
+        self.started.append(
+            {"id": run_id, "delivery_id": delivery_id, "title": title, "instructions": instructions}
+        )
+        self.results[run_id] = RaterResult("running", None, 0.0, None)
+        return run_id
+
+    def finish(
+        self,
+        run_id: str,
+        status: str = "succeeded",
+        *,
+        output: Mapping[str, object] | None = None,
+        cost: float = 0.04,
+        reason: str | None = None,
+    ) -> None:
+        self.results[run_id] = RaterResult(status, output, cost, reason)
+
+    async def result(self, run_id: str) -> RaterResult:
+        if run_id not in self.results:
+            raise NotFound(f"no run {run_id}")
+        return self.results[run_id]
+
+    async def cancel(self, run_id: str) -> None:
+        self.cancelled.append(run_id)
 
 
 @dataclass

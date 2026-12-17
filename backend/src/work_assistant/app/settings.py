@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     github_orgs: str = "goshippo"
     #: How many months back Impact's first GitHub import reads (M3.5-D9).
     impact_backfill_months: int = Field(default=6, ge=1, le=24)
+    #: What Impact's automatic complexity ratings may spend a day, in USD (M3.5-D17); *Rate*
+    #: and *Re-rate* aren't counted. The daily agent budget applies to both.
+    impact_rating_daily_usd: float = Field(default=5.0, ge=0, le=100)
     #: Where Tasks looks for git repositories (decision D3, TSK-FR-02).
     repos_root: Path = Path("~/dev/projects")
     #: The backend executable; ``<it> mcp`` runs the app MCP server's stdio bridge (M2-D18).

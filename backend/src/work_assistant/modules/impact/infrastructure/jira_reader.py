@@ -84,6 +84,7 @@ def _ticket(i: JiraIssue) -> Ticket:
         parent_key=i.parent_key,
         parent_title=i.parent_summary,
         epic_link=i.epic_link,
+        description=i.description_md,
     )
 
 

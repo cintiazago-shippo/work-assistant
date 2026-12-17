@@ -7,7 +7,9 @@ from statistics import median
 
 from work_assistant.modules.impact.application.importer import ImportGitHubHandler
 from work_assistant.modules.impact.application.ports import AppReader, AppTask, ImpactUnitOfWork
+from work_assistant.modules.impact.application.rating import RateBatchHandler
 from work_assistant.modules.impact.domain.delivery import Delivery
+from work_assistant.modules.impact.domain.rating import Rating
 from work_assistant.modules.impact.domain.review import ReviewDone
 from work_assistant.shared_kernel.application.ports import Clock
 from work_assistant.shared_kernel.domain.errors import InvalidValue
@@ -35,6 +37,36 @@ class Period:
 
 
 @dataclass(frozen=True)
+class RatingView:
+    """A delivery's complexity (S3.5.3): ``level`` is mine if set, else the AI's."""
+
+    level: str | None
+    #: unrated | rating | rated | failed
+    state: str
+    ai_level: str | None
+    reason: str | None
+    model: str | None
+    cost_usd: float
+    rated_at: datetime | None
+    my_level: str | None
+    error: str | None
+
+    @staticmethod
+    def of(r: Rating) -> "RatingView":
+        return RatingView(
+            level=r.level.value if r.level else None,
+            state=r.state.value,
+            ai_level=r.ai_level.value if r.ai_level else None,
+            reason=r.reason,
+            model=r.model,
+            cost_usd=r.cost_usd,
+            rated_at=r.rated_at,
+            my_level=r.my_level.value if r.my_level else None,
+            error=r.error,
+        )
+
+
+@dataclass(frozen=True)
 class DeliveryView:
     id: str
     external_id: str
@@ -54,6 +86,8 @@ class DeliveryView:
     reviewers: list[str]
     jira_keys: list[str] = field(default_factory=list)
     task: "TaskRef | None" = None
+    rating: RatingView | None = None
+    version: int = 0
 
     @staticmethod
     def of(d: Delivery, task: "TaskRef | None" = None) -> "DeliveryView":
@@ -76,6 +110,8 @@ class DeliveryView:
             reviewers=list(d.flow.reviewers),
             jira_keys=list(d.jira_keys or ()),
             task=task,
+            rating=RatingView.of(d.rating),
+            version=d.version,
         )
 
 
@@ -113,6 +149,8 @@ class TicketView:
     resolved_at: datetime
     prs: list[LinkedPr]
     task: TaskRef | None
+    rating: RatingView | None = None
+    version: int = 0
 
 
 @dataclass(frozen=True)
@@ -189,6 +227,20 @@ class ImportStatus:
     tickets: int = 0
     #: Why the last run couldn't read Jira (GitHub still imported).
     jira_error: str | None = None
+    rating: "RatingProgress | None" = None
+
+
+@dataclass(frozen=True)
+class RatingProgress:
+    """The ratings (S3.5.3): how many wait for the job, go, are rated or failed, and what
+    automatic ratings spent today against their cap."""
+
+    waiting: int
+    rating: int
+    rated: int
+    failed: int
+    spent_today_usd: float
+    daily_cap_usd: float
 
 
 def numbers(
@@ -307,6 +359,8 @@ class ListTicketsHandler(_Reader):
                         for p in linked
                     ],
                     task=task,
+                    rating=RatingView.of(t.rating),
+                    version=t.version,
                 )
             )
         return found
@@ -346,13 +400,33 @@ class SummaryHandler(_Reader):
 
 
 class ImportStatusHandler:
-    def __init__(self, *, uow: UowFactory, importer: ImportGitHubHandler) -> None:
+    def __init__(
+        self,
+        *,
+        uow: UowFactory,
+        importer: ImportGitHubHandler,
+        rater: RateBatchHandler | None = None,
+    ) -> None:
         self._uow = uow
         self._importer = importer
+        self._rater = rater
 
     async def __call__(self) -> ImportStatus:
         async with self._uow() as uow:
             run = await uow.imports.get()
+            counts = await uow.deliveries.rating_counts() if self._rater else None
+        rating = (
+            RatingProgress(
+                waiting=counts.waiting,
+                rating=counts.rating,
+                rated=counts.rated,
+                failed=counts.failed,
+                spent_today_usd=round(await self._rater.spent_today(), 4),
+                daily_cap_usd=self._rater.daily_cap_usd,
+            )
+            if self._rater is not None and counts is not None
+            else None
+        )
         progress = self._importer.progress
         return ImportStatus(
             running=progress.running,
@@ -365,6 +439,7 @@ class ImportStatusHandler:
             backfilled=bool(run and run.backfilled),
             tickets=run.tickets if run else 0,
             jira_error=run.jira_error if run else None,
+            rating=rating,
         )
 
 

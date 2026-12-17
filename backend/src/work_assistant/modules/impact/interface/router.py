@@ -1,26 +1,76 @@
-"""HTTP adapter of Impact (F8, S3.5.1). Read only, plus *Refresh*."""
+"""HTTP adapter of Impact (F8): the report (S3.5.1, S3.5.2), *Refresh*, and the complexity rating
+(S3.5.3): *Rate* / *Re-rate*, my level, and the level definitions."""
 
 from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from work_assistant.modules.impact.application.rating import (
+    RateHandler,
+    SetMyLevel,
+    SetMyLevelHandler,
+)
 from work_assistant.modules.impact.application.report import (
     ImportStatusHandler,
     ListDeliveriesHandler,
     ListReviewsHandler,
     ListTicketsHandler,
     Period,
+    RatingView,
     RefreshHandler,
     SummaryHandler,
 )
+from work_assistant.modules.impact.domain.delivery import Delivery
+from work_assistant.modules.impact.domain.rating import LEVEL_DEFINITIONS, ComplexityLevel
 
 Day = date  # for fields next to one named ``date``
 
 
 class _Model(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+class ImpactRating(_Model):
+    """``level`` is mine if set, else the AI's; ``state``: unrated | rating | rated | failed."""
+
+    level: ComplexityLevel | None
+    state: str
+    ai_level: ComplexityLevel | None
+    reason: str | None
+    model: str | None
+    cost_usd: float
+    rated_at: datetime | None
+    my_level: ComplexityLevel | None
+    error: str | None
+
+
+class ImpactRatedResponse(_Model):
+    id: str
+    version: int
+    rating: ImpactRating
+
+
+class ImpactMyLevelRequest(BaseModel):
+    level: ComplexityLevel | None = Field(description="My level; null goes back to the AI's")
+    version: int | None = Field(default=None, description="The delivery's version (412 if stale)")
+
+
+class ImpactLevelResponse(_Model):
+    level: ComplexityLevel
+    label: str
+    weight: int
+    definition: str
+
+
+class ImpactRatingProgress(_Model):
+    waiting: int
+    rating: int
+    rated: int
+    failed: int
+    spent_today_usd: float
+    daily_cap_usd: float
 
 
 class ImpactTaskRef(_Model):
@@ -51,6 +101,8 @@ class ImpactTicketResponse(_Model):
     resolved_at: datetime
     prs: list[ImpactLinkedPr]
     task: ImpactTaskRef | None
+    rating: ImpactRating
+    version: int
 
 
 class ImpactDeliveryResponse(_Model):
@@ -72,6 +124,8 @@ class ImpactDeliveryResponse(_Model):
     reviewers: list[str]
     jira_keys: list[str]
     task: ImpactTaskRef | None
+    rating: ImpactRating
+    version: int
 
 
 class ImpactReviewResponse(_Model):
@@ -124,6 +178,7 @@ class ImpactImportStatusResponse(_Model):
     backfilled: bool
     tickets: int
     jira_error: str | None
+    rating: ImpactRatingProgress | None
 
 
 From = Annotated[date, Query(alias="from", description="First day, YYYY-MM-DD")]
@@ -138,6 +193,8 @@ def build_router(
     summary: SummaryHandler,
     status: ImportStatusHandler,
     refresh: RefreshHandler,
+    rate: RateHandler,
+    set_my_level: SetMyLevelHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -189,4 +246,44 @@ def build_router(
         """Import now, in the background (ignored while a run is going)."""
         return ImpactImportStatusResponse.model_validate(await refresh())
 
+    @router.post(
+        "/deliveries/{item_id}:rate",
+        status_code=202,
+        response_model=ImpactRatedResponse,
+        operation_id="rateDelivery",
+    )
+    async def rate_delivery(item_id: str) -> ImpactRatedResponse:
+        """*Rate* / *Re-rate*: a ``complexity-rater`` run starts now for this PR or ticket
+        (IMP-FR-05). 409 while one is going. My level stays (M3.5-D19)."""
+        return _rated(await rate(item_id))
+
+    @router.put(
+        "/deliveries/{item_id}/level",
+        response_model=ImpactRatedResponse,
+        operation_id="setMyLevel",
+    )
+    async def put_my_level(item_id: str, body: ImpactMyLevelRequest) -> ImpactRatedResponse:
+        """My level for this PR or ticket, or null to use the AI's again (IMP-FR-05)."""
+        return _rated(await set_my_level(SetMyLevel(item_id, body.level, body.version)))
+
+    @router.get(
+        "/levels", response_model=list[ImpactLevelResponse], operation_id="listComplexityLevels"
+    )
+    async def list_levels() -> list[ImpactLevelResponse]:
+        """What each level means: the same words in the app, the deck and the rater's prompt."""
+        return [
+            ImpactLevelResponse(
+                level=level, label=level.label, weight=level.weight, definition=text
+            )
+            for level, text in LEVEL_DEFINITIONS.items()
+        ]
+
     return router
+
+
+def _rated(item: Delivery) -> ImpactRatedResponse:
+    return ImpactRatedResponse(
+        id=str(item.id),
+        version=item.version,
+        rating=ImpactRating.model_validate(RatingView.of(item.rating)),
+    )

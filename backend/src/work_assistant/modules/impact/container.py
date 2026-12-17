@@ -7,6 +7,13 @@ from work_assistant.modules.impact.application.importer import (
     ImportGitHubHandler,
     StartImportIfNeverRan,
 )
+from work_assistant.modules.impact.application.rating import (
+    RateBatchHandler,
+    RateHandler,
+    RatingConfig,
+    RatingRunHandler,
+    SetMyLevelHandler,
+)
 from work_assistant.modules.impact.application.report import (
     ImportStatusHandler,
     ListDeliveriesHandler,
@@ -18,6 +25,7 @@ from work_assistant.modules.impact.application.report import (
 from work_assistant.modules.impact.infrastructure.app_reader import FacadeAppReader
 from work_assistant.modules.impact.infrastructure.github_reader import FacadeGitHubReader
 from work_assistant.modules.impact.infrastructure.jira_reader import FacadeJiraReader
+from work_assistant.modules.impact.infrastructure.rater_runs import FacadeRaterRuns
 from work_assistant.modules.impact.infrastructure.repository import SqlImpactUnitOfWork
 
 
@@ -56,5 +64,29 @@ class ImpactContainer(containers.DeclarativeContainer):
     reviews = providers.Singleton(ListReviewsHandler, **_readers)
     summary = providers.Singleton(SummaryHandler, **_readers)
     del _readers
-    status = providers.Singleton(ImportStatusHandler, uow=unit_of_work.provider, importer=importer)
+    # S3.5.3 — the complexity rating
+    rater_runs = providers.Singleton(FacadeRaterRuns, facades=core.facades)
+    rating_config = providers.Singleton(
+        RatingConfig, daily_cap_usd=core.config.provided["impact_rating_daily_usd"]
+    )
+    _rating = dict(  # noqa: C408, RUF012
+        uow=unit_of_work.provider, clock=core.clock, github=github, jira=jira, runs=rater_runs
+    )
+    # One batch: it holds the "one at a time" lock and the day the agent budget ran out.
+    rate_batch = providers.Singleton(RateBatchHandler, config=rating_config, **_rating)
+    rate = providers.Singleton(RateHandler, **_rating)
+    del _rating
+    rating_run = providers.Singleton(
+        RatingRunHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        runs=rater_runs,
+        batch=rate_batch,
+    )
+    set_my_level = providers.Singleton(
+        SetMyLevelHandler, uow=unit_of_work.provider, clock=core.clock
+    )
+    status = providers.Singleton(
+        ImportStatusHandler, uow=unit_of_work.provider, importer=importer, rater=rate_batch
+    )
     refresh = providers.Singleton(RefreshHandler, importer=importer, status=status)

@@ -766,6 +766,11 @@
         "title": "CommitResponse",
         "type": "object"
       },
+      "ComplexityLevel": {
+        "enum": ["low", "medium", "high", "very_high"],
+        "title": "ComplexityLevel",
+        "type": "string"
+      },
       "ContextDocResponse": {
         "properties": {
           "added_at": {
@@ -2165,6 +2170,9 @@
             "title": "Opened At",
             "type": "string"
           },
+          "rating": {
+            "$ref": "#/components/schemas/ImpactRating"
+          },
           "repo": {
             "title": "Repo",
             "type": "string"
@@ -2209,6 +2217,10 @@
           "url": {
             "title": "Url",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -2229,7 +2241,9 @@
           "review_comments",
           "reviewers",
           "jira_keys",
-          "task"
+          "task",
+          "rating",
+          "version"
         ],
         "title": "ImpactDeliveryResponse",
         "type": "object"
@@ -2278,6 +2292,16 @@
             "title": "Prs",
             "type": "integer"
           },
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactRatingProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "retry_at": {
             "anyOf": [
               {
@@ -2324,9 +2348,32 @@
           "reviews",
           "backfilled",
           "tickets",
-          "jira_error"
+          "jira_error",
+          "rating"
         ],
         "title": "ImpactImportStatusResponse",
+        "type": "object"
+      },
+      "ImpactLevelResponse": {
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/ComplexityLevel"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": ["level", "label", "weight", "definition"],
+        "title": "ImpactLevelResponse",
         "type": "object"
       },
       "ImpactLinkedPr": {
@@ -2354,6 +2401,36 @@
         },
         "required": ["external_id", "title", "url", "additions", "deletions"],
         "title": "ImpactLinkedPr",
+        "type": "object"
+      },
+      "ImpactMyLevelRequest": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplexityLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My level; null goes back to the AI's"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The delivery's version (412 if stale)",
+            "title": "Version"
+          }
+        },
+        "required": ["level"],
+        "title": "ImpactMyLevelRequest",
         "type": "object"
       },
       "ImpactNumbersResponse": {
@@ -2448,6 +2525,156 @@
           "agent_cost_usd"
         ],
         "title": "ImpactNumbersResponse",
+        "type": "object"
+      },
+      "ImpactRatedResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ImpactRating"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": ["id", "version", "rating"],
+        "title": "ImpactRatedResponse",
+        "type": "object"
+      },
+      "ImpactRating": {
+        "description": "``level`` is mine if set, else the AI's; ``state``: unrated | rating | rated | failed.",
+        "properties": {
+          "ai_level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplexityLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplexityLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "my_level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplexityLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rated At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "state",
+          "ai_level",
+          "reason",
+          "model",
+          "cost_usd",
+          "rated_at",
+          "my_level",
+          "error"
+        ],
+        "title": "ImpactRating",
+        "type": "object"
+      },
+      "ImpactRatingProgress": {
+        "properties": {
+          "daily_cap_usd": {
+            "title": "Daily Cap Usd",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "rated": {
+            "title": "Rated",
+            "type": "integer"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          },
+          "spent_today_usd": {
+            "title": "Spent Today Usd",
+            "type": "number"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": ["waiting", "rating", "rated", "failed", "spent_today_usd", "daily_cap_usd"],
+        "title": "ImpactRatingProgress",
         "type": "object"
       },
       "ImpactReviewResponse": {
@@ -2655,6 +2882,9 @@
             "title": "Prs",
             "type": "array"
           },
+          "rating": {
+            "$ref": "#/components/schemas/ImpactRating"
+          },
           "resolved_at": {
             "format": "date-time",
             "title": "Resolved At",
@@ -2681,6 +2911,10 @@
           "url": {
             "title": "Url",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -2697,7 +2931,9 @@
           "role",
           "resolved_at",
           "prs",
-          "task"
+          "task",
+          "rating",
+          "version"
         ],
         "title": "ImpactTicketResponse",
         "type": "object"
@@ -7114,6 +7350,147 @@
           }
         },
         "summary": "List Deliveries",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/deliveries/{item_id}/level": {
+      "put": {
+        "description": "My level for this PR or ticket, or null to use the AI's again (IMP-FR-05).",
+        "operationId": "setMyLevel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactMyLevelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactRatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Put My Level",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/deliveries/{item_id}:rate": {
+      "post": {
+        "description": "*Rate* / *Re-rate*: a ``complexity-rater`` run starts now for this PR or ticket\n(IMP-FR-05). 409 while one is going. My level stays (M3.5-D19).",
+        "operationId": "rateDelivery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactRatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Rate Delivery",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/levels": {
+      "get": {
+        "description": "What each level means: the same words in the app, the deck and the rater's prompt.",
+        "operationId": "listComplexityLevels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImpactLevelResponse"
+                  },
+                  "title": "Response Listcomplexitylevels",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Levels",
         "tags": ["impact"]
       }
     },

@@ -1,5 +1,5 @@
-"""What I delivered (F8 Domain). S3.5.1 fills GitHub PRs; Jira, links, rating and curation
-arrive in later slices. Pure Python."""
+"""What I delivered (F8 Domain): merged PRs (S3.5.1), Done tickets and their links (S3.5.2)
+and their complexity rating (S3.5.3); curation arrives in S3.5.4. Pure Python."""
 
 import re
 from dataclasses import dataclass
@@ -8,8 +8,17 @@ from enum import StrEnum
 from typing import ClassVar
 
 from work_assistant.modules.impact.domain.metrics import Flow, Size
+from work_assistant.modules.impact.domain.rating import (
+    ComplexityLevel,
+    DeliveryRated,
+    Rating,
+    RatingFailed,
+    RatingOverridden,
+    RatingPostponed,
+    RatingStarted,
+)
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
-from work_assistant.shared_kernel.domain.errors import InvalidValue
+from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.domain.ids import EntityId
 
@@ -97,9 +106,12 @@ class Delivery(AggregateRoot[DeliveryId]):
         head_ref: str | None = None,
         jira_keys: tuple[str, ...] | None = None,
         ticket: TicketInfo | None = None,
+        rating: Rating | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
+        #: How complex it was (S3.5.3); empty until the first rating run.
+        self.rating = rating or Rating()
         #: PRs: the branch, and the real tickets its title / branch / body name; None until
         #: read (PRs imported before S3.5.2 are read once more).
         self.head_ref = head_ref
@@ -228,3 +240,90 @@ class Delivery(AggregateRoot[DeliveryId]):
             return
         self.head_ref, self.jira_keys = head_ref, keys
         self._record(DeliveryLinked(aggregate_id=str(self.id), occurred_at=at, jira_keys=keys))
+
+    # ------------------------------------------------------------------------ rating
+
+    def start_rating(self, run_id: str, *, auto: bool, at: datetime) -> None:
+        """A ``complexity-rater`` run starts for it: the job (``auto``), *Rate* or *Re-rate*."""
+        if self.rating.run_id is not None:
+            raise InvariantViolation("it is being rated already")
+        if auto and not self.rating.waits_for_the_job:
+            raise InvariantViolation("the job rates an item only once (IMP-FR-04)")
+        self.rating = self.rating.started(run_id, auto=auto, at=at)
+        self._record(
+            RatingStarted(aggregate_id=str(self.id), occurred_at=at, run_id=run_id, auto=auto)
+        )
+
+    def rated(
+        self,
+        run_id: str,
+        level: ComplexityLevel,
+        reason: str,
+        *,
+        model: str,
+        cost_usd: float,
+        at: datetime,
+    ) -> bool:
+        """The run's answer. False (nothing changes) for a run that isn't the current one."""
+        if run_id != self.rating.run_id:
+            return False
+        self.rating = self.rating.succeeded(level, reason, model=model, cost_usd=cost_usd, at=at)
+        self._record(
+            DeliveryRated(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                level=level.value,
+                reason=self.rating.reason or "",
+                cost_usd=cost_usd,
+            )
+        )
+        return True
+
+    def rating_failed(self, run_id: str, error: str, *, cost_usd: float, at: datetime) -> bool:
+        """A failed run leaves it as it was, with the error (IMP-FR-05)."""
+        if run_id != self.rating.run_id:
+            return False
+        self.rating = self.rating.failed(error, cost_usd=cost_usd)
+        self._record(
+            RatingFailed(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                error=self.rating.error or "",
+                cost_usd=cost_usd,
+            )
+        )
+        return True
+
+    def rating_unavailable(self, error: str, at: datetime) -> None:
+        """What the rater needs couldn't be read (the PR is gone…): failed, without a run."""
+        if self.rating.run_id is not None:
+            raise InvariantViolation("it is being rated already")
+        self.rating = self.rating.failed(error, cost_usd=0.0)
+        self._record(
+            RatingFailed(
+                aggregate_id=str(self.id), occurred_at=at, error=self.rating.error or "", cost_usd=0
+            )
+        )
+
+    def rating_postponed(self, run_id: str, at: datetime) -> bool:
+        """The daily agent budget ran out: it waits for the job, not counted as a failure."""
+        if run_id != self.rating.run_id:
+            return False
+        self.rating = self.rating.postponed()
+        self._record(RatingPostponed(aggregate_id=str(self.id), occurred_at=at))
+        return True
+
+    def set_my_level(self, level: ComplexityLevel | None, at: datetime) -> None:
+        """My own level, or None to go back to the AI's (IMP-FR-05, M3.5-D19)."""
+        if level == self.rating.my_level:
+            return
+        self.rating = self.rating.mine(level, at)
+        ai = self.rating.ai_level
+        self._record(
+            RatingOverridden(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                level=level.value if level else None,
+                ai_level=ai.value if ai else None,
+            )
+        )

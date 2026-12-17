@@ -52,9 +52,22 @@ deliveries = Table(
     Column("epic_key", String(50), nullable=True),
     Column("epic_title", String(300), nullable=True),
     Column("role", String(10), nullable=True),
+    # S3.5.3 — the complexity rating: the AI's part, mine, and the latest run
+    Column("ai_level", String(20), nullable=True),
+    Column("rating_reason", String(200), nullable=True),
+    Column("rating_model", String(50), nullable=True),
+    Column("rated_at", DateTime(timezone=True), nullable=True),
+    Column("my_level", String(20), nullable=True),
+    Column("my_level_at", DateTime(timezone=True), nullable=True),
+    Column("rating_run_id", String(64), nullable=True),
+    Column("rating_run_auto", Boolean, nullable=False, server_default="false"),
+    Column("rating_run_at", DateTime(timezone=True), nullable=True),
+    Column("rating_cost_usd", Float, nullable=False, server_default="0"),
+    Column("rating_error", String(300), nullable=True),
     Column("version", Integer, nullable=False),
     UniqueConstraint("source", "external_id", name="uq_deliveries_source_external_id"),
     Index("ix_deliveries_merged_at", "merged_at"),
+    Index("ix_deliveries_rating_run_id", "rating_run_id"),
 )
 
 # PRs by others that I reviewed (M3.5-D11).

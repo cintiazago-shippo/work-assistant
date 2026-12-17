@@ -249,6 +249,7 @@ class RestGitHubGateway:
                     f.get("status", ""),
                     int(f.get("additions") or 0),
                     int(f.get("deletions") or 0),
+                    f.get("patch") if isinstance(f.get("patch"), str) else None,
                 )
                 for f in items
             ]
