@@ -50,6 +50,7 @@ function makePanel(extra: Partial<StartPanel> = {}): StartPanel {
     plan_limit: 2,
     top3_today: ['Review PR #418'],
     sources: { top3: 1, carried: 0, suggestions: 0, due_today: 1 },
+    reminder_asked: true,
     ...extra,
   }
 }
@@ -139,6 +140,7 @@ describe('Start of day (DSH-FR-07)', () => {
       move: ['o1'],
       remove_goals: ['g2'],
       add_goals: [{ title: 'Review PRs', target: 3 }],
+      reminder: null,
     })
   })
 
@@ -188,6 +190,52 @@ describe('Start of day (DSH-FR-07)', () => {
       expect(calls.some((c) => c.path === '/api/v1/performance/start')).toBe(true),
     )
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('Reminder step (S4.5, M4-D16)', () => {
+  it('asks once: the answer goes with Start the day', async () => {
+    const user = userEvent.setup()
+    panel = makePanel({ reminder_asked: false })
+    renderShell([featureModule], '/performance')
+    const dialog = await screen.findByRole('dialog')
+    const step = within(dialog).getByRole('region', { name: 'Remind me to close the day' })
+    expect(within(step).getByLabelText('Reminder time')).toHaveValue('18:00')
+    expect(within(step).getByRole('button', { name: 'Saturday' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    await user.click(within(step).getByRole('button', { name: 'Friday' })) // off
+    expect(
+      within(dialog).getByText(/reminds you at 18:00 on Mon, Tue, Wed, Thu/),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Start the day' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      reminder: { enabled: true, at: '18:00', weekdays: [0, 1, 2, 3] },
+    })
+  })
+
+  it('No reminder is an answer too; no step once answered', async () => {
+    const user = userEvent.setup()
+    panel = makePanel({ reminder_asked: false })
+    renderShell([featureModule], '/performance')
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'No reminder' }))
+    expect(within(dialog).getByLabelText('Reminder time')).toBeDisabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Start the day' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      reminder: { enabled: false },
+    })
+  })
+
+  it('is not shown once answered', async () => {
+    renderShell([featureModule], '/performance')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('region', { name: 'Remind me to close the day' })).toBeNull()
   })
 })
 

@@ -422,3 +422,38 @@ async def test_m4_d8_skip_an_unclosed_day_and_m4_d12_pins(
     assert [(r.title, r.pinned_on, r.pin_rank) for r in pinned] == [
         ("Write the plan review", current + timedelta(days=1), 1)
     ]
+
+
+REMINDER = "/api/v1/performance/reminder"
+
+
+async def test_prf_fr_10_reminder_set_shown_once_and_answered_by_start(
+    client: httpx.AsyncClient,
+) -> None:
+    first = (await client.get(REMINDER)).json()
+    assert (first["answered"], first["enabled"], first["next_at"]) == (False, False, None)
+    assert first["at"] == "18:00:00"
+    assert first["weekdays"] == [0, 1, 2, 3, 4]
+
+    started = await client.post(
+        START, json={"reminder": {"enabled": True, "at": "00:00", "weekdays": list(range(7))}}
+    )
+    assert started.json()["reminder_asked"] is True
+    view = (await client.get(REMINDER)).json()
+    assert view["answered"] is True
+    assert view["next_at"] is not None
+
+    changed = await client.put(
+        REMINDER, json={"enabled": True, "at": "04:00", "weekdays": [0, 1, 2, 3, 4, 5, 6]}
+    )
+    assert changed.status_code == 200, changed.text
+    due = changed.json()  # 04:00 is the day's start: already past, so due now (M4-D14)
+    assert due["message"] is not None
+    shown = await client.post(f"{REMINDER}:shown", json={"day": due["day"]})
+    assert shown.status_code == 200
+    assert shown.json()["message"] is None
+    assert (await client.post(f"{REMINDER}:shown", json={"day": due["day"]})).status_code == 409
+
+    off = await client.put(REMINDER, json={"enabled": False})
+    assert off.json()["next_at"] is None
+    assert (await client.put(REMINDER, json={"enabled": True, "weekdays": []})).status_code == 422

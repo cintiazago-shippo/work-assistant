@@ -45,7 +45,9 @@ appears there. First user: the task's Progress tab (a step's live log, approvals
 - Agent output rendered as markdown with collapsible tool calls; diffs in a diff viewer.
 - Empty states explain the section and offer the primary action.
 - Notifications: native OS notifications for approvals, finished runs, review requests,
-  configurable per type; Do-Not-Disturb during focus sessions.
+  configurable per type; Do-Not-Disturb during focus sessions. Built so far: agent approvals
+  (renderer, S2.3) and the **reminder to close the day** (Electron main process, so it shows
+  while the window is closed; click opens today's Daily review; S4.5).
 - Tray icon with counters (todos left today, approvals waiting) and quick add.
 - Accessibility: WCAG AA contrast, all actions reachable by keyboard, ARIA via Radix.
 - Weeks start on **Monday** (goals, week views); dates are in my timezone.

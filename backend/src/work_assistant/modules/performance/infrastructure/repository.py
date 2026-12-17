@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from work_assistant.modules.performance.application.ports import (
     DailyReviewRepository,
     GoalRepository,
+    ReminderRepository,
 )
 from work_assistant.modules.performance.domain.coach import (
     ActionKind,
@@ -38,7 +39,12 @@ from work_assistant.modules.performance.domain.goal import (
     GoalStatus,
 )
 from work_assistant.modules.performance.domain.progress import TODO_KINDS, count_closed_todos
-from work_assistant.modules.performance.infrastructure.tables import daily_reviews, goals
+from work_assistant.modules.performance.domain.reminder import Reminder, ReminderId
+from work_assistant.modules.performance.infrastructure.tables import (
+    daily_reviews,
+    goals,
+    reminder,
+)
 from work_assistant.platform.activity.api import ACTIVITY_QUERIES
 from work_assistant.shared_kernel.application.facades import FacadeRegistry
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, InvalidValue, NotFound
@@ -357,6 +363,62 @@ def _day_to_domain(row: RowMapping) -> DailyReview:
     )
 
 
+class SqlReminderRepository:
+    def __init__(self, session: AsyncSession, uow: SqlAlchemyUnitOfWork) -> None:
+        self._session = session
+        self._uow = uow
+
+    async def get(self) -> Reminder | None:
+        row = (await self._session.execute(select(reminder).limit(1))).mappings().one_or_none()
+        if row is None:
+            return None
+        found = Reminder(
+            ReminderId(row["id"]),
+            enabled=row["enabled"],
+            at=row["at"],
+            weekdays=frozenset(int(d) for d in row["weekdays"].split(",") if d),
+            answered_at=row["answered_at"],
+            last_shown_on=row["last_shown_on"],
+            version=row["version"],
+        )
+        self._uow.track(found)
+        return found
+
+    async def add(self, item: Reminder) -> None:
+        item.version = 1
+        try:
+            async with self._session.begin_nested():
+                await self._session.execute(
+                    insert(reminder).values(id=item.id.value, **_reminder_columns(item))
+                )
+        except IntegrityError:  # pragma: no cover - one row by construction
+            raise ConcurrencyConflict("the reminder was created concurrently") from None
+        self._uow.track(item)
+
+    async def save(self, item: Reminder) -> None:
+        if not item.pending_events:
+            return
+        result = await self._session.execute(
+            update(reminder)
+            .where(reminder.c.id == item.id.value, reminder.c.version == item.version)
+            .values(**{**_reminder_columns(item), "version": item.version + 1})
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            raise ConcurrencyConflict("the reminder was changed concurrently")
+        item.version += 1
+
+
+def _reminder_columns(item: Reminder) -> dict[str, Any]:
+    return {
+        "enabled": item.enabled,
+        "at": item.at,
+        "weekdays": ",".join(str(d) for d in sorted(item.weekdays)),
+        "answered_at": item.answered_at,
+        "last_shown_on": item.last_shown_on,
+        "version": item.version,
+    }
+
+
 class SqlPerformanceUnitOfWork(SqlAlchemyUnitOfWork):
     """Implements ``PerformanceUnitOfWork``."""
 
@@ -370,6 +432,10 @@ class SqlPerformanceUnitOfWork(SqlAlchemyUnitOfWork):
     @property
     def days(self) -> DailyReviewRepository:
         return SqlDailyReviewRepository(self.session, self)
+
+    @property
+    def reminder(self) -> ReminderRepository:
+        return SqlReminderRepository(self.session, self)
 
 
 class ActivityTodoCompletions:

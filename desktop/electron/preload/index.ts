@@ -4,7 +4,13 @@
  */
 import { contextBridge, ipcRenderer } from 'electron'
 
-import { IPC, type StartupStatus, type WorkAssistantBridge } from '../shared/bridge'
+import {
+  IPC,
+  OPEN_ROUTES,
+  type OpenRoute,
+  type StartupStatus,
+  type WorkAssistantBridge,
+} from '../shared/bridge'
 
 const bridge: WorkAssistantBridge = {
   getStartupStatus: () => ipcRenderer.invoke(IPC.getStartupStatus) as Promise<StartupStatus>,
@@ -25,6 +31,13 @@ const bridge: WorkAssistantBridge = {
     const handler = (): void => listener()
     ipcRenderer.on(IPC.windowShown, handler)
     return () => ipcRenderer.removeListener(IPC.windowShown, handler)
+  },
+  onOpenRoute: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, route: unknown): void => {
+      if (OPEN_ROUTES.includes(route as OpenRoute)) listener(route as OpenRoute)
+    }
+    ipcRenderer.on(IPC.openRoute, handler)
+    return () => ipcRenderer.removeListener(IPC.openRoute, handler)
   },
   platform: process.platform as WorkAssistantBridge['platform'],
 }

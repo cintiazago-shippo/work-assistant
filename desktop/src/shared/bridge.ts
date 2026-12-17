@@ -6,7 +6,13 @@ export type {
   StartupStep,
   WorkAssistantBridge,
 } from '../../electron/shared/bridge'
-export { APP_NAME, QUICK_ADD_WINDOW, WINDOW_ROUTE_PREFIX } from '../../electron/shared/bridge'
+export type { OpenRoute } from '../../electron/shared/bridge'
+export {
+  APP_NAME,
+  OPEN_ROUTES,
+  QUICK_ADD_WINDOW,
+  WINDOW_ROUTE_PREFIX,
+} from '../../electron/shared/bridge'
 
 /** The preload bridge. Throws outside Electron so mistakes are obvious. */
 export function bridge(): WorkAssistantBridge {

@@ -125,7 +125,8 @@ def test_p5_close_keeps_the_snapshot_and_reopens_until_the_next_close() -> None:
     assert (review.status, review.closed_at, review.closing) == (DayStatus.CLOSED, AT, {"v": 1})
     (event,) = review.pull_events()
     assert isinstance(event, DayClosed)
-    assert event.activity().summary == "Closed the day: 6 of 9 planned todos, 2 PRs merged"
+    assert event.activity().summary == "Closed the day: 6 of 9 planned todos done, 2 PRs merged"
+
     with pytest.raises(InvariantViolation, match="reopen it"):
         review.edit(at=AT, went_well="late")
     with pytest.raises(InvariantViolation, match="next day"):
@@ -184,3 +185,26 @@ def test_a_closed_day_cannot_start() -> None:
     assert not review.start_due
     with pytest.raises(InvariantViolation):
         review.start([], at)
+
+
+@pytest.mark.parametrize(
+    ("done", "planned", "added", "summary"),
+    [
+        (2, 4, 1, "Closed the day: 2 of 4 planned todos done, plus 1 added"),
+        (0, 0, 3, "Closed the day: 3 todos done"),
+        (0, 0, 1, "Closed the day: 1 todo done"),
+    ],
+)
+def test_the_close_line_counts_planned_and_added_apart(
+    done: int, planned: int, added: int, summary: str
+) -> None:
+    event = DayClosed(
+        aggregate_id="day_1",
+        occurred_at=AT,
+        date=AT.date(),
+        todos_done=done,
+        todos_planned=planned,
+        todos_added_done=added,
+        prs_merged=None,
+    )
+    assert event.activity().summary == summary

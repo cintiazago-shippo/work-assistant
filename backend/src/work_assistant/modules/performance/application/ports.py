@@ -7,6 +7,7 @@ from typing import Protocol
 
 from work_assistant.modules.performance.domain.day import DailyReview
 from work_assistant.modules.performance.domain.goal import Goal, GoalId, GoalKind
+from work_assistant.modules.performance.domain.reminder import Reminder
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 from work_assistant.shared_kernel.domain.values import Period
 
@@ -53,12 +54,25 @@ class DailyReviewRepository(Protocol):
         ...
 
 
+class ReminderRepository(Protocol):
+    async def get(self) -> Reminder | None:
+        """The one reminder; None until I answer it (M4-D16)."""
+        ...
+
+    async def add(self, reminder: Reminder) -> None: ...
+
+    async def save(self, reminder: Reminder) -> None: ...
+
+
 class PerformanceUnitOfWork(UnitOfWork, Protocol):
     @property
     def goals(self) -> GoalRepository: ...
 
     @property
     def days(self) -> DailyReviewRepository: ...
+
+    @property
+    def reminder(self) -> ReminderRepository: ...
 
 
 class TodoCompletions(Protocol):

@@ -3446,6 +3446,113 @@
         "title": "QuickAddRequest",
         "type": "object"
       },
+      "ReminderRequest": {
+        "properties": {
+          "at": {
+            "default": "18:00:00",
+            "description": "Local time, HH:MM",
+            "format": "time",
+            "title": "At",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weekdays": {
+            "description": "0 = Monday \u2026 6 = Sunday",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": ["enabled"],
+        "title": "ReminderRequest",
+        "type": "object"
+      },
+      "ReminderResponse": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "boolean"
+          },
+          "at": {
+            "format": "time",
+            "title": "At",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At"
+          },
+          "today_closed": {
+            "title": "Today Closed",
+            "type": "boolean"
+          },
+          "weekdays": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "at",
+          "weekdays",
+          "answered",
+          "day",
+          "today_closed",
+          "next_at",
+          "message"
+        ],
+        "title": "ReminderResponse",
+        "type": "object"
+      },
+      "ReminderShownRequest": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          }
+        },
+        "required": ["day"],
+        "title": "ReminderShownRequest",
+        "type": "object"
+      },
       "RepoChoiceRequest": {
         "properties": {
           "base_branch": {
@@ -3973,6 +4080,16 @@
             "title": "Move",
             "type": "array"
           },
+          "reminder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReminderRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "remove_goals": {
             "items": {
               "type": "string"
@@ -4025,6 +4142,10 @@
               }
             ],
             "title": "Plan Limit"
+          },
+          "reminder_asked": {
+            "title": "Reminder Asked",
+            "type": "boolean"
           },
           "sources": {
             "$ref": "#/components/schemas/TodaySourcesResponse"
@@ -4085,7 +4206,8 @@
           "goals",
           "plan_limit",
           "top3_today",
-          "sources"
+          "sources",
+          "reminder_asked"
         ],
         "title": "StartPanelResponse",
         "type": "object"
@@ -7999,6 +8121,129 @@
           }
         },
         "summary": "Restore Item",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/reminder": {
+      "get": {
+        "description": "The reminder to close the day and when it shows next (PRF-FR-10, M4-D5).\n``message`` is set while it's due.",
+        "operationId": "getReminder",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Reminder",
+        "tags": ["performance"]
+      },
+      "put": {
+        "description": "Settings \u2192 Performance (counts as my answer, M4-D16).",
+        "operationId": "setReminder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Change Reminder",
+        "tags": ["performance"]
+      }
+    },
+    "/api/v1/performance/reminder:shown": {
+      "post": {
+        "description": "The notification showed for that work day (once a day; 409 when it already did).",
+        "operationId": "reminderShown",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderShownRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Shown",
         "tags": ["performance"]
       }
     },

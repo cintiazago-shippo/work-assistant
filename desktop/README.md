@@ -21,7 +21,10 @@ commits on stacked branches) → draft PR card → PR opened → In review → R
 todos and a reflection → the day coach's suggestion added as a todo → a typed top-3 item →
 close → History → the moved todo shows up tomorrow, then the next morning (the app relaunched
 with the backend's clock 24 h ahead, `WA_ENV=test WA_TEST_NOW_OFFSET=24`): the start-of-day
-panel with yesterday's top 3 → Start the day → Todos shows it first with its Top 3 mark.
+panel with yesterday's top 3 and the reminder step (set to 04:00, so it's due) → Start the day
+→ Todos shows it first with its Top 3 mark → the main process's reminder to close the day
+(recorded, not shown, in e2e) fires once → clicking it opens Daily review → Settings →
+Performance.
 Screenshots land in `out/e2e/`.
 
 ## Layout

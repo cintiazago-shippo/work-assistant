@@ -6,6 +6,7 @@ import type { FeatureModule } from '@/shared/modules/types'
 import { EndDayShortcut } from './EndDayShortcut'
 import { GoalsWidget } from './GoalsWidget'
 import { PerformancePage } from './PerformancePage'
+import { PerformanceSettings } from './PerformanceSettings'
 import { useStartOfDay } from './start'
 import { StartOfDay } from './StartOfDay'
 
@@ -42,4 +43,5 @@ export const featureModule: FeatureModule = {
     },
   ],
   overlays: [EndDayShortcut, StartOfDay],
+  settingsSections: [PerformanceSettings],
 }

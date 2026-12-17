@@ -26,6 +26,7 @@ from work_assistant.modules.performance.application.ports import (
 )
 from work_assistant.modules.performance.domain.day import DailyReview
 from work_assistant.modules.performance.domain.goal import Goal, GoalId, GoalKind
+from work_assistant.modules.performance.domain.reminder import Reminder
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, InvalidValue
 from work_assistant.shared_kernel.domain.values import Period, PeriodKind
 
@@ -98,10 +99,28 @@ class Goals:
         return None
 
 
+class Reminders:
+    def __init__(self) -> None:
+        self.item: Reminder | None = None
+
+    async def get(self) -> Reminder | None:
+        return self.item
+
+    async def add(self, reminder: Reminder) -> None:
+        reminder.version = 1
+        self.item = reminder
+
+    async def save(self, reminder: Reminder) -> None:
+        if reminder.pending_events:
+            reminder.version += 1
+        reminder.pull_events()
+
+
 class Uow:
     def __init__(self, world: "World") -> None:
         self.days = world.days
         self.goals = world.goals
+        self.reminder = world.reminder
 
     async def __aenter__(self) -> "Uow":
         return self
@@ -196,6 +215,7 @@ class World:
         self.clock = Clock()
         self.days = Days({})
         self.goals = Goals([])
+        self.reminder = Reminders()
         self.todos = Todos()
         self.activity = Activity()
         self.github = GitHub()

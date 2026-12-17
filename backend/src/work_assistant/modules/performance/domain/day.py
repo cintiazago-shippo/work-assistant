@@ -81,6 +81,12 @@ class WorkDay:
     def contains(self, instant: datetime) -> bool:
         return self.start <= instant < self.end
 
+    def at(self, wall: time) -> datetime:
+        """The instant of ``wall`` inside this work day: on ``date`` if it's at or after the
+        day's start, else on the next calendar day (01:00 belongs to the day before)."""
+        day = self.date if wall >= self.starts_at else self.date + timedelta(days=1)
+        return _local_instant(day, wall, self.tz)
+
 
 class DayStatus(StrEnum):
     OPEN = "open"
@@ -158,12 +164,19 @@ class DayEdited(DomainEvent):
 class DayClosed(ActivityEvent):
     event_type: ClassVar[str] = "Performance.DayClosed"
     date: date
-    todos_done: int
+    todos_done: int  # of the planned ones
     todos_planned: int
     prs_merged: int | None
+    todos_added_done: int = 0
 
     def activity(self) -> ActivityRecord:
-        parts = [f"{self.todos_done} of {self.todos_planned} planned todos"]
+        if self.todos_planned:
+            parts = [f"{self.todos_done} of {self.todos_planned} planned todos done"]
+            if self.todos_added_done:
+                parts[0] += f", plus {self.todos_added_done} added"
+        else:
+            total = self.todos_done + self.todos_added_done
+            parts = [f"{total} todo{'' if total == 1 else 's'} done"]
         if self.prs_merged:
             parts.append(f"{self.prs_merged} PR{'s' if self.prs_merged != 1 else ''} merged")
         return ActivityRecord(
@@ -380,6 +393,7 @@ class DailyReview(AggregateRoot[DailyReviewId]):
         todos_planned: int,
         prs_merged: int | None,
         at: datetime,
+        todos_added_done: int = 0,
     ) -> None:
         """Keeps the summary as it is now (P5). The todo choices are applied by the use case."""
         self._ensure_open()
@@ -392,6 +406,7 @@ class DailyReview(AggregateRoot[DailyReviewId]):
                 todos_done=todos_done,
                 todos_planned=todos_planned,
                 prs_merged=prs_merged,
+                todos_added_done=todos_added_done,
             )
         )
 

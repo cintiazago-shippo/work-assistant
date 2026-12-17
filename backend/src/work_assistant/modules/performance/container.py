@@ -17,6 +17,11 @@ from work_assistant.modules.performance.application.day_review import (
     ReopenDayHandler,
 )
 from work_assistant.modules.performance.application.days import DayConfig, OpenDayHandler
+from work_assistant.modules.performance.application.reminder import (
+    GetReminderHandler,
+    ReminderShownHandler,
+    SetReminderHandler,
+)
 from work_assistant.modules.performance.application.start import (
     GetStartHandler,
     SkipDayHandler,
@@ -127,4 +132,7 @@ class PerformanceContainer(containers.DeclarativeContainer):
     start_day = providers.Singleton(StartDayHandler, **_sources)
     skip_start = providers.Singleton(SkipStartHandler, **_sources)
     skip_day = providers.Singleton(SkipDayHandler, **_sources)
+    get_reminder = providers.Singleton(GetReminderHandler, **_sources)
+    set_reminder = providers.Singleton(SetReminderHandler, **_sources)
+    reminder_shown = providers.Singleton(ReminderShownHandler, **_sources)
     del _sources

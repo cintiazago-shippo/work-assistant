@@ -1,8 +1,8 @@
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 
-import { APP_NAME } from '@/shared/bridge'
+import { APP_NAME, OPEN_ROUTES } from '@/shared/bridge'
 import { isMac } from '@/shared/lib/platform'
 import type { FeatureModule } from '@/shared/modules/types'
 import { Button } from '@/shared/ui/Button'
@@ -41,8 +41,21 @@ function NavItem({ module }: { module: FeatureModule }) {
 /**
  * Layout from specs/08: sidebar · header + main content · right panel · status bar.
  */
+/** Pages the main process opens, e.g. the reminder to close the day (S4.5). */
+function useOpenRoute(): void {
+  const navigate = useNavigate()
+  useEffect(
+    () =>
+      window.workAssistant?.onOpenRoute?.((route) => {
+        if (OPEN_ROUTES.includes(route)) void navigate(route)
+      }),
+    [navigate],
+  )
+}
+
 export function Shell({ modules }: { modules: FeatureModule[] }) {
   useNavShortcuts(modules)
+  useOpenRoute()
   const [panelOpen, setPanelOpen] = useState(false)
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null)
   const [claims, setClaims] = useState(0)

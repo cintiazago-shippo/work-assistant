@@ -46,7 +46,9 @@ export interface FeatureModule {
    * approvals: each component renders its own `<li>`s, or nothing (e.g. plans to approve).
    */
   waitingItems?: ComponentType[]
-  // Added by later slices: commands (command palette), settingsPanel.
+  /** Sections on the Settings page, under the module's own heading (e.g. Performance, S4.5). */
+  settingsSections?: ComponentType[]
+  // Added by later slices: commands (command palette).
 }
 
 /** A dashboard tile. Its data comes from the module's own API (M1-D2). */

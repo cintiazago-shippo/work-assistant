@@ -9,19 +9,29 @@ import {
   Menu,
   nativeImage,
   net,
+  Notification,
+  powerMonitor,
   protocol,
   safeStorage,
   shell,
   Tray,
 } from 'electron'
 
-import { APP_NAME, IPC, QUICK_ADD_WINDOW, WINDOW_ROUTE_PREFIX } from '../shared/bridge'
+import {
+  APP_NAME,
+  IPC,
+  type OpenRoute,
+  QUICK_ADD_WINDOW,
+  REVIEW_ROUTE,
+  WINDOW_ROUTE_PREFIX,
+} from '../shared/bridge'
 import { BackendProcess, backendCommand, freePort, RestartBudget, waitForHealth } from './backend'
 import { extendedPath } from './config'
 import { databasePassword, newSessionToken } from './credentials'
 import { menuBarText, summaryFetcher, TodosLeftCounter } from './menuBar'
 import { createRun } from './process'
 import { QUICK_ADD_SHORTCUT, QuickAddWindow } from './quickAddWindow'
+import { CloseDayReminder, type Notify, reminderBackend } from './reminder'
 import { Startup } from './startup'
 
 /** URLs the app asked to open, recorded instead of opened in e2e runs. */
@@ -81,6 +91,33 @@ const quickAdd = new QuickAddWindow({
   onHidden: () => counter.refresh(),
 })
 
+/** Notifications the e2e test sees instead of real ones (no notification server in CI). */
+const e2eNotifications: { title: string; body: string; click: () => void }[] = []
+let shownNotification: Notification | null = null // kept so it isn't collected before a click
+
+const notify: Notify = (title, body, onClick) => {
+  if (process.env['WA_E2E'] === '1') {
+    e2eNotifications.push({ title, body, click: onClick })
+    return
+  }
+  if (!Notification.isSupported()) return
+  shownNotification = new Notification({ title, body })
+  shownNotification.on('click', onClick)
+  shownNotification.show()
+}
+
+/** Show the window on a page: a new window loads it, an open one is asked to go there. */
+function openRoute(route: OpenRoute): void {
+  if (!mainWindow) {
+    createWindow(`#${route}`)
+    return
+  }
+  showMainWindow()
+  mainWindow.webContents.send(IPC.openRoute, route)
+}
+
+const reminder = new CloseDayReminder(notify, () => openRoute(REVIEW_ROUTE))
+
 function showMainWindow(): void {
   if (!mainWindow) createWindow()
   if (mainWindow?.isMinimized()) mainWindow.restore()
@@ -130,7 +167,7 @@ function registerQuickAddShortcut(): void {
   }
 }
 
-function createWindow(): void {
+function createWindow(hash = ''): void {
   mainWindow = new BrowserWindow({
     title: APP_NAME,
     width: 1360,
@@ -164,7 +201,7 @@ function createWindow(): void {
     if (!allowed) event.preventDefault()
   })
 
-  loadRenderer(mainWindow)
+  loadRenderer(mainWindow, hash)
 }
 
 function registerIpc(): void {
@@ -191,7 +228,9 @@ function registerIpc(): void {
     return shell.openExternal(url)
   })
   ipcMain.on(IPC.reportChange, (event, module: unknown) => {
-    if (fromOurWindow(event) && module === 'todos') counter.refresh()
+    if (!fromOurWindow(event)) return
+    if (module === 'todos') counter.refresh()
+    if (module === 'performance') reminder.refresh() // day closed, reminder changed
   })
   ipcMain.handle(IPC.chooseFolder, async (event, defaultPath: unknown) => {
     if (!fromOurWindow(event) || !mainWindow) return null
@@ -217,6 +256,11 @@ function registerIpc(): void {
     counter.connect(
       status.state === 'ready'
         ? summaryFetcher(status.backend, (url, init) => net.fetch(url, init))
+        : null,
+    )
+    reminder.connect(
+      status.state === 'ready'
+        ? reminderBackend(status.backend, (url, init) => net.fetch(url, init))
         : null,
     )
   })
@@ -245,6 +289,7 @@ app.on('activate', () => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
   counter.stop()
+  reminder.stop()
 })
 
 let quitting = false
@@ -262,6 +307,7 @@ void app.whenReady().then(() => {
   createTray()
   registerQuickAddShortcut()
   void startup.start()
+  powerMonitor.on('resume', () => reminder.refresh()) // a missed reminder shows now (M4-D14)
   // The end-to-end test cannot press a global shortcut: it opens the window this way.
   if (process.env['WA_E2E'] === '1') {
     Object.assign(globalThis, {
@@ -269,6 +315,9 @@ void app.whenReady().then(() => {
         showQuickAdd: () => quickAdd.show(),
         todosLeft: () => counter.value,
         openedUrls: () => [...e2eOpenedUrls],
+        notifications: () => e2eNotifications.map(({ title, body }) => ({ title, body })),
+        clickNotification: (index: number) => e2eNotifications[index]?.click(),
+        checkReminder: () => reminder.check(),
       },
     })
   }
