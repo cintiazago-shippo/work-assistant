@@ -37,6 +37,7 @@ appears there. First user: the task's Progress tab (a step's live log, approvals
 | `⌘N` | New item in current section (Tasks and the dashboard: New task, M3-D13) |
 | `⌘⇧A` | Open "Waiting for you" (approvals) |
 | `⌘⇧E` | End-of-day review |
+| `Esc` (start-of-day panel) | Skip for today (F1 DSH-FR-07) |
 
 ## Principles
 - Dark & light themes, follow OS. Dense but readable (engineer tool).

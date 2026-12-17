@@ -62,6 +62,7 @@ def bootstrap(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> App
         {
             "database_url": settings.database_url,
             "timezone": settings.timezone,
+            "clock_offset_hours": settings.test_now_offset if settings.env == "test" else 0.0,
             "jobs_concurrency": settings.jobs_concurrency,
             "jira_base_url": settings.jira_base_url,
             "data_dir": str(settings.data_dir),

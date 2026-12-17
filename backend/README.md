@@ -57,6 +57,8 @@ the PRs of tasks in review).
 | `WA_REPOS_ROOT` | `~/dev/projects` | Where Tasks finds git repositories |
 | `WA_DAY_STARTS_AT` | `04:00` | When a work day starts (daily review); work before it counts for the day before |
 | `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review reads (comma-separated) |
+| `WA_ENV` | `prod` | `prod`, `dev` or `test`; only `test` turns on test-only settings |
+| `WA_TEST_NOW_OFFSET` | `0` | With `WA_ENV=test` only: hours (−48…48) added to the backend's clock, e.g. `24` for "tomorrow morning" in the e2e |
 | `WA_GH_CLI` | `gh` on PATH (or Homebrew's) | GitHub CLI for the GitHub gateway and draft PRs |
 | `WA_GITHUB_API_URL` | `https://api.github.com` | GitHub REST API (tests point it at a fake) |
 | `WA_DATA_DIR` | `~/.work-assistant` | Logs, worktrees, run folders, context files, user agent profiles (`agents/*.yaml`) |

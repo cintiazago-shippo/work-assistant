@@ -55,7 +55,9 @@ class CoreContainer(containers.DeclarativeContainer):
     config = providers.Configuration(strict=True)
 
     user_timezone = providers.Singleton(ZoneInfo, config.timezone)
-    clock = providers.Singleton(SystemClock, timezone=user_timezone)
+    clock = providers.Singleton(
+        SystemClock, timezone=user_timezone, offset_hours=config.clock_offset_hours
+    )
     event_registry = providers.Singleton(EventRegistry)
     event_bus = providers.Singleton(InProcessEventBus)
     database = providers.Singleton(_database, config.database_url)

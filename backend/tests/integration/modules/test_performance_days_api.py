@@ -16,6 +16,7 @@ from tests.conftest import TEST_TOKEN
 from tests.support.fake_github import FakeGitHubState, fake_gh, running_fake_github
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
+from work_assistant.shared_kernel.domain.ids import uuid7
 from work_assistant.shared_kernel.infrastructure.db import Database
 
 DAYS = "/api/v1/performance/days"
@@ -351,3 +352,73 @@ async def test_prf_fr_13_the_day_coach_suggests_from_facts_and_add_makes_them(
 
     month = (await client.get(DAYS, params={"month": day["date"][:7]})).json()
     assert (month["rows"][0]["suggestions_added"], month["rows"][0]["suggestions_shown"]) == (2, 2)
+
+
+START = "/api/v1/performance/start"
+
+
+async def test_dsh_fr_07_start_the_day_retakes_planned_and_adds_goals(
+    client: httpx.AsyncClient,
+) -> None:
+    panel = (await client.get(START)).json()
+    assert panel["due"] is True
+    assert panel["overdue"] == []
+    assert panel["unclosed"] is None
+
+    await add_todo(client, "Reply to Ana")
+    started = await client.post(
+        START,
+        json={"add_goals": [{"title": "Plan at most 4 todos"}, {"title": "PRs", "target": 2}]},
+    )
+    assert started.status_code == 200, started.text
+    body = started.json()
+    assert body["due"] is False
+    assert body["started_at"] is not None
+    assert body["plan_limit"] == 4
+    assert [(g["title"], g["kind"]) for g in body["goals"]] == [
+        ("Plan at most 4 todos", "checkbox"),
+        ("PRs", "counter"),
+    ]
+    assert [p["title"] for p in (await today(client))["planned"]] == ["Reply to Ana"]
+
+    kinds: list[str] = []
+    for _ in range(50):  # the activity log is written from the outbox, a moment later
+        kinds = [e["kind"] for e in (await client.get("/api/v1/activity")).json()["items"]]
+        if "performance.day_started" in kinds:
+            break
+        await asyncio.sleep(0.1)
+    assert "performance.day_started" in kinds
+    assert (await client.post(f"{START}:skip")).json()["due"] is False
+
+
+async def test_m4_d8_skip_an_unclosed_day_and_m4_d12_pins(
+    client: httpx.AsyncClient, db: Database
+) -> None:
+    day = await today(client)
+    current = date.fromisoformat(day["date"])
+    earlier = current - timedelta(days=1)
+    async with db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO performance.daily_reviews (id, date, status, opened_at, planned, "
+                "planned_at, version) SELECT :id, :d, 'open', opened_at, '[]', "
+                "planned_at, 1 FROM performance.daily_reviews WHERE date = :c"
+            ),
+            {"id": uuid7(), "d": earlier, "c": current},
+        )
+    panel = (await client.get(START)).json()
+    assert panel["unclosed"]["date"] == str(earlier)
+    assert (await client.post(f"{DAYS}/{current}:skip")).status_code == 422
+    assert (await client.post(f"{DAYS}/{earlier}:skip")).status_code == 204
+    assert (await client.get(START)).json()["unclosed"] is None
+
+    # Closing pins the typed top 3 on tomorrow (M4-D12)
+    await client.patch(f"{DAYS}/today", json={"top3": [{"title": "Write the plan review"}]})
+    assert (await client.post(f"{DAYS}/today:close")).status_code == 200
+    async with db.engine.connect() as conn:
+        pinned = (
+            await conn.execute(text("SELECT title, pinned_on, pin_rank FROM todos.todos"))
+        ).all()
+    assert [(r.title, r.pinned_on, r.pin_rank) for r in pinned] == [
+        ("Write the plan review", current + timedelta(days=1), 1)
+    ]

@@ -119,6 +119,13 @@ someone else, live in **[F8 Impact](F8-impact.md)**; PRF-FR-16 links to it inste
   /performance/days/{date}/todos/{todo_id}/choice`, `POST /performance/days/{date}:close|:reopen`,
   `GET /performance/days?month=YYYY-MM`.
 
+### The start of the day (S4.4, docs/plans/M4-S4.4-start-of-day.md)
+- The day record gains `started_at`: set by *Start the day* or *Skip for today* in the
+  start-of-day panel (F1 DSH-FR-07). *Start the day* retakes the planned snapshot, so "planned"
+  is the Today list when I confirm (M4-D7); skipping keeps the one taken when the day opened.
+- Closing a day pins its top 3 (P4) on the next work day's Today list (F7, M4-D12).
+- An earlier day left open can be skipped from the panel (M4-D8); History shows it as skipped.
+
 ### The day coach (S4.3, docs/plans/M4-S4.3-day-coach.md)
 - **Facts first** (M4-D1, C1): rules in `domain/coach.py` find what's worth saying, each fact with
   an id, a sentence and the numbers behind it (the chips):
@@ -181,6 +188,10 @@ As built (S4.2, with the day coach from S4.3):
 **Start of day, yesterday not closed** — Close it now or Skip it (M4-D8).
 
 ![Start of day, yesterday not closed](images/F6-start-of-day-unclosed.png)
+
+As built in S4.4 (the reminder step arrives in S4.5; details in F1 "Start of day"):
+
+![Start of day as built](images/F6-start-of-day-as-built.png)
 
 **History** — one row per day: status (open, closed, skipped), todos, what was delivered, suggestions added, energy and what went well; month totals (PRF-FR-15).
 

@@ -12,6 +12,7 @@ from work_assistant.modules.performance.domain.day import (
     DayEdited,
     DayOpened,
     DaySkipped,
+    DayStarted,
     DayStatus,
     PlannedTodo,
     TodoChoice,
@@ -140,3 +141,46 @@ def test_m4_d8_skip_an_open_day() -> None:
     review.skip(AT)
     assert review.status is DayStatus.SKIPPED
     assert isinstance(review.pull_events()[0], DaySkipped)
+
+
+# ---------------------------------------------------------------- start of the day (S4.4)
+
+
+def test_dsh_fr_07_starting_retakes_the_snapshot_once() -> None:
+    at = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    review = DailyReview.open(date(2026, 12, 16), [PlannedTodo("a", "A", "none")], at)
+    review.pull_events()
+    assert review.start_due
+
+    later = at + timedelta(hours=1)
+    review.start([PlannedTodo("a", "A", "none"), PlannedTodo("b", "B", "high")], later)
+
+    assert [p.todo_id for p in review.planned] == ["a", "b"]
+    assert (review.planned_at, review.started_at, review.start_due) == (later, later, False)
+    [event] = review.pull_events()
+    assert isinstance(event, DayStarted)
+    assert event.activity().summary == "Started the day: 2 todos planned"
+
+
+def test_skipping_the_start_keeps_the_snapshot() -> None:
+    at = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    review = DailyReview.open(date(2026, 12, 16), [PlannedTodo("a", "A", "none")], at)
+    review.pull_events()
+
+    review.skip_start(at + timedelta(minutes=1))
+    review.skip_start(at + timedelta(minutes=2))  # once
+
+    assert not review.start_due
+    assert [p.todo_id for p in review.planned] == ["a"]
+    [event] = review.pull_events()
+    assert isinstance(event, DayStarted)
+    assert event.skipped
+
+
+def test_a_closed_day_cannot_start() -> None:
+    at = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+    review = DailyReview.open(date(2026, 12, 16), [], at)
+    review.skip(at)
+    assert not review.start_due
+    with pytest.raises(InvariantViolation):
+        review.start([], at)

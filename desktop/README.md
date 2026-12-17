@@ -18,8 +18,11 @@ dashboard, an agent run with an approval, integrations, the app MCP server, and 
 Jira import → context documents → planner → approve → _Start all_ (scripted implementer
 commits on stacked branches) → draft PR card → PR opened → In review → Refresh → merged →
 "mark done?" → cleanup, and the end of the day: End day (⌘⇧E) → choices for unfinished
-todos and a reflection → the day coach's suggestion added as a todo → close → History → the moved todo shows up tomorrow. Screenshots land
-in `out/e2e/`.
+todos and a reflection → the day coach's suggestion added as a todo → a typed top-3 item →
+close → History → the moved todo shows up tomorrow, then the next morning (the app relaunched
+with the backend's clock 24 h ahead, `WA_ENV=test WA_TEST_NOW_OFFSET=24`): the start-of-day
+panel with yesterday's top 3 → Start the day → Todos shows it first with its Top 3 mark.
+Screenshots land in `out/e2e/`.
 
 ## Layout
 

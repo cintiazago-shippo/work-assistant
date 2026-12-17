@@ -238,6 +238,10 @@ class CloseDayHandler(EditDayHandler):
             else:
                 top3.append(item)
         review.top3 = tuple(top3)
+        # Tomorrow's Today list shows them first with a "Top 3" mark (P4, M4-D12).
+        pinned = [t.todo_id for t in top3 if t.todo_id]
+        if pinned:
+            await self._todos.pin(pinned, tomorrow)
         return Applied(
             moved_tomorrow=len(moved.changed) if moved else 0,
             rescheduled=rescheduled,

@@ -204,31 +204,35 @@ const keyringEnv =
       }
     : {}
 
-const app = await electron.launch({
-  ...(executablePath ? { executablePath } : {}),
-  args: [
-    ...(isLinuxCi ? ['--no-sandbox'] : []),
-    ...(executablePath ? [] : [join(import.meta.dirname, '..', 'out', 'main', 'index.js')]),
-  ],
-  env: {
-    ...process.env,
-    WA_DATABASE_URL: databaseUrl,
-    WA_E2E: '1',
-    WA_REPOS_ROOT: reposRoot,
-    WA_DATA_DIR: dataDir,
-    CLAUDE_CONFIG_DIR: claudeConfigDir,
-    ...(fakeGitHubUrl
-      ? {
-          WA_GH_CLI: join(claudeConfigDir, 'gh'),
-          WA_GITHUB_API_URL: fakeGitHubUrl,
-          WA_GITHUB_MCP_URL: `${fakeGitHubUrl}/mcp`,
-          WA_ATLASSIAN_MCP_URL: `${fakeAtlassianUrl}/mcp`,
-        }
-      : {}),
-    ...keyringEnv,
-  },
-  timeout: 60_000,
-})
+/** Starts the app on the same database and data folder; `env` adds settings (S4.4). */
+const launchApp = (env = {}) =>
+  electron.launch({
+    ...(executablePath ? { executablePath } : {}),
+    args: [
+      ...(isLinuxCi ? ['--no-sandbox'] : []),
+      ...(executablePath ? [] : [join(import.meta.dirname, '..', 'out', 'main', 'index.js')]),
+    ],
+    env: {
+      ...process.env,
+      WA_DATABASE_URL: databaseUrl,
+      WA_E2E: '1',
+      WA_REPOS_ROOT: reposRoot,
+      WA_DATA_DIR: dataDir,
+      CLAUDE_CONFIG_DIR: claudeConfigDir,
+      ...(fakeGitHubUrl
+        ? {
+            WA_GH_CLI: join(claudeConfigDir, 'gh'),
+            WA_GITHUB_API_URL: fakeGitHubUrl,
+            WA_GITHUB_MCP_URL: `${fakeGitHubUrl}/mcp`,
+            WA_ATLASSIAN_MCP_URL: `${fakeAtlassianUrl}/mcp`,
+          }
+        : {}),
+      ...keyringEnv,
+      ...env,
+    },
+    timeout: 60_000,
+  })
+let app = await launchApp()
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 /** Screenshots are diagnostics: retry once, never fail the test (virtual displays are flaky). */
@@ -259,6 +263,10 @@ try {
   check(true, 'backend started and status bar shows the database as ok')
   await window.getByText('Live', { exact: true }).waitFor({ timeout: 15_000 })
   check(true, 'live event stream connected')
+  // Start of day (S4.4): a new database has a day not started yet, so the panel shows.
+  await window.getByRole('button', { name: 'Skip for today' }).click({ timeout: 15_000 })
+  await window.getByRole('dialog').waitFor({ state: 'detached' })
+  check(true, 'the start-of-day panel shows on launch and Skip for today closes it')
   await screenshot(window, 'dashboard.png')
 
   const labels = await window
@@ -859,6 +867,13 @@ try {
   await focus.getByRole('button', { name: 'Add todo for tomorrow' }).click()
   await focus.getByText(/^Todo for /).waitFor()
   check(true, 'Add turns a suggestion into a todo for tomorrow')
+  const topItem = `Top item ${Date.now()}`
+  await window.getByRole('combobox', { name: 'Add to tomorrow’s top 3' }).fill(topItem)
+  await window.getByRole('combobox', { name: 'Add to tomorrow’s top 3' }).press('Enter')
+  await window
+    .getByRole('region', { name: 'Reflections' })
+    .getByText('Saved')
+    .waitFor({ timeout: 10_000 })
   await screenshot(window, 'daily-review.png')
   await window.getByRole('button', { name: /Close the day/ }).click()
   const closeDialog = window.getByRole('dialog', { name: 'Close the day?' })
@@ -881,6 +896,33 @@ try {
 
   const nodeIntegration = await window.evaluate(() => typeof window.require)
   check(nodeIntegration === 'undefined', 'renderer has no Node.js access')
+
+  // Start of day (S4.4): the next morning, by moving the backend's clock 24 h ahead
+  // (a test-only setting). The panel shows yesterday's top 3; Todos puts it first.
+  await app.close()
+  app = await launchApp({ WA_ENV: 'test', WA_TEST_NOW_OFFSET: '24' })
+  const morning = await app.firstWindow()
+  await morning.getByText('Database: ok').waitFor({ timeout: 90_000 })
+  const start = morning.getByRole('dialog')
+  await start.getByRole('region', { name: 'Your top 3 for today' }).getByText(topItem).waitFor({
+    timeout: 20_000,
+  })
+  check(true, "the next morning the panel shows yesterday's top 3")
+  await screenshot(morning, 'start-of-day.png')
+  await start.getByRole('button', { name: 'Start the day' }).click()
+  await start.waitFor({ state: 'detached' })
+  await morning.keyboard.press(`${modifier}+2`)
+  await morning.getByRole('tab', { name: 'Today' }).click()
+  const rows = morning
+    .getByRole('tabpanel', { name: 'Today' })
+    .getByRole('list', { name: 'Todos' })
+    .getByRole('listitem')
+  await rows.first().getByText('Top 3').waitFor({ timeout: 10_000 })
+  check(
+    (await rows.first().getAttribute('aria-label')) === topItem,
+    'Todos shows the top 3 first, with its mark',
+  )
+  await screenshot(morning, 'todos-top3.png')
 } finally {
   await app.close()
   for (const fake of [fakeGitHub, fakeAtlassian]) {

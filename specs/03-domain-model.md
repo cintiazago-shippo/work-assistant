@@ -45,13 +45,16 @@ Status: Draft
 - **Todo** (AR): `id, title, notes?, status(open|done|dropped), due_date(day), priority,
   order_key (fractional index, C collation), links: [ExternalRef] (found in the title),
   link: WorkItemRef? (when Tasks/Reviews/... exist), tags, completed_at, deleted_at,
-  source? (null: typed in the app; `mcp`: added through the app's MCP server, M2-D18)`.
+  source? (null: typed in the app; `mcp`: added through the app's MCP server, M2-D18),
+  pinned_on? (day), pin_rank? (1-3)` — the top-3 pin (S4.4, M4-D12), cleared by complete,
+  drop and reschedule.
   `TodoAdded` carries `source`; its activity metadata is `{"source": "mcp"}` when set.
 - Invariant: `completed_at` set iff `status=done`; a deleted todo can only be restored
   (purged after 7 days). Carry-over: open todos with past `due_date` are "overdue", never
   silently moved. A done todo is reopened before it can be dropped.
 - Events: `TodoAdded`, `TodoCompleted`, `TodoReopened`, `TodoDropped`, `TodoRescheduled`
-  (also activity: `todos.todo_*`), `TodoEdited`, `TodoMoved`, `TodoDeleted`, `TodoRestored`.
+  (also activity: `todos.todo_*`), `TodoEdited`, `TodoMoved`, `TodoDeleted`, `TodoRestored`,
+  `TodoPinned` (S4.4).
 
 ### Tasks (F3)
 - **Task** (AR): `id, title, description_md, source: ExternalRef? (Jira), status
@@ -165,6 +168,9 @@ Status: Draft
   state open | added | dismissed, made}`, `coach{status, source ai | rules, run_id, runs,
   cost_usd, started_at, note}`; events `CoachStarted`, `SuggestionsProposed`,
   `SuggestionAccepted` (activity `performance.suggestion_added`), `SuggestionDismissed`.
+  Start of day (S4.4): `started_at?` (set once by start or skip; the panel is due while it is
+  null and the day is open); `start(planned)` retakes the snapshot; event `DayStarted`
+  (activity `performance.day_started`, metadata `skipped`).
 - **FocusSession** (Entity, P1): start/end, linked item.
 
 ### Platform: Agents
@@ -199,6 +205,7 @@ Naming: `<Context>.<PastTense>` with payload containing ids + minimal data.
 | `Reviews.ReviewRequested/ReviewSubmitted` | | Activity, Dashboard |
 | `Study.SubjectReady` | research finished | Activity, notifications |
 | `Performance.DayClosed` | day closed (activity `performance.day_closed`) | Dashboard, activity |
+| `Performance.DayStarted` | start-of-day panel confirmed or skipped (activity `performance.day_started`) | activity |
 | `Performance.GoalProgressed` | | Dashboard |
 | `Activity.ActivityRecorded` | an activity entry is logged (`happened_at` = source event time) | Performance, Dashboard |
 

@@ -7,19 +7,23 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
- * A modal dialog (specs/08): focus moves into it and stays there, Esc or the backdrop
- * closes it, and focus goes back to where it was.
+ * A modal dialog (specs/08): focus moves into it (to `data-autofocus` if an element has it,
+ * else the first field or button) and stays there, Esc or the backdrop closes it, and focus
+ * goes back to where it was.
  */
 export function Dialog({
   title,
   onClose,
   children,
   className,
+  header,
 }: {
   title: string
   onClose: () => void
   children: ReactNode
   className?: string
+  /** Replaces the title bar; its heading takes `titleId` (e.g. the start-of-day panel). */
+  header?: (titleId: string) => ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
@@ -31,7 +35,9 @@ export function Dialog({
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     const node = panel.current
-    const first = node?.querySelector<HTMLElement>('[autofocus], ' + FOCUSABLE)
+    const first =
+      node?.querySelector<HTMLElement>('[data-autofocus]') ??
+      node?.querySelector<HTMLElement>('[autofocus], ' + FOCUSABLE)
     ;(first ?? node)?.focus()
     return () => before?.focus?.()
   }, [])
@@ -73,20 +79,24 @@ export function Dialog({
           className,
         )}
       >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-900">
-          <h2 id={titleId} className="text-sm font-semibold">
-            {title}
-          </h2>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={() => close.current()}
-            className="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </div>
-        <div className="p-4">{children}</div>
+        {header ? (
+          header(titleId)
+        ) : (
+          <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-900">
+            <h2 id={titleId} className="text-sm font-semibold">
+              {title}
+            </h2>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={() => close.current()}
+              className="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+        )}
+        {header ? children : <div className="p-4">{children}</div>}
       </div>
     </div>
   )

@@ -17,6 +17,12 @@ from work_assistant.modules.performance.application.day_review import (
     ReopenDayHandler,
 )
 from work_assistant.modules.performance.application.days import DayConfig, OpenDayHandler
+from work_assistant.modules.performance.application.start import (
+    GetStartHandler,
+    SkipDayHandler,
+    SkipStartHandler,
+    StartDayHandler,
+)
 from work_assistant.modules.performance.application.use_cases import (
     ArchiveGoalHandler,
     CountTodosForGoals,
@@ -117,4 +123,8 @@ class PerformanceContainer(containers.DeclarativeContainer):
     coach_finished = providers.Singleton(CoachRunFinishedHandler, **_sources)
     accept_suggestion = providers.Singleton(AcceptSuggestionHandler, **_sources)
     dismiss_suggestion = providers.Singleton(DismissSuggestionHandler, **_sources)
+    get_start = providers.Singleton(GetStartHandler, **_sources)
+    start_day = providers.Singleton(StartDayHandler, **_sources)
+    skip_start = providers.Singleton(SkipStartHandler, **_sources)
+    skip_day = providers.Singleton(SkipDayHandler, **_sources)
     del _sources

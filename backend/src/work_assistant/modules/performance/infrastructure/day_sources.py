@@ -67,6 +67,9 @@ class FacadeTodoLists:
     async def drop(self, ids: Sequence[str]) -> TodoChanges:
         return _changes(await self._facades.get(TODO_COMMANDS).drop(ids))
 
+    async def pin(self, ids: Sequence[str], day: date) -> TodoChanges:
+        return _changes(await self._facades.get(TODO_COMMANDS).pin(ids, day))
+
     async def add(self, title: str, due: date, priority: str = "medium") -> TodoRow:
         return _todo(await self._facades.get(TODO_COMMANDS).add(title, due, priority))
 

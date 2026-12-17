@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     agents_daily_budget_usd: float = Field(default=80.0, gt=0, le=1000)
     #: Default per-run budget for profiles that don't set one.
     agents_run_budget_usd: float = Field(default=5.0, gt=0, le=100)
+    #: ``test`` only in automated tests: enables ``test_now_offset``.
+    env: str = Field(default="prod", pattern=r"^(prod|dev|test)$")
+    #: Hours added to the clock, end-to-end tests only (needs ``WA_ENV=test``): e.g. 24 lives
+    #: "tomorrow" to test the start of a day (S4.4).
+    test_now_offset: float = Field(default=0.0, ge=-48, le=48)
     #: When a work day starts, ``HH:MM`` in ``timezone`` (M4-D6): work before it counts for
     #: the day before.
     day_starts_at: str = Field(default="04:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

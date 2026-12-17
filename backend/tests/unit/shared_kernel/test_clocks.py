@@ -18,3 +18,9 @@ def test_system_clock_returns_aware_utc() -> None:
     now = SystemClock(ZoneInfo("America/Sao_Paulo")).now()
 
     assert now.tzinfo == UTC
+
+
+def test_s4_4_system_clock_offset_for_e2e_tests() -> None:
+    clock = SystemClock(ZoneInfo("America/Sao_Paulo"), offset_hours=24)
+    assert clock.now() - datetime.now(UTC) > timedelta(hours=23, minutes=59)
+    assert clock.today() == (datetime.now(ZoneInfo("America/Sao_Paulo")) + timedelta(days=1)).date()

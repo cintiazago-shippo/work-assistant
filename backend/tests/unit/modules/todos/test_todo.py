@@ -1,5 +1,6 @@
 """Todo aggregate rules (F7, specs/03-domain-model.md §3)."""
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -12,6 +13,7 @@ from work_assistant.modules.todos.domain.todo import (
     TodoDeleted,
     TodoDropped,
     TodoEdited,
+    TodoPinned,
     TodoReopened,
     TodoRescheduled,
     TodoRestored,
@@ -155,3 +157,33 @@ def test_invalid_titles_are_rejected(title: str) -> None:
 def test_at_most_ten_tags() -> None:
     with pytest.raises(InvalidValue, match="10 tags"):
         new_todo().edit(at=LATER, tags=tuple(Tag(f"t{i}") for i in range(11)))
+
+
+# ---------------------------------------------------------------- top 3 pins (M4-D12, S4.4)
+
+
+def test_m4_d12_pin_and_clear_on_done_drop_and_reschedule() -> None:
+    tomorrow = TODAY + timedelta(days=1)
+    clears: list[Callable[[Todo], None]] = [
+        lambda t: t.complete(LATER),
+        lambda t: t.drop(LATER),
+        lambda t: t.reschedule(TODAY + timedelta(days=3), today=TODAY, at=LATER),
+    ]
+    for clear in clears:
+        todo = new_todo()
+        todo.pin(tomorrow, 2, NOW)
+        assert (todo.pinned_on, todo.pin_rank) == (tomorrow, 2)
+        assert [type(e) for e in todo.pull_events()] == [TodoPinned]
+        clear(todo)
+        assert (todo.pinned_on, todo.pin_rank) == (None, None)
+
+
+def test_a_pin_needs_a_rank_from_1_to_3() -> None:
+    todo = new_todo()
+    with pytest.raises(InvalidValue):
+        todo.pin(TODAY, 4, NOW)
+    todo.pin(TODAY, 1, NOW)
+    todo.pin(TODAY, 1, NOW)  # unchanged: no event
+    todo.pin(None, 3, NOW)
+    assert (todo.pinned_on, todo.pin_rank) == (None, None)
+    assert len(todo.pull_events()) == 2
