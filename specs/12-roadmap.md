@@ -13,7 +13,7 @@ A milestone is closed by a docs PR that updates the READMEs (10 §5).
 | **M3 — Tasks** | F3 P0 (Jira import, planner, implementer, outcomes, draft PR) | Ticket → draft PR flow works end-to-end | Done (2026-12-16, PRs #41–#54) |
 | **M3.5 — Impact** | F8 Impact (new section ⌘9): delivered work from GitHub, Jira and the app with size, flow and AI complexity ratings; curated highlights; present mode; .pptx export ([plan](../docs/plans/M3.5-impact.md)) | I present last month to my manager from the app and export the deck | Done (2026-12-18, PRs #56, #65–#70) |
 | **M4 — End of day** | F6 daily review + day-coach suggestions, start-of-day flow | Close the day and get actionable suggestions | Done (2026-12-17, PRs #57–#63) |
-| **M5 — Reviews** | F4 P0 ([plan](../docs/plans/M5-reviews.md)) | Review queue + AI review + submit | In progress (plan waiting for approval) |
+| **M5 — Reviews** | F4 P0 ([plan](../docs/plans/M5-reviews.md)) | Review queue + AI review + submit | In progress (plan approved 2026-12-18) |
 | **M6 — Incidents** | F2 P0 | Investigation with signals, hypotheses, fix task | Planned |
 | **M7 — Study** | F5 P0 | Subject research with summaries & notes search | Planned |
 | **M8 — Polish & P1s** | Dashboard customization, most-used, weekly/monthly reports, packaging/notarization, auto-update | v1.0 release on GitHub Releases | Planned |

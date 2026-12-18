@@ -1,6 +1,6 @@
 # Plan — M5 Reviews
 
-Status: **Draft** (waiting for approval) · Milestone: M5 (specs/12-roadmap.md)
+Status: **Approved** (2026-12-18, with proposals P1–P6) · Milestone: M5 (specs/12-roadmap.md)
 
 Goal: one queue for every PR waiting on my review, an AI pre-review that points at the risky
 parts, and a comfortable place to write comments that reach GitHub only when I click *Post*.
