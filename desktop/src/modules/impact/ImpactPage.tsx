@@ -1,7 +1,8 @@
-import { Award, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Award, Play, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
+import { isMac } from '@/shared/lib/platform'
 import { cn } from '@/shared/ui/cn'
 import { DetailsPanel } from '@/shared/ui/DetailsPanel'
 import { EmptyState } from '@/shared/ui/EmptyState'
@@ -12,6 +13,7 @@ import {
   type Numbers,
   type Report,
   type ReviewDone,
+  useDeck,
   useImportStatus,
   useRefresh,
   useReport,
@@ -21,7 +23,9 @@ import {
 import { DeliveryPanel } from './DeliveryPanel'
 import { ByComplexity, ByEpic } from './Groups'
 import { Overview } from './Overview'
+import { PresentMode } from './PresentMode'
 import { ratingLine } from './RatingChip'
+import { WhatsNext } from './WhatsNext'
 import { ago, duration, type PeriodKind, PERIODS, type Range, rangeLabel, ranges } from './periods'
 
 type Tab = 'overview' | 'epics' | 'complexity' | 'reviews'
@@ -43,6 +47,22 @@ export function ImpactPage() {
   const summary = useSummary(period, compare)
   const report = useReport(period, compare)
   const open = report.data?.deliveries.find((d) => d.id === selected)
+  const [presenting, setPresenting] = useState(false)
+  const deck = useDeck(period, compare, presenting)
+  const stopPresenting = useCallback(() => setPresenting(false), [])
+
+  // ⌘⇧P (Ctrl+Shift+P) presents the period (S3.5.5)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mod = isMac() ? event.metaKey : event.ctrlKey
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault()
+        setPresenting(true)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   // Esc closes the delivery panel (a popover or note editor closes first: they stop it)
   useEffect(() => {
@@ -108,8 +128,18 @@ export function ImpactPage() {
           />
           Compare with the previous period
         </label>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-start gap-2">
           <SyncStatus status={status.data} />
+          <button
+            type="button"
+            onClick={() => setPresenting(true)}
+            aria-keyshortcuts={isMac() ? 'Meta+Shift+P' : 'Control+Shift+P'}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-indigo-600 px-3 text-[13px] font-medium text-white hover:bg-indigo-700"
+          >
+            <Play className="size-3.5 fill-current" aria-hidden />
+            Present
+            <span className="text-xs opacity-70">{isMac() ? '⌘⇧P' : 'Ctrl+Shift+P'}</span>
+          </button>
         </div>
       </header>
 
@@ -157,6 +187,7 @@ export function ImpactPage() {
                   pending={summary.isPending}
                 />
                 <Overview report={report.data} onOpen={setSelected} onTab={setTab} />
+                <WhatsNext period={period} label={rangeLabel(period.current)} />
               </div>
             ) : tab === 'epics' ? (
               <ByEpic report={report.data} selected={selected} onOpen={setSelected} />
@@ -164,6 +195,14 @@ export function ImpactPage() {
               <ByComplexity report={report.data} selected={selected} onOpen={setSelected} />
             )}
           </Tabs>
+          {presenting && (
+            <PresentMode
+              deck={deck.data}
+              pending={deck.isPending}
+              error={deck.isError}
+              onClose={stopPresenting}
+            />
+          )}
           {open && (
             <DetailsPanel>
               <DeliveryPanel d={open} onClose={() => setSelected(null)} />

@@ -231,6 +231,39 @@ present it full screen or hand over a PowerPoint deck.
 
 ![Impact by epic with a delivery open, as built in S3.5.4](images/F8-impact-by-epic-s3.5.4.png)
 
+## Present mode (S3.5.5, docs/plans/M3.5-S3.5.5-present-mode.md)
+- **One deck** (`GET /impact/deck`, built from the same report as the page): present mode draws
+  it and the .pptx export (S3.5.6) writes the same list. Slides in order: **title** (the period,
+  "compared with …", my name) · **summary** (the eight tiles with their changes) · **complexity**
+  (the PR and ticket bars, weighted delivery with its change) · **highlights** · **one per epic
+  group** · **other work** · **reviews** · **closing** (deliveries, weighted delivery, PRs
+  reviewed, my "What's next"). An empty period: title, summary and closing only.
+- **Highlights** (M3.5-D24): pinned deliveries as cards (up to 4, with my note, the reason and
+  signals), the rest of the top 5 as one-liners; with nothing pinned, the top 2 are cards.
+- **Epic slides** (M3.5-D25): the 5 heaviest groups (weighted delivery, ties by title) get a
+  slide each — the Epic's level on its header, "Epic done …", counts, "Epic in Jira ↗", its
+  deliveries hardest first with my notes, at most 8, then "and N more"; the rest share one
+  **Other work** slide (only when there are more than 5 groups). A group with nothing visible is
+  skipped.
+- **Hidden** deliveries are on no slide; the numbers keep them (M3.5-D23).
+- **Footer** on every slide (IMP-FR-22): "<name> · AI-assisted rating, reviewed by me".
+- **The name** (M3.5-D27): Settings → Impact → "Name on the slides" (up to 80 characters), stored
+  in `impact.settings`; empty uses the suggestion — my Atlassian display name (new read-only
+  `JiraGateway.me()` over `atlassianUserInfo`), else my GitHub name or login. `GET / PUT
+  /impact/settings`.
+- **What's next** (M3.5-D26): a box on the Overview, saved for the period shown (up to 1,000
+  characters; empty removes it) in `impact.whats_next`. `GET / PUT /impact/whats-next?from&to`.
+- **Presenting**: *Present* in the page header or **⌘⇧P** (Ctrl+Shift+P) on the Impact page.
+  A full-screen overlay at 16:9, scaled to the screen, always light (M3.5-D4); the main window
+  goes full screen (IPC `window:set-presenting`, only from the main window; it gets back the
+  state it had), and leaving full screen with the OS's button ends present mode. Keys: → / Space
+  / PageDown next, ← / PageUp back, Home / End, Esc leaves; counter "4 / 8", dots, "← → or Space
+  to move". Links open in the default browser.
+
+![Present mode, Highlights slide, as built in S3.5.5](images/F8-impact-present-s3.5.5.png)
+
+![Present mode, title slide, as built in S3.5.5](images/F8-impact-present-title-s3.5.5.png)
+
 ## Functional requirements
 ### Import and rating
 | ID | P | Requirement |

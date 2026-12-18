@@ -330,7 +330,8 @@ user can import existing config.
   = the site's host): `issue(key)` (`getJiraIssue`, view `compact`; key upper-cased and
   validated; a "does not exist" tool error → not found) and `my_open_issues()`
   (`searchJiraIssuesUsingJql` with `assignee = currentUser() AND statusCategory != Done
-  ORDER BY updated DESC`, 50). Results are Atlassian's `{"data": …}` JSON text; dates like
+  ORDER BY updated DESC`, 50), and `me()` (S3.5.5: `atlassianUserInfo`, no `cloudId`; my
+  display name for the slides, None on a tool error). Results are Atlassian's `{"data": …}` JSON text; dates like
   `2026-12-11T08:10-0800` are parsed with their offset; issue URL = `<site>/browse/<key>`.
   Errors: not connected / needs sign-in (says where to fix it), not found, tool errors.
   API: `GET /integrations/atlassian`, `POST /integrations/atlassian:connect`.

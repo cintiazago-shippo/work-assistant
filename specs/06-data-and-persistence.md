@@ -10,7 +10,8 @@ Status: Draft
   tickets too — `merged_at` holds the resolution time — and a PR's `head_ref`, `jira_keys`;
   S3.5.3: the rating columns `ai_level`, `rating_reason`, `rating_model`, `rated_at`,
   `my_level`, `my_level_at`, `rating_run_id` (indexed), `rating_run_auto`, `rating_run_at`,
-  `rating_cost_usd`, `rating_error`; S3.5.4: `pinned`, `hidden`, `note`),
+  `rating_cost_usd`, `rating_error`; S3.5.4: `pinned`, `hidden`, `note`), `impact.settings` (one row:
+  `presenter_name`) and `impact.whats_next` (`first_day`, `last_day`, `text`; S3.5.5),
   `reviews` (unique external id, indexed by my first review), `import_runs` (one row).
 - `core` holds the outbox, settings, and job queue tables (procrastinate).
 - No cross-schema foreign keys; cross-module references are stored as `WorkItemRef`

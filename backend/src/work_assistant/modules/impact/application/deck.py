@@ -376,7 +376,8 @@ def signals(d: ReportDelivery) -> str:
     if d.cycle_time_s is not None:
         parts.append(duration(d.cycle_time_s))
     if d.review_comments:
-        parts.append(f"{d.review_comments} review comments")
+        n = d.review_comments
+        parts.append(f"{n} review comment{'' if n == 1 else 's'}")
     return " · ".join(parts)
 
 
