@@ -40,7 +40,11 @@ class InstalledGhCli:
         async with self._lock:
             if not fresh and self._token and self._token[1] > time.monotonic():
                 return self._token[0]
-            token = await self._read()
+            try:
+                token = await self._read()
+            except GitHubNotConnected:
+                self._token = None  # a failed fresh read means the cached one is stale too
+                raise
             self._token = (token, time.monotonic() + TOKEN_TTL_S)
             return token
 

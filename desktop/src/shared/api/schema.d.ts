@@ -1275,6 +1275,114 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/reviews/{item_id}:move': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Move */
+    post: operations['moveReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}:snooze': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Snooze */
+    post: operations['snoozeReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}:unsnooze': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Unsnooze */
+    post: operations['unsnoozeReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/queue': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Queue
+     * @description PRs waiting on my review, in priority order (REV-FR-01, 02).
+     */
+    get: operations['getReviewQueue']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/queue:refresh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Refresh
+     * @description Sync with GitHub now, then the queue.
+     */
+    post: operations['refreshReviewQueue']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/queue/snoozed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Snoozed */
+    get: operations['getSnoozedReviews']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/tasks': {
     parameters: {
       query?: never
@@ -3553,6 +3661,16 @@ export interface components {
       moved: number
     }
     /**
+     * MoveRequest
+     * @description Just above ``before_id`` or just below ``after_id`` (one of the two).
+     */
+    MoveRequest: {
+      /** After Id */
+      after_id?: string | null
+      /** Before Id */
+      before_id?: string | null
+    }
+    /**
      * MoveTodoRequest
      * @description The neighbours in the list as shown; null = start / end of the list.
      */
@@ -3864,6 +3982,18 @@ export interface components {
       /** Url */
       url: string
     }
+    /** QueueResponse */
+    QueueResponse: {
+      /** Drafts */
+      drafts: components['schemas']['ReviewItemResponse'][]
+      /** Items */
+      items: components['schemas']['ReviewItemResponse'][]
+      /** Snoozed */
+      snoozed: number
+      sync: components['schemas']['SyncResponse']
+      /** Synced At */
+      synced_at: string | null
+    }
     /** QuickAddRequest */
     QuickAddRequest: {
       /**
@@ -3871,6 +4001,13 @@ export interface components {
        * @example Review CET-88 !high #reviews @tomorrow
        */
       text: string
+    }
+    /** ReasonResponse */
+    ReasonResponse: {
+      /** Label */
+      label: string
+      /** Points */
+      points: number
     }
     /** ReminderRequest */
     ReminderRequest: {
@@ -3966,6 +4103,59 @@ export interface components {
       remote: string | null
       /** Score */
       score: number
+    }
+    /** ReviewItemResponse */
+    ReviewItemResponse: {
+      /** Additions */
+      additions: number
+      /** Author */
+      author: string
+      /** Author Is Bot */
+      author_is_bot: boolean
+      /** Changed Files */
+      changed_files: number
+      /** Ci */
+      ci: string
+      /** Deletions */
+      deletions: number
+      /** Draft */
+      draft: boolean
+      /** Id */
+      id: string
+      /** Labels */
+      labels: string[]
+      /** Moved */
+      moved: boolean
+      /** Number */
+      number: number
+      /** Owner */
+      owner: string
+      /** Reasons */
+      reasons: components['schemas']['ReasonResponse'][]
+      /** Repo */
+      repo: string
+      /**
+       * Requested At
+       * Format: date-time
+       */
+      requested_at: string
+      /** Score */
+      score: number
+      snooze: components['schemas']['SnoozeResponse'] | null
+      /** Stacked */
+      stacked: number
+      /** Status */
+      status: string
+      /** Teams */
+      teams: string[]
+      /** Title */
+      title: string
+      /** To Me */
+      to_me: boolean
+      /** Url */
+      url: string
+      /** Waiting Hours */
+      waiting_hours: number
     }
     /** ReviewRowResponse */
     ReviewRowResponse: {
@@ -4127,6 +4317,31 @@ export interface components {
        * @description Open in the default browser; null when the server needs no sign-in
        */
       authorization_url: string | null
+    }
+    /** SnoozedResponse */
+    SnoozedResponse: {
+      /** Items */
+      items: components['schemas']['ReviewItemResponse'][]
+    }
+    /**
+     * SnoozeRequest
+     * @description Until a time, or until new commits are pushed (one of the two).
+     */
+    SnoozeRequest: {
+      /** Until */
+      until?: string | null
+      /**
+       * Until New Commits
+       * @default false
+       */
+      until_new_commits: boolean
+    }
+    /** SnoozeResponse */
+    SnoozeResponse: {
+      /** Until */
+      until: string | null
+      /** Until New Commits */
+      until_new_commits: boolean
     }
     /**
      * SourceKind
@@ -4298,6 +4513,15 @@ export interface components {
       queued_runs: number
       /** Waiting Approvals */
       waiting_approvals: number
+    }
+    /** SyncResponse */
+    SyncResponse: {
+      /** Error */
+      error: string | null
+      /** Reset At */
+      reset_at: string | null
+      /** Running */
+      running: boolean
     }
     /** TaskEntryResponse */
     TaskEntryResponse: {
@@ -4750,6 +4974,7 @@ export type SchemaLinkResponse = components['schemas']['LinkResponse']
 export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
+export type SchemaMoveRequest = components['schemas']['MoveRequest']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
 export type SchemaNewGoalRequest = components['schemas']['NewGoalRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
@@ -4774,7 +4999,9 @@ export type SchemaPrStatus = components['schemas']['PrStatus']
 export type SchemaPrSyncResponse = components['schemas']['PrSyncResponse']
 export type SchemaPullRequestResponse = components['schemas']['PullRequestResponse']
 export type SchemaPullRequestRowResponse = components['schemas']['PullRequestRowResponse']
+export type SchemaQueueResponse = components['schemas']['QueueResponse']
 export type SchemaQuickAddRequest = components['schemas']['QuickAddRequest']
+export type SchemaReasonResponse = components['schemas']['ReasonResponse']
 export type SchemaReminderRequest = components['schemas']['ReminderRequest']
 export type SchemaReminderResponse = components['schemas']['ReminderResponse']
 export type SchemaReminderShownRequest = components['schemas']['ReminderShownRequest']
@@ -4782,6 +5009,7 @@ export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
+export type SchemaReviewItemResponse = components['schemas']['ReviewItemResponse']
 export type SchemaReviewRowResponse = components['schemas']['ReviewRowResponse']
 export type SchemaReviewState = components['schemas']['ReviewState']
 export type SchemaRunDocumentResponse = components['schemas']['RunDocumentResponse']
@@ -4793,6 +5021,9 @@ export type SchemaRunStatus = components['schemas']['RunStatus']
 export type SchemaSecretField = components['schemas']['SecretField']
 export type SchemaSetReposRequest = components['schemas']['SetReposRequest']
 export type SchemaSignInResponse = components['schemas']['SignInResponse']
+export type SchemaSnoozedResponse = components['schemas']['SnoozedResponse']
+export type SchemaSnoozeRequest = components['schemas']['SnoozeRequest']
+export type SchemaSnoozeResponse = components['schemas']['SnoozeResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
 export type SchemaStartDayRequest = components['schemas']['StartDayRequest']
 export type SchemaStartPanelResponse = components['schemas']['StartPanelResponse']
@@ -4803,6 +5034,7 @@ export type SchemaStepStatus = components['schemas']['StepStatus']
 export type SchemaSuggestionActionResponse = components['schemas']['SuggestionActionResponse']
 export type SchemaSuggestionResponse = components['schemas']['SuggestionResponse']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
+export type SchemaSyncResponse = components['schemas']['SyncResponse']
 export type SchemaTaskEntryResponse = components['schemas']['TaskEntryResponse']
 export type SchemaTaskGroupResponse = components['schemas']['TaskGroupResponse']
 export type SchemaTaskRepoResponse = components['schemas']['TaskRepoResponse']
@@ -7340,6 +7572,200 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['StartPanelResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  moveReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  snoozeReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SnoozeRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  unsnoozeReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getReviewQueue: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  refreshReviewQueue: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getSnoozedReviews: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SnoozedResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

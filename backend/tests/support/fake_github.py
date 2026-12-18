@@ -23,6 +23,7 @@ from starlette.routing import Route
 from tests.support.fake_oauth_mcp import free_port
 
 TOKEN = "gho_fake_token_123"
+ME_LOGIN = "cintiazago-shippo"
 
 
 @dataclass
@@ -38,7 +39,9 @@ class FakeGitHubState:
     #: reads ``author``, ``author_type``, ``created_at``, ``merged_at``, ``additions``,
     #: ``deletions``, ``files`` [paths], ``default_branch``, ``commits`` [[authored,
     #: committed]], ``review_comments`` and ``conversation`` [logins]; S3.5.3 ``patches``
-    #: {path: diff} (else a one-line diff per file).
+    #: {path: diff} (else a one-line diff per file). Reviews (S5.1): ``draft`` (default
+    #: True), ``requested`` [logins] (default [me]), ``teams`` [slugs], ``labels`` [names],
+    #: ``requested_at`` (the timeline's ``review_requested`` time, for me or the first team).
     pulls: dict[int, dict[str, Any]] = field(default_factory=dict)
     #: What ``/search/issues`` answers (S4.1), by the query's kind: ``merged`` (is:merged),
     #: ``reviewed`` (reviewed-by), ``authored`` (anything else); items as GitHub sends them,
@@ -46,6 +49,8 @@ class FakeGitHubState:
     #: /_test/search/{kind}`` sets them (S3.5.1).
     search: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     queries: list[str] = field(default_factory=list)
+    #: ``/user/teams`` (S5.1), as ``org/slug``; None answers 403 (a token without read:org).
+    teams: list[str] | None = field(default_factory=lambda: ["goshippo/payments"])
 
 
 def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per endpoint
@@ -64,7 +69,7 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
     app = mcp.streamable_http_app(host="127.0.0.1")
 
     async def user(request: Request) -> Response:
-        return JSONResponse({"login": "cintiazago-shippo", "name": "Cintia Zago"})
+        return JSONResponse({"login": ME_LOGIN, "name": "Cintia Zago"})
 
     # S3.4b: what context links read (a PR's conversation and files, a file, a web page).
     async def issue(request: Request) -> Response:
@@ -180,8 +185,11 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
                 "state": "closed" if merged else p["state"],
                 "merged_at": p.get("merged_at", "2026-12-16T12:00:00Z") if merged else None,
                 "created_at": p.get("created_at", "2026-12-14T12:00:00Z"),
-                "draft": True,
+                "draft": p.get("draft", True),
                 "user": {"login": p.get("author", "cintia"), "type": p.get("author_type", "User")},
+                "requested_reviewers": [{"login": x} for x in p.get("requested", [ME_LOGIN])],
+                "requested_teams": [{"slug": x} for x in p.get("teams", [])],
+                "labels": [{"name": x} for x in p.get("labels", [])],
                 "additions": p.get("additions", 0),
                 "deletions": p.get("deletions", 0),
                 "changed_files": len(p.get("files", [])),
@@ -228,9 +236,48 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
     async def search(request: Request) -> Response:
         q = request.query_params.get("q", "")
         state.queries.append(q)
-        kind = "merged" if "is:merged" in q else "reviewed" if "reviewed-by" in q else "authored"
+        kind = (
+            "merged"
+            if "is:merged" in q
+            else "reviewed"
+            if "reviewed-by" in q
+            else "review"
+            if "review-requested" in q
+            else "authored"
+        )
         items = [i for i in state.search.get(kind, []) if _in_range(q, i)]
         return JSONResponse({"total_count": len(items), "items": items})
+
+    async def timeline(request: Request) -> Response:
+        p = pull(int(request.path_params["number"]))
+        if "requested_at" not in p or not _first_page(request):
+            return JSONResponse([])
+        who = (
+            {"requested_reviewer": {"login": ME_LOGIN}}
+            if ME_LOGIN in p.get("requested", [ME_LOGIN])
+            else {"requested_team": {"slug": p.get("teams", ["?"])[0]}}
+        )
+        return JSONResponse([{"event": "review_requested", "created_at": p["requested_at"], **who}])
+
+    async def pulls_on_base(request: Request) -> Response:
+        base = request.query_params.get("base")
+        return JSONResponse(
+            [
+                {"number": n}
+                for n in state.pulls
+                if pull(n)["base"] == base and pull(n)["state"] == "open"
+            ]
+        )
+
+    async def my_teams(request: Request) -> Response:
+        if state.teams is None:
+            return JSONResponse({"message": "Resource not accessible"}, status_code=403)
+        return JSONResponse(
+            [
+                {"slug": t.split("/", 1)[1], "organization": {"login": t.split("/", 1)[0]}}
+                for t in state.teams
+            ]
+        )
 
     async def set_search(request: Request) -> Response:
         state.search[request.path_params["kind"]] = await request.json()
@@ -252,6 +299,9 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
             return await call_next(request)  # type: ignore[no-any-return]
 
     app.router.routes.append(Route("/user", user))
+    app.router.routes.append(Route("/user/teams", my_teams))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/pulls", pulls_on_base))
+    app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}/timeline", timeline))
     app.router.routes.append(Route("/search/issues", search))
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}", issue))
     app.router.routes.append(Route("/repos/{owner}/{repo}/issues/{number}/comments", comments))

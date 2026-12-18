@@ -131,9 +131,17 @@ Status: Draft
 - Invariant: `resolved` requires a `root_cause_md` or explicit "unknown" flag.
 
 ### Reviews (F4)
-- **ReviewRequest** (AR): `id, pr: ExternalRef(github), repo, author, title, size(+/-),
-  requested_at, status(pending|in_progress|commented|approved|changes_requested|dismissed),
-  ai_review: AiReview?, my_comments_draft: [DraftComment], waited_time`.
+- **ReviewRequest** (AR): `id, pr: PrRef(owner, repo, number), facts: PrFacts(url, title,
+  author, author_is_bot, draft, labels, additions, deletions, changed_files, head_sha,
+  head_branch, ci(passing|failing|running|none), stacked, to_me, teams), requested_at,
+  active, status(pending|in_progress|commented|approved|changes_requested|dismissed),
+  snooze: Snooze(until | head_sha)?, order_key?, synced_at` (S5.1); `ai_review: AiReview?,
+  my_comments_draft: [DraftComment]` (S5.3–S5.4). One row per PR (unique owner/repo/number);
+  a request that is gone stays, inactive. Events: `Reviews.ReviewRequested` (new or again),
+  `Reviews.RequestLeft`, `Reviews.ReviewRequestChanged` (facts, snooze or order). Score and
+  order: F4 "The queue".
+- Invariants: snooze and move only while active; a snooze until a time is in the future; a
+  snooze "until new commits" ends when `head_sha` changes; leaving clears snooze and order.
 - **AiReview** (VO): `summary, risk_level, findings[]{file, line, severity, category, message,
   suggestion?}`, produced by an agent run.
 - Invariant: draft comments are never posted without explicit user action.

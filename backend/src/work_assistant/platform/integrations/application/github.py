@@ -75,6 +75,8 @@ class GitHubStatusHandler(_GitHubHandler):
         view = McpServerView.of(server) if server else None
         cli = self._gh.locate()
         try:
+            # A fresh token first: the cached login would hide a `gh auth logout` (S5.1).
+            await self._gh.token(fresh=True)
             user = await self._gateway.whoami()
         except (GitHubNotConnected, GitHubRateLimited) as error:
             return GitHubStatusView(cli, None, None, str(error), view)

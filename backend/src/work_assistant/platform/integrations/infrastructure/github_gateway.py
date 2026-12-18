@@ -2,6 +2,7 @@
 
 import base64
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,6 +34,7 @@ MAX_COMMENTS = 30
 MAX_CHANGED_FILES = 300
 MAX_COMMITS = 250  # GitHub lists at most 250 commits of a PR
 MAX_PR_COMMENTS = 300
+MAX_TIMELINE_PAGES = 3
 
 
 class RestGitHubGateway:
@@ -84,12 +86,51 @@ class RestGitHubGateway:
             merged_at=_time(data["merged_at"]) if data.get("merged_at") else None,
             changed_files=int(data.get("changed_files") or 0),
             default_branch=((data["base"].get("repo") or {}).get("default_branch") or ""),
+            labels=tuple(str(lb["name"]) for lb in data.get("labels") or [] if lb.get("name")),
             author_is_bot=_is_bot(data.get("user")),
             body=str(data.get("body") or "")[:20_000],
         )
 
     async def review_requests(self) -> list[PullRequestSummary]:
         return await self.search_pull_requests("is:open review-requested:@me archived:false")
+
+    async def my_teams(self) -> list[str]:
+        teams = await self._get("/user/teams", params={"per_page": str(MAX_ITEMS)})
+        return [
+            f"{(t.get('organization') or {}).get('login', '')}/{t['slug']}"
+            for t in teams
+            if t.get("slug")
+        ]
+
+    async def review_requested_at(
+        self, owner: str, repo: str, number: int, *, users: Sequence[str], teams: Sequence[str]
+    ) -> datetime | None:
+        wanted_users = {u.lower() for u in users}
+        wanted_teams = {t.lower() for t in teams}
+        latest: datetime | None = None
+        for page in range(1, MAX_TIMELINE_PAGES + 1):
+            events = await self._get(
+                f"/repos/{_part(owner)}/{_part(repo)}/issues/{int(number)}/timeline",
+                params={"per_page": str(MAX_ITEMS), "page": str(page)},
+            )
+            for event in events:
+                if event.get("event") != "review_requested" or not event.get("created_at"):
+                    continue
+                user = str((event.get("requested_reviewer") or {}).get("login", "")).lower()
+                team = str((event.get("requested_team") or {}).get("slug", "")).lower()
+                if (user and user in wanted_users) or (team and team in wanted_teams):
+                    at = _time(event["created_at"])
+                    latest = at if latest is None or at > latest else latest
+            if len(events) < MAX_ITEMS:
+                break
+        return latest
+
+    async def open_pulls_on_base(self, owner: str, repo: str, base: str) -> int:
+        pulls = await self._get(
+            f"/repos/{_part(owner)}/{_part(repo)}/pulls",
+            params={"state": "open", "base": base, "per_page": str(MAX_ITEMS)},
+        )
+        return len(pulls)
 
     async def search_pull_requests(self, query: str, limit: int = 100) -> list[PullRequestSummary]:
         q = query if "is:pr" in query.split() else f"is:pr {query}"

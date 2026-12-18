@@ -231,6 +231,8 @@ class PullRequest:
     changed_files: int = 0
     #: The repository's default branch (a PR on another base is stacked).
     default_branch: str = ""
+    #: Label names (S5.1: ``urgent`` raises a review's priority).
+    labels: tuple[str, ...] = ()
     author_is_bot: bool = False
     #: The description, cut to 20,000 characters (Impact finds Jira keys in it, S3.5.2).
     body: str = ""
@@ -353,6 +355,22 @@ class GitHubGateway(Protocol):
 
     async def review_requests(self) -> list[PullRequestSummary]:
         """Open PRs waiting for my review, newest update first."""
+        ...
+
+    async def my_teams(self) -> list[str]:
+        """The teams I'm on, as ``org/slug`` (S5.1). Raises ``GitHubNotConnected`` when the
+        token can't read them (no ``read:org``)."""
+        ...
+
+    async def review_requested_at(
+        self, owner: str, repo: str, number: int, *, users: Sequence[str], teams: Sequence[str]
+    ) -> datetime | None:
+        """When a review was last requested from one of these users or team slugs, from the
+        PR's timeline (at most 300 events read, newest kept); None if not found (S5.1)."""
+        ...
+
+    async def open_pulls_on_base(self, owner: str, repo: str, base: str) -> int:
+        """How many open PRs target ``base`` (PRs stacked on a branch), at most 100 (S5.1)."""
         ...
 
     async def search_pull_requests(self, query: str, limit: int = 100) -> list[PullRequestSummary]:

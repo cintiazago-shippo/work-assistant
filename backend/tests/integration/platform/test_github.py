@@ -498,3 +498,78 @@ async def test_s3_7_a_step_pr_is_read_with_ci_and_review() -> None:
         assert (merged.state, merged.merged_at, merged.ci) == (PrState.MERGED, NOW, CiState.NONE)
         with pytest.raises(InvalidValue):
             await status.read("https://example.com/x", NOW)
+
+
+async def test_s5_1_teams_request_time_stacked_prs_and_labels() -> None:
+    seen: list[str] = []
+
+    def event(kind: str, at: str, user: str | None = None, team: str | None = None) -> Any:
+        return {
+            "event": kind,
+            "created_at": at,
+            **({"requested_reviewer": {"login": user}} if user else {}),
+            **({"requested_team": {"slug": team}} if team else {}),
+        }
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        seen.append(f"{path}?{request.url.query.decode()}")
+        if path == "/user/teams":
+            return httpx2.Response(
+                200, json=[{"slug": "payments", "organization": {"login": "goshippo"}}]
+            )
+        if path.endswith("/timeline"):
+            if request.url.params["page"] == "1":
+                return httpx2.Response(
+                    200,
+                    json=[event("commented", "2026-12-15T09:00:00Z")] * 99
+                    + [event("review_requested", "2026-12-15T10:00:00Z", user="Cintia")],
+                )
+            return httpx2.Response(
+                200,
+                json=[
+                    event("review_requested", "2026-12-16T11:00:00Z", team="payments"),
+                    event("review_requested", "2026-12-17T08:00:00Z", user="someone-else"),
+                ],
+            )
+        if path == "/repos/goshippo/billing/pulls":
+            return httpx2.Response(200, json=[{"number": 2}, {"number": 3}])
+        assert path == "/repos/goshippo/billing/pulls/7"
+        return httpx2.Response(200, json=_pr_json(labels=[{"name": "urgent"}, {"name": "api"}]))
+
+    gateway = RestGitHubGateway(StaticGh([TOKEN]), transport=httpx2.MockTransport(handle))
+
+    assert await gateway.my_teams() == ["goshippo/payments"]
+    at = await gateway.review_requested_at(
+        "goshippo", "billing", 7, users=["cintia"], teams=["payments"]
+    )
+    assert at == datetime(2026, 12, 16, 11, 0, tzinfo=UTC)
+    assert await gateway.open_pulls_on_base("goshippo", "billing", "feat/x") == 2
+    assert "base=feat%2Fx" in seen[-1]
+    assert "state=open" in seen[-1]
+    assert (await gateway.pull_request("goshippo", "billing", 7)).labels == ("urgent", "api")
+
+
+def _pr_json(**extra: Any) -> dict[str, Any]:
+    return {
+        "number": 7,
+        "title": "Refunds",
+        "state": "open",
+        "html_url": "https://github.com/goshippo/billing/pull/7",
+        "user": {"login": "lia"},
+        "base": {"ref": "main", "repo": {"default_branch": "main"}},
+        "head": {"ref": "feat/x", "sha": "abc"},
+        "updated_at": "2026-12-16T15:00:00Z",
+        "created_at": "2026-12-16T10:00:00Z",
+        **extra,
+    }
+
+
+async def test_s5_1_a_failed_fresh_read_drops_the_cached_token(tmp_path: Path) -> None:
+    gh = InstalledGhCli({"WA_GH_CLI": str(fake_gh(tmp_path))})
+    assert await gh.token() == TOKEN
+    fake_gh(tmp_path, token=None)
+    with pytest.raises(GitHubNotConnected):
+        await gh.token(fresh=True)
+    with pytest.raises(GitHubNotConnected):
+        await gh.token()  # not the stale cached one
