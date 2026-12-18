@@ -312,6 +312,12 @@ and keyboard hint; the .pptx export has the same slides (IMP-FR-20 to 22).
 
 ![Present mode](images/F8-impact-present.png)
 
+**Present mode, the other slides (S3.5.5)** — title, complexity, one per epic group and closing
+with my "What's next"; boards "present mode: title, complexity, an epic, closing" and "Present
+button, What's next, name on the slides" on the design canvas.
+
+![Present mode, the other slides](images/F8-impact-slides.png)
+
 **Complexity rating (S3.5.3)** — the level chip in each PR and ticket row (AI level, my level
 marked "me", *Rating…*, *Rate*, *Rate* with a warning when the last try failed) and the rating
 popover: the reason, "rated by me (AI said …)", model and cost, *My level*, *Clear my level*,
