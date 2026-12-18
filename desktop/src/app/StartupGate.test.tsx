@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useConnection } from '@/shared/api/connection'
 import type { StartupStatus, WorkAssistantBridge } from '@/shared/bridge'
@@ -24,6 +24,9 @@ function fakeBridge(initial: StartupStatus) {
     onOpenRoute: () => () => {},
     setPresenting: () => Promise.resolve(),
     onLeftFullScreen: () => () => {},
+    saveDeck: vi.fn(async () => null),
+    openSavedFile: vi.fn(async () => {}),
+    showSavedFile: vi.fn(async () => {}),
     platform: 'darwin',
   }
   window.workAssistant = api

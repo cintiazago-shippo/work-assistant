@@ -21,6 +21,7 @@ import {
   useSummary,
 } from './api'
 import { DeliveryPanel } from './DeliveryPanel'
+import { ExportDeck } from './ExportDeck'
 import { ByComplexity, ByEpic } from './Groups'
 import { Overview } from './Overview'
 import { PresentMode } from './PresentMode'
@@ -130,6 +131,7 @@ export function ImpactPage() {
         </label>
         <div className="ml-auto flex items-start gap-2">
           <SyncStatus status={status.data} />
+          <ExportDeck period={period} compare={compare} />
           <button
             type="button"
             onClick={() => setPresenting(true)}

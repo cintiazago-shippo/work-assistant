@@ -62,6 +62,8 @@ for (const name of ['manifestService', 'rating']) {
 // A data folder with a scripted planner (no AI) in place of the built-in one (S3.4): it
 // reads the repo, tries to edit (denied without asking) and returns a two-step plan.
 const dataDir = mkdtempSync(join(tmpdir(), 'wa-e2e-data-'))
+/** Export .pptx saves here instead of asking (S3.5.6). */
+const saveDir = mkdtempSync(join(tmpdir(), 'wa-e2e-save-'))
 mkdirSync(join(dataDir, 'agents'))
 writeFileSync(
   join(dataDir, 'agents', 'planner.yaml'),
@@ -291,6 +293,7 @@ const launchApp = (env = {}) =>
       WA_E2E: '1',
       WA_REPOS_ROOT: reposRoot,
       WA_DATA_DIR: dataDir,
+      WA_E2E_SAVE_DIR: saveDir,
       CLAUDE_CONFIG_DIR: claudeConfigDir,
       ...(fakeGitHubUrl
         ? {
@@ -1006,6 +1009,26 @@ try {
     check(true, "Impact's closing slide shows my What's next")
     await window.keyboard.press('Escape')
     await present.waitFor({ state: 'detached', timeout: 10_000 })
+    // S3.5.6: Export .pptx writes the same slides; the Save dialog is answered by WA_E2E_SAVE_DIR
+    await window.getByRole('button', { name: 'Export .pptx' }).click()
+    const saved = window.getByRole('status', { name: 'Export' })
+    await saved.waitFor({ timeout: 30_000 })
+    const savedName = (await saved.textContent()).match(/Saved (.+\.pptx)/)?.[1] ?? ''
+    await screenshot(window, 'impact-export.png')
+    const savedPath = join(saveDir, savedName)
+    const slidesXml = existsSync(savedPath)
+      ? execFileSync('unzip', ['-p', savedPath, 'ppt/slides/*.xml', 'ppt/notesSlides/*.xml'], {
+          maxBuffer: 32 * 1024 * 1024,
+        }).toString()
+      : ''
+    check(
+      /^Impact .+\.pptx$/.test(savedName) &&
+        slidesXml.includes('Rates by zone for every carrier') &&
+        slidesXml.includes('Roll out zone rates to every carrier in January'),
+      "Impact exports the deck as a .pptx with my highlight note and What's next",
+    )
+    await saved.getByRole('button', { name: 'Show in folder' }).click()
+    await saved.getByRole('button', { name: 'Dismiss' }).click()
   }
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.

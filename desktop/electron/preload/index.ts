@@ -40,6 +40,10 @@ const bridge: WorkAssistantBridge = {
     return () => ipcRenderer.removeListener(IPC.openRoute, handler)
   },
   setPresenting: (on) => ipcRenderer.invoke(IPC.setPresenting, on === true) as Promise<void>,
+  saveDeck: (suggestedName, bytes) =>
+    ipcRenderer.invoke(IPC.saveDeck, suggestedName, bytes) as Promise<string | null>,
+  openSavedFile: (path) => ipcRenderer.invoke(IPC.openSavedFile, path) as Promise<void>,
+  showSavedFile: (path) => ipcRenderer.invoke(IPC.showSavedFile, path) as Promise<void>,
   onLeftFullScreen: (listener) => {
     const handler = (): void => listener()
     ipcRenderer.on(IPC.leftFullScreen, handler)

@@ -116,8 +116,12 @@ async def test_imp_fr_20_the_deck_name_and_whats_next(
     assert deck["slides"][-1]["whats_next"] == "Roll out webhooks v2"
 
     # The same deck as a PowerPoint file (IMP-FR-21, M3.5-D28)
-    exported = await client.get(f"{API}/deck.pptx?{query}")
+    exported = await client.get(
+        f"{API}/deck.pptx?{query}", headers={"Origin": "app://work-assistant"}
+    )
     assert exported.status_code == 200, exported.text
+    # the renderer is another origin: it reads the name only if CORS exposes the header
+    assert "content-disposition" in exported.headers["access-control-expose-headers"].lower()
     assert exported.headers["content-type"] == (
         "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     )
