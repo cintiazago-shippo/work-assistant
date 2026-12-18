@@ -185,6 +185,9 @@ function createWindow(hash = ''): void {
     },
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('leave-full-screen', () => {
+    mainWindow?.webContents.send(IPC.leftFullScreen) // ends present mode if it was on
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
     // The hidden quick-add window would keep the app alive: quit as before (not macOS).
@@ -242,6 +245,19 @@ function registerIpc(): void {
           : join(app.getPath('home'), 'dev', 'projects'),
     })
     return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  // Present mode (S3.5.5): only the main window, and it gets back the state it had
+  let wasFullScreen: boolean | null = null
+  ipcMain.handle(IPC.setPresenting, (event, on: unknown) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents)
+      throw new Error('unauthorized sender')
+    if (on === true && wasFullScreen === null) {
+      wasFullScreen = mainWindow.isFullScreen()
+      mainWindow.setFullScreen(true)
+    } else if (on !== true && wasFullScreen !== null) {
+      if (!wasFullScreen) mainWindow.setFullScreen(false)
+      wasFullScreen = null
+    }
   })
   ipcMain.on(IPC.showQuickAdd, (event) => {
     if (fromOurWindow(event)) quickAdd.show()

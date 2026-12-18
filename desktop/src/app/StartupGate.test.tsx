@@ -22,6 +22,8 @@ function fakeBridge(initial: StartupStatus) {
     chooseFolder: async () => null,
     onWindowShown: () => () => {},
     onOpenRoute: () => () => {},
+    setPresenting: () => Promise.resolve(),
+    onLeftFullScreen: () => () => {},
     platform: 'darwin',
   }
   window.workAssistant = api

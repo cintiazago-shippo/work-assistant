@@ -18,6 +18,10 @@ export type Report = components['schemas']['ImpactReportResponse']
 export type ReportDelivery = components['schemas']['ImpactReportDelivery']
 export type EpicGroup = components['schemas']['ImpactEpicGroup']
 export type LevelCounts = components['schemas']['ImpactLevelCounts']
+export type Deck = components['schemas']['ImpactDeckResponse']
+export type Slide = components['schemas']['ImpactSlide']
+export type SlideItem = components['schemas']['ImpactSlideItem']
+export type PresenterSettings = components['schemas']['ImpactSettingsResponse']
 
 /** Query keys start with the module id, so live events refresh them (specs/05). */
 export const impactKeys = {
@@ -29,6 +33,10 @@ export const impactKeys = {
     ['impact', 'summary', p.current.from, p.current.to, p.previous.from, compare] as const,
   status: ['impact', 'status'] as const,
   levels: ['impact', 'levels'] as const,
+  settings: ['impact', 'settings'] as const,
+  whatsNext: (p: PeriodRanges) => ['impact', 'whats-next', p.current.from, p.current.to] as const,
+  deck: (p: PeriodRanges, compare: boolean) =>
+    ['impact', 'deck', p.current.from, p.current.to, p.previous.from, compare] as const,
   report: (p: PeriodRanges, compare: boolean) =>
     ['impact', 'report', p.current.from, p.current.to, p.previous.from, compare] as const,
 }
@@ -190,5 +198,70 @@ export function useCurate() {
         }),
       ),
     onSettled: () => refreshLists(queryClient),
+  })
+}
+
+/** The slides of the period (S3.5.5): present mode draws them; fetched when I press Present. */
+export function useDeck(period: PeriodRanges, compare: boolean, enabled: boolean) {
+  return useQuery({
+    queryKey: impactKeys.deck(period, compare),
+    enabled,
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/impact/deck', {
+          params: {
+            query: {
+              from: period.current.from,
+              to: period.current.to,
+              compare,
+              previous_from: period.previous.from,
+              previous_to: period.previous.to,
+            },
+          },
+        }),
+      ),
+  })
+}
+
+/** My name on the slides, and the suggestion (Settings → Impact, M3.5-D27). */
+export function usePresenterSettings() {
+  return useQuery({
+    queryKey: impactKeys.settings,
+    queryFn: () => unwrap(api().GET('/api/v1/impact/settings')),
+  })
+}
+
+export function useSavePresenterName() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => unwrap(api().PUT('/api/v1/impact/settings', { body: { name } })),
+    onSuccess: (data) => queryClient.setQueryData(impactKeys.settings, data),
+  })
+}
+
+/** The period's "What's next" (M3.5-D26). */
+export function useWhatsNext(period: PeriodRanges) {
+  return useQuery({
+    queryKey: impactKeys.whatsNext(period),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/impact/whats-next', {
+          params: { query: { from: period.current.from, to: period.current.to } },
+        }),
+      ),
+  })
+}
+
+export function useSaveWhatsNext(period: PeriodRanges) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (text: string) =>
+      unwrap(
+        api().PUT('/api/v1/impact/whats-next', {
+          params: { query: { from: period.current.from, to: period.current.to } },
+          body: { text },
+        }),
+      ),
+    onSuccess: (data) => queryClient.setQueryData(impactKeys.whatsNext(period), data),
   })
 }

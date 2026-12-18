@@ -46,6 +46,13 @@ export interface WorkAssistantBridge {
   onWindowShown(listener: () => void): () => void
   /** The main process asks to open a page (a notification was clicked); one of OPEN_ROUTES. */
   onOpenRoute(listener: (route: OpenRoute) => void): () => void
+  /**
+   * Present mode (S3.5.5): `true` makes the main window full screen, `false` puts it back as it
+   * was. Only the main window may ask.
+   */
+  setPresenting(on: boolean): Promise<void>
+  /** Called when the window leaves full screen on its own (the OS's button), to end presenting. */
+  onLeftFullScreen(listener: () => void): () => void
   platform: 'darwin' | 'win32' | 'linux'
 }
 
@@ -70,4 +77,6 @@ export const IPC = {
   chooseFolder: 'dialog:choose-folder',
   windowShown: 'window:shown',
   openRoute: 'window:open-route',
+  setPresenting: 'window:set-presenting',
+  leftFullScreen: 'window:left-full-screen',
 } as const
