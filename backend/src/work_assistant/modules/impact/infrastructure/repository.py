@@ -1,16 +1,18 @@
 """SQLAlchemy adapters for Impact's ports."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import RowMapping, Text, cast, func, insert, select, update
+from sqlalchemy import RowMapping, Text, cast, delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.impact.application.ports import (
     DeliveryRepository,
     ImportRunRepository,
+    PresentingRepository,
     RatingCounts,
     ReviewRepository,
 )
@@ -26,7 +28,13 @@ from work_assistant.modules.impact.domain.import_run import ImportRun, ImportRun
 from work_assistant.modules.impact.domain.metrics import Flow, Size
 from work_assistant.modules.impact.domain.rating import ComplexityLevel, Rating
 from work_assistant.modules.impact.domain.review import MyReviewing, ReviewDone, ReviewDoneId
-from work_assistant.modules.impact.infrastructure.tables import deliveries, import_runs, reviews
+from work_assistant.modules.impact.infrastructure.tables import (
+    deliveries,
+    import_runs,
+    reviews,
+    settings,
+    whats_next,
+)
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict
 from work_assistant.shared_kernel.infrastructure.db import Database
 from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
@@ -425,6 +433,44 @@ def _run_columns(item: ImportRun) -> dict[str, Any]:
     }
 
 
+class SqlPresentingRepository:
+    """Implements ``PresentingRepository``: plain rows, no events (S3.5.5)."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def name(self) -> str | None:
+        query = select(settings.c.presenter_name).where(settings.c.id == 1)
+        return (await self._session.execute(query)).scalar_one_or_none()
+
+    async def set_name(self, name: str | None) -> None:
+        stmt = pg_insert(settings).values(id=1, presenter_name=name)
+        await self._session.execute(
+            stmt.on_conflict_do_update(index_elements=["id"], set_={"presenter_name": name})
+        )
+
+    async def whats_next(self, first: date, last: date) -> str | None:
+        query = select(whats_next.c.text).where(
+            whats_next.c.first_day == first, whats_next.c.last_day == last
+        )
+        return (await self._session.execute(query)).scalar_one_or_none()
+
+    async def set_whats_next(self, first: date, last: date, text: str | None) -> None:
+        if text is None:
+            await self._session.execute(
+                delete(whats_next).where(
+                    whats_next.c.first_day == first, whats_next.c.last_day == last
+                )
+            )
+            return
+        stmt = pg_insert(whats_next).values(first_day=first, last_day=last, text=text)
+        await self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["first_day", "last_day"], set_={"text": text}
+            )
+        )
+
+
 class SqlImpactUnitOfWork(SqlAlchemyUnitOfWork):
     """Implements ``ImpactUnitOfWork``."""
 
@@ -442,3 +488,7 @@ class SqlImpactUnitOfWork(SqlAlchemyUnitOfWork):
     @property
     def imports(self) -> ImportRunRepository:
         return SqlImportRunRepository(self.session, self)
+
+    @property
+    def presenting(self) -> PresentingRepository:
+        return SqlPresentingRepository(self.session)

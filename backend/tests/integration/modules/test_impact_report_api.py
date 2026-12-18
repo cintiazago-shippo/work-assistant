@@ -77,3 +77,44 @@ async def test_imp_fr_12_17_the_page_in_one_call_and_curation(
     assert (d["pinned"], d["hidden"], d["note"]) == (True, True, "Cut p95 latency")
     assert page["complexity"]["weighted"] == 2
     assert page["complexity"]["previous_weighted"] is None
+
+
+async def test_imp_fr_20_the_deck_name_and_whats_next(
+    client: httpx.AsyncClient,  # noqa: F811
+    fake: FakeGitHubState,  # noqa: F811
+) -> None:
+    month = first_of_last_month()
+    last = (month.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    merged = (month + timedelta(days=9)).isoformat()
+    fake.search = {"merged": [item(233, ME, merged)], "reviewed": []}
+    fake.pulls[233] = {"state": "merged", "author": ME, "files": ["src/a.py"], "conversation": []}
+    await refreshed(client)
+    await the_pr(client, until="rated")
+    query = f"from={month}&to={last}"
+
+    # The name on the slides: the suggestion until I set one (M3.5-D27)
+    settings = (await client.get(f"{API}/settings")).json()
+    assert settings["name"] is None
+    assert settings["shown"] == settings["suggestion"] == "Cintia Zago"  # from GitHub
+    saved = await client.put(f"{API}/settings", json={"name": " Cintia  Zago "})
+    assert saved.json()["shown"] == "Cintia Zago"
+    assert (await client.put(f"{API}/settings", json={"name": "x" * 81})).status_code == 422
+
+    # What's next, per period (M3.5-D26)
+    put = await client.put(f"{API}/whats-next?{query}", json={"text": "Roll out webhooks v2"})
+    assert put.json() == {"text": "Roll out webhooks v2"}
+    other = (await client.get(f"{API}/whats-next?from={last}&to={last}")).json()
+    assert other == {"text": None}
+
+    deck = (await client.get(f"{API}/deck?{query}")).json()
+    assert deck["footer"] == "Cintia Zago · AI-assisted rating, reviewed by me"
+    kinds = [s["kind"] for s in deck["slides"]]
+    assert kinds == ["title", "summary", "complexity", "highlights", "epic", "closing"]
+    assert deck["slides"][3]["cards"][0]["ref"] == "goshippo/rating#233"
+    assert deck["slides"][-1]["whats_next"] == "Roll out webhooks v2"
+
+    # Hidden: on no slide (IMP-FR-14)
+    pr_id = deck["slides"][3]["cards"][0]["id"]
+    await client.put(f"{API}/deliveries/{pr_id}/curation", json={"hidden": True})
+    deck = (await client.get(f"{API}/deck?{query}")).json()
+    assert [s["kind"] for s in deck["slides"]] == ["title", "summary", "complexity", "closing"]

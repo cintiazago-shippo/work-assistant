@@ -33,6 +33,36 @@ class Store:
         self.reviews: dict[str, ReviewDone] = {}
         self.run: ImportRun | None = None
         self.events: list[DomainEvent] = []
+        self.presenter: str | None = None
+        self.whats_next: dict[tuple[date, date], str] = {}
+
+
+class Presenting:
+    def __init__(self, store: Store) -> None:
+        self._s = store
+
+    async def name(self) -> str | None:
+        return self._s.presenter
+
+    async def set_name(self, name: str | None) -> None:
+        self._s.presenter = name
+
+    async def whats_next(self, first: date, last: date) -> str | None:
+        return self._s.whats_next.get((first, last))
+
+    async def set_whats_next(self, first: date, last: date, text: str | None) -> None:
+        if text is None:
+            self._s.whats_next.pop((first, last), None)
+        else:
+            self._s.whats_next[(first, last)] = text
+
+
+@dataclass
+class FakeNames:
+    suggestion: str | None = "Cintia Oliveira Zago"
+
+    async def suggest(self) -> str | None:
+        return self.suggestion
 
 
 class Deliveries:
@@ -151,6 +181,7 @@ class Uow:
         self.deliveries = Deliveries(store)
         self.reviews = Reviews(store)
         self.imports = Runs(store)
+        self.presenting = Presenting(store)
 
     async def __aenter__(self) -> Self:
         return self

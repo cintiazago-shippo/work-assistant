@@ -1,6 +1,7 @@
 from sqlalchemy import (
     Boolean,
     Column,
+    Date,
     DateTime,
     Float,
     Index,
@@ -109,4 +110,21 @@ import_runs = Table(
     Column("jira_cursor", DateTime(timezone=True), nullable=True),
     Column("jira_error", String(300), nullable=True),
     Column("version", Integer, nullable=False),
+)
+
+
+# S3.5.5 — my name on the slides (one row) and each period's "What's next"
+settings = Table(
+    "settings",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("presenter_name", String(80), nullable=True),
+)
+
+whats_next = Table(
+    "whats_next",
+    metadata,
+    Column("first_day", Date, primary_key=True),
+    Column("last_day", Date, primary_key=True),
+    Column("text", String(1000), nullable=False),
 )

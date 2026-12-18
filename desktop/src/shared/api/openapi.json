@@ -2120,6 +2120,45 @@
         "title": "HistoryRowResponse",
         "type": "object"
       },
+      "ImpactAuthor": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "comments": {
+            "title": "Comments",
+            "type": "integer"
+          },
+          "prs": {
+            "title": "Prs",
+            "type": "integer"
+          }
+        },
+        "required": ["author", "prs", "comments"],
+        "title": "ImpactAuthor",
+        "type": "object"
+      },
+      "ImpactChange": {
+        "properties": {
+          "good": {
+            "title": "Good",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "tone": {
+            "description": "up | down | flat",
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": ["text", "tone", "good"],
+        "title": "ImpactChange",
+        "type": "object"
+      },
       "ImpactComplexity": {
         "properties": {
           "deliveries": {
@@ -2259,6 +2298,28 @@
           }
         },
         "title": "ImpactCurationRequest",
+        "type": "object"
+      },
+      "ImpactDeckResponse": {
+        "properties": {
+          "footer": {
+            "title": "Footer",
+            "type": "string"
+          },
+          "slides": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactSlide"
+            },
+            "title": "Slides",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["title", "footer", "slides"],
+        "title": "ImpactDeckResponse",
         "type": "object"
       },
       "ImpactDeliveryResponse": {
@@ -2466,6 +2527,25 @@
           "delivery_ids"
         ],
         "title": "ImpactEpicGroup",
+        "type": "object"
+      },
+      "ImpactGroupLine": {
+        "properties": {
+          "counts": {
+            "title": "Counts",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "weighted": {
+            "title": "Weighted",
+            "type": "integer"
+          }
+        },
+        "required": ["title", "counts", "weighted"],
+        "title": "ImpactGroupLine",
         "type": "object"
       },
       "ImpactImportStatusResponse": {
@@ -3322,6 +3402,307 @@
         "title": "ImpactReviewsSummary",
         "type": "object"
       },
+      "ImpactSettingsRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Up to 80 characters; empty uses the suggestion",
+            "title": "Name"
+          }
+        },
+        "title": "ImpactSettingsRequest",
+        "type": "object"
+      },
+      "ImpactSettingsResponse": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What I set; null uses the suggestion",
+            "title": "Name"
+          },
+          "shown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name on the slides",
+            "title": "Shown"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My Jira name, else my GitHub name",
+            "title": "Suggestion"
+          }
+        },
+        "required": ["name", "suggestion", "shown"],
+        "title": "ImpactSettingsResponse",
+        "type": "object"
+      },
+      "ImpactSlide": {
+        "description": "One slide; ``kind`` says which fields are filled.",
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactAuthor"
+            },
+            "title": "Authors",
+            "type": "array"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactSlideItem"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "deliveries": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveries"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactGroupLine"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "heading": {
+            "title": "Heading",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactSlideItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "description": "title | summary | complexity | highlights | epic | other | reviews | closing",
+            "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplexityLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "more": {
+            "title": "More",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "prs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactLevelCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subheading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subheading"
+          },
+          "tickets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactLevelCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tiles": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactTile"
+            },
+            "title": "Tiles",
+            "type": "array"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "weighted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weighted"
+          },
+          "weighted_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "whats_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whats Next"
+          }
+        },
+        "required": [
+          "kind",
+          "heading",
+          "subheading",
+          "name",
+          "tiles",
+          "prs",
+          "tickets",
+          "weighted",
+          "weighted_change",
+          "deliveries",
+          "cards",
+          "items",
+          "level",
+          "url",
+          "more",
+          "groups",
+          "authors",
+          "whats_next"
+        ],
+        "title": "ImpactSlide",
+        "type": "object"
+      },
+      "ImpactSlideItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplexityLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "signals": {
+            "title": "Signals",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["id", "ref", "title", "url", "level", "reason", "note", "signals"],
+        "title": "ImpactSlideItem",
+        "type": "object"
+      },
       "ImpactSummaryResponse": {
         "properties": {
           "first": {
@@ -3514,6 +3895,49 @@
           "version"
         ],
         "title": "ImpactTicketResponse",
+        "type": "object"
+      },
+      "ImpactTile": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": ["label", "value", "change"],
+        "title": "ImpactTile",
+        "type": "object"
+      },
+      "ImpactWhatsNext": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Up to 1,000 characters; empty removes it",
+            "title": "Text"
+          }
+        },
+        "title": "ImpactWhatsNext",
         "type": "object"
       },
       "ImportCandidateResponse": {
@@ -7866,6 +8290,113 @@
         "tags": ["system"]
       }
     },
+    "/api/v1/impact/deck": {
+      "get": {
+        "description": "The slides of the period (IMP-FR-20, 22): present mode draws them, the export writes\nthem. Hidden deliveries are on none.",
+        "operationId": "getImpactDeck",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Compare",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Compare with this period",
+            "in": "query",
+            "name": "previous_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Compare with this period",
+              "title": "Previous From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "previous_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Previous To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactDeckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Deck",
+        "tags": ["impact"]
+      }
+    },
     "/api/v1/impact/deliveries": {
       "get": {
         "description": "My PRs merged in the period, newest first, with size and flow (IMP-FR-03).",
@@ -8300,6 +8831,83 @@
         "tags": ["impact"]
       }
     },
+    "/api/v1/impact/settings": {
+      "get": {
+        "description": "My name on the slides, and the suggestion (my Jira, else GitHub, name).",
+        "operationId": "getImpactSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": ["impact"]
+      },
+      "put": {
+        "operationId": "setImpactSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Write Settings",
+        "tags": ["impact"]
+      }
+    },
     "/api/v1/impact/status": {
       "get": {
         "description": "The GitHub import: running (and which month), last success, last error.",
@@ -8504,6 +9112,135 @@
           }
         },
         "summary": "List Tickets",
+        "tags": ["impact"]
+      }
+    },
+    "/api/v1/impact/whats-next": {
+      "get": {
+        "description": "The period's \"What's next\" for the closing slide (M3.5-D26).",
+        "operationId": "getWhatsNext",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactWhatsNext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Read Whats Next",
+        "tags": ["impact"]
+      },
+      "put": {
+        "operationId": "setWhatsNext",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactWhatsNext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactWhatsNext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Write Whats Next",
         "tags": ["impact"]
       }
     },

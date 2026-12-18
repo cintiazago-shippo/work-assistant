@@ -261,9 +261,18 @@ class JiraService:
         except McpToolError as error:
             raise InvariantViolation(f"Jira search failed: {error}") from None
 
-    async def _call(self, tool: str, arguments: dict[str, object]) -> object:
-        site = self._config.site
-        if not site:
+    async def me(self) -> str | None:
+        """My Atlassian display name (``atlassianUserInfo``, read-only; S3.5.5), or None."""
+        try:
+            result = await self._call("atlassianUserInfo", {}, site=False)
+        except McpToolError:
+            return None
+        data = _data(result)
+        name = data.get("name") if isinstance(data, Mapping) else None
+        return (name.strip() or None) if isinstance(name, str) else None
+
+    async def _call(self, tool: str, arguments: dict[str, object], *, site: bool = True) -> object:
+        if not self._config.site:
             raise JiraNotConnected("set the Jira site (jira_base_url) first")
         async with self._uow() as uow:
             connection = await _find(uow, self._config.mcp_url)
@@ -274,7 +283,9 @@ class JiraService:
         target = OAuthTarget(
             connection.id, connection.spec.endpoint.url or "", connection.spec.oauth.client_id
         )
-        return await self._caller.call(target, tool, {"cloudId": site, **arguments})
+        return await self._caller.call(
+            target, tool, {"cloudId": self._config.site, **arguments} if site else arguments
+        )
 
     def _issue(self, data: Mapping[str, Any]) -> JiraIssue:
         fields = data.get("fields") or {}
