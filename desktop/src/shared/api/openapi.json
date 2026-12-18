@@ -4492,6 +4492,35 @@
         "title": "MessageRequest",
         "type": "object"
       },
+      "MoveRequest": {
+        "description": "Just above ``before_id`` or just below ``after_id`` (one of the two).",
+        "properties": {
+          "after_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Id"
+          },
+          "before_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Id"
+          }
+        },
+        "title": "MoveRequest",
+        "type": "object"
+      },
       "MoveTodoRequest": {
         "description": "The neighbours in the list as shown; null = start / end of the list.",
         "properties": {
@@ -5257,6 +5286,46 @@
         "title": "PullRequestRowResponse",
         "type": "object"
       },
+      "QueueResponse": {
+        "properties": {
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemResponse"
+            },
+            "title": "Drafts",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "snoozed": {
+            "title": "Snoozed",
+            "type": "integer"
+          },
+          "sync": {
+            "$ref": "#/components/schemas/SyncResponse"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
+          }
+        },
+        "required": ["items", "drafts", "snoozed", "synced_at", "sync"],
+        "title": "QueueResponse",
+        "type": "object"
+      },
       "QuickAddRequest": {
         "properties": {
           "text": {
@@ -5269,6 +5338,21 @@
         },
         "required": ["text"],
         "title": "QuickAddRequest",
+        "type": "object"
+      },
+      "ReasonResponse": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          }
+        },
+        "required": ["label", "points"],
+        "title": "ReasonResponse",
         "type": "object"
       },
       "ReminderRequest": {
@@ -5495,6 +5579,150 @@
         },
         "required": ["path", "name", "base_branch", "remote", "score", "reasons", "chosen"],
         "title": "RepoResponse",
+        "type": "object"
+      },
+      "ReviewItemResponse": {
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "author_is_bot": {
+            "title": "Author Is Bot",
+            "type": "boolean"
+          },
+          "changed_files": {
+            "title": "Changed Files",
+            "type": "integer"
+          },
+          "ci": {
+            "title": "Ci",
+            "type": "string"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "draft": {
+            "title": "Draft",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "moved": {
+            "title": "Moved",
+            "type": "boolean"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonResponse"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "snooze": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnoozeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stacked": {
+            "title": "Stacked",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Teams",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "to_me": {
+            "title": "To Me",
+            "type": "boolean"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "waiting_hours": {
+            "title": "Waiting Hours",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "repo",
+          "number",
+          "url",
+          "title",
+          "author",
+          "author_is_bot",
+          "to_me",
+          "teams",
+          "requested_at",
+          "waiting_hours",
+          "additions",
+          "deletions",
+          "changed_files",
+          "ci",
+          "labels",
+          "draft",
+          "stacked",
+          "status",
+          "score",
+          "reasons",
+          "moved",
+          "snooze"
+        ],
+        "title": "ReviewItemResponse",
         "type": "object"
       },
       "ReviewRowResponse": {
@@ -5880,6 +6108,67 @@
         },
         "required": ["authorization_url"],
         "title": "SignInResponse",
+        "type": "object"
+      },
+      "SnoozeRequest": {
+        "description": "Until a time, or until new commits are pushed (one of the two).",
+        "properties": {
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "until_new_commits": {
+            "default": false,
+            "title": "Until New Commits",
+            "type": "boolean"
+          }
+        },
+        "title": "SnoozeRequest",
+        "type": "object"
+      },
+      "SnoozeResponse": {
+        "properties": {
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "until_new_commits": {
+            "title": "Until New Commits",
+            "type": "boolean"
+          }
+        },
+        "required": ["until", "until_new_commits"],
+        "title": "SnoozeResponse",
+        "type": "object"
+      },
+      "SnoozedResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "SnoozedResponse",
         "type": "object"
       },
       "SourceKind": {
@@ -6404,6 +6693,40 @@
           "daily_budget_usd"
         ],
         "title": "SummaryResponse",
+        "type": "object"
+      },
+      "SyncResponse": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset At"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": ["running", "error", "reset_at"],
+        "title": "SyncResponse",
         "type": "object"
       },
       "TaskEntryResponse": {
@@ -11275,6 +11598,265 @@
         },
         "summary": "Skip",
         "tags": ["performance"]
+      }
+    },
+    "/api/v1/reviews/queue": {
+      "get": {
+        "description": "PRs waiting on my review, in priority order (REV-FR-01, 02).",
+        "operationId": "getReviewQueue",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Queue",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/queue/snoozed": {
+      "get": {
+        "operationId": "getSnoozedReviews",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnoozedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Snoozed",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/queue:refresh": {
+      "post": {
+        "description": "Sync with GitHub now, then the queue.",
+        "operationId": "refreshReviewQueue",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Refresh",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}:move": {
+      "post": {
+        "operationId": "moveReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Move",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}:snooze": {
+      "post": {
+        "operationId": "snoozeReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Snooze",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}:unsnooze": {
+      "post": {
+        "operationId": "unsnoozeReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Unsnooze",
+        "tags": ["reviews"]
       }
     },
     "/api/v1/tasks": {

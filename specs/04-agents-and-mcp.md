@@ -298,12 +298,14 @@ user can import existing config.
   needed, cached 5 minutes, asked again once after a 401, never stored). Read-only twice:
   the `/readonly` URL and `X-MCP-Readonly: true`, which the proxy always adds. A server
   already called `github` (imported or added by hand) isn't taken over: remove or rename it
-  first. Connecting again turns the server back on. A 401 from GitHub shows "Not working"
+  first. Connecting again turns the server back on. The status asks `gh` for a fresh token each time (a failed fresh read drops the cached token), so a logout shows at once (S5.1). A 401 from GitHub shows "Not working"
   with `gh auth refresh`, not "Sign in needed". Whether GitHub's hosted server accepts `gh`'s
   OAuth tokens (`gho_…`) isn't documented; if not, the check says so (fallback: a PAT).
   The `GITHUB` facade (`whoami`, `pull_request`, `review_requests` — search `is:pr is:open
   review-requested:@me archived:false` — and `checks` = check runs + commit statuses of the
-  head commit) uses the REST API (`X-GitHub-Api-Version: 2022-11-28`) with the same token;
+  head commit; S5.1 adds labels on a PR, `my_teams` — `GET /user/teams` as `org/slug` —
+  `review_requested_at` — the latest `review_requested` timeline event for given users or team
+  slugs, at most 3 pages — and `open_pulls_on_base`) uses the REST API (`X-GitHub-Api-Version: 2022-11-28`) with the same token;
   errors: not connected, not found, rate limited (with reset time). API: `GET
   /integrations/github`, `POST /integrations/github:connect`. Settings `WA_GITHUB_API_URL`
   and `WA_GITHUB_MCP_URL` exist for tests.

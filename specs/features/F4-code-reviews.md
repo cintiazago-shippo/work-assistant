@@ -1,6 +1,6 @@
 # F4 — Code Reviews
 
-Status: Draft · Module: `reviews` · Context prefix: `REV`
+Status: In progress (M5; S5.1 queue backend built) · Module: `reviews` · Context prefix: `REV`
 
 ## Purpose
 Keep the review queue healthy and make each review faster and better: one queue for all
@@ -27,6 +27,44 @@ write comments that are posted only when I decide.
   posted to GitHub until I submit.
 - **Given** I submit "request changes" with 3 selected comments **then** exactly those 3
   are posted, the request status changes, and `Reviews.ReviewSubmitted` is recorded.
+
+## The queue (S5.1, docs/plans/M5-S5.1-review-sync.md)
+- **Sync** (REV-FR-01, M5-D1, P1): search `is:pr is:open archived:false review-requested:@me
+  org:<each WA_GITHUB_ORGS>` with my `gh` login (GET only); GitHub includes requests to my
+  teams. For each PR: details (requested reviewers and teams, labels, size, head), CI (check
+  runs + statuses of the head commit: any failure → failing, any not finished → running,
+  else passing; none → none), open PRs whose base is its branch ("stacked"), and when it was
+  requested — the latest `review_requested` timeline event for me or the team (the PR's
+  creation if none). Requested "from my team" names only the requested teams I'm on
+  (`GET /user/teams`, kept a day); without `read:org` every requested team is shown. Each sync
+  reads every PR in full (≈5 calls a PR). Job `reviews.sync` every 5 minutes;
+  `POST /reviews/queue:refresh` waits for a running sync, then syncs again (a cron run that
+  finds one running skips). GitHub signed out or rate limited: the last queue stays, with
+  `sync.error` (and `reset_at`).
+- **Leaving and coming back**: a PR no longer found becomes inactive (`Reviews.RequestLeft`),
+  keeping its row (drafts and the AI review survive); found again → active, `requested_at`
+  anew (`Reviews.ReviewRequested`). Leaving clears the snooze and the manual order.
+- **Score** (REV-FR-02, P2), each part a reason `{label, points}` (parts worth 0 not shown):
+  | Part | Points |
+  |------|--------|
+  | Waiting since the request, weekday hours in `WA_TIMEZONE` ("Waiting 26 h", "Waiting 3 d" from 48 h) | +1 an hour, at most +72 |
+  | Requested from me (only from my team: no points) | +15 |
+  | Label `urgent` (any case) | +30 |
+  | Open PRs stacked on it | +12 |
+  | CI passing / failing | +10 / −10 |
+  | Lines changed (+ and −) < 100 · < 500 · < 1000 · more | +10 · +7 · 0 · −5 |
+- **Order**: snoozed ones set aside (counted, listed at `GET /reviews/queue/snoozed`); draft
+  PRs in their own list after the others; within each, a manual `order_key` (set by *move*
+  between its neighbours' keys or scores) wins over the score; ties go to the longest wait.
+- **Snooze**: until a time in the future, or until new commits (ends when the head commit
+  changes); presets (1 hour, tomorrow) are the page's.
+- **API**: `GET /reviews/queue` → `{items, drafts, snoozed, synced_at, sync: {running, error,
+  reset_at}}`, each item: id, owner, repo, number, url, title, author, author_is_bot, to_me,
+  teams, requested_at, waiting_hours, additions, deletions, changed_files, ci, labels, draft,
+  stacked, status, score, reasons, moved, snooze; `GET /reviews/queue/snoozed`;
+  `POST /reviews/queue:refresh`; `POST /reviews/{id}:snooze` `{until}` or
+  `{until_new_commits: true}`; `POST /reviews/{id}:unsnooze`; `POST /reviews/{id}:move`
+  `{before_id}` or `{after_id}`. Bad combinations and actions on a PR that left → 409.
 
 ## UI
 Queue (list) → Review workspace (split: files tree | diff with inline findings | right

@@ -97,7 +97,8 @@ class FakeUow:
 async def test_create_get_and_list() -> None:
     uow = FakeUow()
     clock = FixedClock(NOW)
-    created = await Create{{Entity}}Handler(lambda: uow, clock)(Create{{Entity}}(title="First"))
+    create = Create{{Entity}}Handler(lambda: uow, clock)
+    created = await create(Create{{Entity}}(title="First"))
 
     assert await Get{{Entity}}Handler(lambda: uow)(created.id) == created
     assert [v.title for v in await List{{Module}}Handler(lambda: uow)()] == ["First"]
