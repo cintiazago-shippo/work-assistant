@@ -33,12 +33,32 @@ Queue (list) → Review workspace (split: files tree | diff with inline findings
 panel AI summary & draft comments). Shortcuts: `n`/`p` next/prev finding, `c` comment, `a` accept finding.
 
 ## Design preview (M5)
-Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+Approved 2026-12-18 (S5.0, docs/plans/M5-reviews.md, decisions M5-D1…D4 and P1–P6). Sample
+data, the app's look (zinc + indigo, system font). Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP)
+(private to its owner). Each slice that builds a page adds its as-built screenshot here.
 
-**Review queue** — Requests from me and my teams sorted by priority score, with size, age, CI, AI review state and Snooze (REV-FR-01, 02).
+**Review queue** (REV-FR-01, 02) — requests to me and to my teams (the team's name shown; All ·
+Me · My teams), sorted by score; hovering a score shows its reasons with points. Drag or ⌥↑/↓ to
+reorder; Snooze for 1 hour, until tomorrow or until new commits; Refresh and when it last
+synced. AI review column: *AI review* (not run), *Running…*, findings and risk with model and
+cost, or *For an older commit · Run again*. An `urgent` label shows as a chip; draft PRs are
+grouped at the bottom; a PR with my drafts says so. PRs leave when the request is gone.
 
-![Review queue](images/F4-review-queue.png)
+![Review queue, design S5.0](images/F4-review-queue-s5.0.png)
 
-**Review workspace** — Files, diff with an inline finding (accept as comment, edit, dismiss), AI summary and risk, draft comments, and a submit box that posts nothing until clicked (REV-FR-03, 04, 05).
+**Review workspace** (REV-FR-03, 04) — files with finding counts | diff with findings inline
+(severity · category, line, message, suggested comment; Dismiss, Edit, Accept as comment) and my
+own comment on any line, saved as a draft as I type | right panel: AI summary, risk, commit,
+model, cost and whether it read a checkout; findings by kind with what I did with them; *Run
+again*; draft comments with a tick for the ones to post; Comment / Approve / Request changes,
+a summary and *Post review…*. Keys: `n`/`p` finding, `a` accept, `c` comment, `]`/`[` file,
+Esc back to the queue.
 
-![Review workspace](images/F4-review-workspace.png)
+![Review workspace, design S5.0](images/F4-review-workspace-s5.0.png)
+
+**Post review** (REV-FR-05) — exactly what goes to GitHub: the event, who it's posted as, the
+summary and each ticked comment with its file and line. A comment whose line changed since it
+was written is flagged; *Post review* waits until I check it (*Show the line* / *It still
+fits*). Unticked comments stay as drafts.
+
+![Post review preview, design S5.0](images/F4-review-post-s5.0.png)
