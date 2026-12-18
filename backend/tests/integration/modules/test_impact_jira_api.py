@@ -113,7 +113,7 @@ async def test_imp_fr_02_tickets_with_their_prs_and_jira_left_untouched(
     # Jira not connected: GitHub imports, the status says what to do
     first = await refreshed(client)
     assert first["last_error"] is None
-    assert "connect Atlassian" in (first["jira_error"] or "")
+    assert "connect Atlassian" in (first["jira_error"] or ""), first
 
     await connected(client)
     second = await refreshed(client)
