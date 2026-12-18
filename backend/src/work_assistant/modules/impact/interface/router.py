@@ -4,7 +4,7 @@
 from datetime import date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from work_assistant.modules.impact.application.page import (
@@ -14,6 +14,7 @@ from work_assistant.modules.impact.application.page import (
 )
 from work_assistant.modules.impact.application.presenting import (
     DeckHandler,
+    ExportDeckHandler,
     GetSettingsHandler,
     GetWhatsNextHandler,
     SetSettingsHandler,
@@ -38,6 +39,7 @@ from work_assistant.modules.impact.domain.delivery import Delivery
 from work_assistant.modules.impact.domain.rating import LEVEL_DEFINITIONS, ComplexityLevel
 
 Day = date  # for fields next to one named ``date``
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 
 class _Model(BaseModel):
@@ -404,6 +406,7 @@ def build_router(
     report: ReportHandler,
     curate: CurateHandler,
     deck: DeckHandler,
+    export_deck: ExportDeckHandler,
     get_settings: GetSettingsHandler,
     set_settings: SetSettingsHandler,
     get_whats_next: GetWhatsNextHandler,
@@ -472,6 +475,29 @@ def build_router(
         previous = Period(previous_from, previous_to) if previous_from and previous_to else None
         built = await deck(Period(first, last), compare=compare, previous=previous)
         return ImpactDeckResponse.model_validate(built)
+
+    @router.get(
+        "/deck.pptx",
+        operation_id="exportImpactDeck",
+        response_class=Response,
+        responses={200: {"content": {PPTX: {}}, "description": "The deck as a .pptx file"}},
+    )
+    async def export(
+        first: From,
+        last: To,
+        compare: bool = True,
+        previous_from: Annotated[date | None, Query(description="Compare with this period")] = None,
+        previous_to: date | None = None,
+    ) -> Response:
+        """The same slides as a PowerPoint file, with speaker notes (IMP-FR-21, M3.5-D28/D29).
+        The desktop saves it where I choose (D30)."""
+        previous = Period(previous_from, previous_to) if previous_from and previous_to else None
+        file = await export_deck(Period(first, last), compare=compare, previous=previous)
+        return Response(
+            content=file.content,
+            media_type=PPTX,
+            headers={"Content-Disposition": f'attachment; filename="{file.name}"'},
+        )
 
     @router.get(
         "/settings", response_model=ImpactSettingsResponse, operation_id="getImpactSettings"
