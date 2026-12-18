@@ -179,6 +179,11 @@ async def test_snooze_move_and_a_pr_leaving(
     assert (await client.post(f"{API}/{ids[2]}:snooze", json={"until": past})).status_code == 409
     back = (await client.post(f"{API}/{ids[1]}:unsnooze")).json()
     assert back["snoozed"] == 0
+    tomorrow = await client.post(f"{API}/{ids[1]}:snooze", json={"until_tomorrow": True})
+    assert tomorrow.json()["snoozed"] == 1
+    await client.post(f"{API}/{ids[1]}:unsnooze")
+    unmoved = (await client.post(f"{API}/{ids[3]}:unmove")).json()
+    assert [i["number"] for i in unmoved["items"]] == [1, 2, 3]
 
     fake.search = {"review": [found(1), found(2)]}
     q = await refresh(client)

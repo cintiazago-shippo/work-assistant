@@ -205,6 +205,12 @@ class ReviewRequest(AggregateRoot[ReviewRequestId]):
         self.order_key = order_key
         self._changed(at)
 
+    def unmove(self, *, at: datetime) -> None:
+        """Back to score order."""
+        if self.order_key is not None:
+            self.order_key = None
+            self._changed(at)
+
     def is_snoozed(self, now: datetime) -> bool:
         if self.snooze is None:
             return False
