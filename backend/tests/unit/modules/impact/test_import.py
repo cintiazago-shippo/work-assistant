@@ -1,6 +1,7 @@
 """Importing from GitHub and reading the report (F8 IMP-FR-01, 03, 11, 12, 17; S3.5.1)."""
 
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -256,3 +257,23 @@ def test_periods_are_checked() -> None:
         Period(date(2026, 12, 2), date(2026, 12, 1))
     with pytest.raises(InvalidValue):
         Period(date(2025, 1, 1), date(2026, 12, 1))
+
+
+async def test_an_import_ending_during_the_status_read_still_shows_as_running() -> None:
+    """The status never says "stopped" with the row from before the run (flaky CI, S3.5.5)."""
+    store = Store()
+    importer = SimpleNamespace(progress=SimpleNamespace(running=True, step="Importing…"))
+
+    class EndsWhileReading(Uow):
+        async def __aenter__(self) -> "EndsWhileReading":
+            importer.progress = SimpleNamespace(running=False, step=None)  # the run ends now
+            return self
+
+    handler = ImportStatusHandler(
+        uow=lambda: EndsWhileReading(store),  # type: ignore[arg-type,return-value]
+        importer=importer,  # type: ignore[arg-type]
+    )
+    status = await handler()
+
+    assert status.running  # read before the database: still running, poll again
+    assert status.last_success_at is None

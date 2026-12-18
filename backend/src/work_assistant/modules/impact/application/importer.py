@@ -178,7 +178,10 @@ class ImportGitHubHandler:
         if delay_s:
             await asyncio.sleep(delay_s)
         self._waiting = False
-        await self()
+        try:
+            await self()
+        except Exception:  # never silent: a background run that dies says why in the log
+            log.exception("impact.import_crashed")
 
     async def __call__(self, **_: object) -> None:
         if self._lock.locked():

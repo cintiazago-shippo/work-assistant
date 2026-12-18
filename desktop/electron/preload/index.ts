@@ -39,6 +39,12 @@ const bridge: WorkAssistantBridge = {
     ipcRenderer.on(IPC.openRoute, handler)
     return () => ipcRenderer.removeListener(IPC.openRoute, handler)
   },
+  setPresenting: (on) => ipcRenderer.invoke(IPC.setPresenting, on === true) as Promise<void>,
+  onLeftFullScreen: (listener) => {
+    const handler = (): void => listener()
+    ipcRenderer.on(IPC.leftFullScreen, handler)
+    return () => ipcRenderer.removeListener(IPC.leftFullScreen, handler)
+  },
   platform: process.platform as WorkAssistantBridge['platform'],
 }
 

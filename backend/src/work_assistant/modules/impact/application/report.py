@@ -412,6 +412,9 @@ class ImportStatusHandler:
         self._rater = rater
 
     async def __call__(self) -> ImportStatus:
+        # Whether it runs is read before the run's row: an import that ends while this reads the
+        # database must show as still running, not as "stopped" with the row from before it.
+        progress = self._importer.progress
         async with self._uow() as uow:
             run = await uow.imports.get()
             counts = await uow.deliveries.rating_counts() if self._rater else None
@@ -427,7 +430,6 @@ class ImportStatusHandler:
             if self._rater is not None and counts is not None
             else None
         )
-        progress = self._importer.progress
         return ImportStatus(
             running=progress.running,
             step=progress.step,

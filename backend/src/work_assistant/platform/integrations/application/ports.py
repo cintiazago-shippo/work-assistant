@@ -489,6 +489,10 @@ class JiraGateway(Protocol):
         """Assigned to me, not done, most recently updated first (up to 50)."""
         ...
 
+    async def me(self) -> str | None:
+        """My display name in Atlassian (read-only), or None. Raises ``JiraNotConnected``."""
+        ...
+
     async def fields(self) -> JiraFields:
         """The ``Copilot`` and story-points fields' ids, found by name (S3.5.2)."""
         ...

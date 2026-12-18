@@ -89,6 +89,18 @@ class ImportRunRepository(Protocol):
     async def save(self, item: ImportRun) -> None: ...
 
 
+class PresentingRepository(Protocol):
+    """My name on the slides and each period's "What's next" (S3.5.5)."""
+
+    async def name(self) -> str | None: ...
+
+    async def set_name(self, name: str | None) -> None: ...
+
+    async def whats_next(self, first: date, last: date) -> str | None: ...
+
+    async def set_whats_next(self, first: date, last: date, text: str | None) -> None: ...
+
+
 class ImpactUnitOfWork(UnitOfWork, Protocol):
     @property
     def deliveries(self) -> DeliveryRepository: ...
@@ -98,6 +110,9 @@ class ImpactUnitOfWork(UnitOfWork, Protocol):
 
     @property
     def imports(self) -> ImportRunRepository: ...
+
+    @property
+    def presenting(self) -> PresentingRepository: ...
 
 
 # ------------------------------------------------------------------------------- GitHub
@@ -297,3 +312,12 @@ class RaterRuns(Protocol):
     async def result(self, run_id: str) -> RaterResult: ...
 
     async def cancel(self, run_id: str) -> None: ...
+
+
+# ------------------------------------------------------------- presenting (S3.5.5)
+
+
+class NameSuggestions(Protocol):
+    """A name to suggest for the slides: my Jira name, else my GitHub name (read-only)."""
+
+    async def suggest(self) -> str | None: ...

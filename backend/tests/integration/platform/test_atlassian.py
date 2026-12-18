@@ -201,6 +201,15 @@ async def test_s3_5_2_jira_fields_and_done_search(
     assert all(name != "executeWrite" for name, _ in CALLS)
 
 
+async def test_s3_5_5_my_atlassian_name_read_only(
+    client: httpx.AsyncClient, served: tuple[FastAPI, str]
+) -> None:
+    jira: JiraGateway = facades(served).get(JIRA)
+    await connected(client)
+    assert await jira.me() == "Cintia Oliveira Zago"
+    assert all(name != "executeWrite" for name, _ in CALLS)
+
+
 async def test_m2_d17_runs_read_but_cannot_write_through_the_proxy(
     client: httpx.AsyncClient, served: tuple[FastAPI, str]
 ) -> None:

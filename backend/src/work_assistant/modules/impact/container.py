@@ -8,6 +8,13 @@ from work_assistant.modules.impact.application.importer import (
     StartImportIfNeverRan,
 )
 from work_assistant.modules.impact.application.page import CurateHandler, ReportHandler
+from work_assistant.modules.impact.application.presenting import (
+    DeckHandler,
+    GetSettingsHandler,
+    GetWhatsNextHandler,
+    SetSettingsHandler,
+    SetWhatsNextHandler,
+)
 from work_assistant.modules.impact.application.rating import (
     RateBatchHandler,
     RateHandler,
@@ -26,6 +33,7 @@ from work_assistant.modules.impact.application.report import (
 from work_assistant.modules.impact.infrastructure.app_reader import FacadeAppReader
 from work_assistant.modules.impact.infrastructure.github_reader import FacadeGitHubReader
 from work_assistant.modules.impact.infrastructure.jira_reader import FacadeJiraReader
+from work_assistant.modules.impact.infrastructure.names import FacadeNameSuggestions
 from work_assistant.modules.impact.infrastructure.rater_runs import FacadeRaterRuns
 from work_assistant.modules.impact.infrastructure.repository import SqlImpactUnitOfWork
 
@@ -89,6 +97,19 @@ class ImpactContainer(containers.DeclarativeContainer):
         SetMyLevelHandler, uow=unit_of_work.provider, clock=core.clock
     )
     curate = providers.Singleton(CurateHandler, uow=unit_of_work.provider, clock=core.clock)
+    # S3.5.5 — present mode
+    names = providers.Singleton(FacadeNameSuggestions, facades=core.facades)
+    get_settings = providers.Singleton(GetSettingsHandler, uow=unit_of_work.provider, names=names)
+    set_settings = providers.Singleton(SetSettingsHandler, uow=unit_of_work.provider, names=names)
+    get_whats_next = providers.Singleton(GetWhatsNextHandler, uow=unit_of_work.provider)
+    set_whats_next = providers.Singleton(SetWhatsNextHandler, uow=unit_of_work.provider)
+    deck = providers.Singleton(
+        DeckHandler,
+        uow=unit_of_work.provider,
+        summary=summary,
+        report=report,
+        settings=get_settings,
+    )
     status = providers.Singleton(
         ImportStatusHandler, uow=unit_of_work.provider, importer=importer, rater=rate_batch
     )

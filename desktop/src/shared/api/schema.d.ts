@@ -322,6 +322,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact/deck': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Deck
+     * @description The slides of the period (IMP-FR-20, 22): present mode draws them, the export writes
+     *     them. Hidden deliveries are on none.
+     */
+    get: operations['getImpactDeck']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/impact/deliveries': {
     parameters: {
       query?: never
@@ -464,6 +485,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read Settings
+     * @description My name on the slides, and the suggestion (my Jira, else GitHub, name).
+     */
+    get: operations['getImpactSettings']
+    /** Write Settings */
+    put: operations['setImpactSettings']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/impact/status': {
     parameters: {
       query?: never
@@ -519,6 +561,27 @@ export interface paths {
      */
     get: operations['listTickets']
     put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/impact/whats-next': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read Whats Next
+     * @description The period's "What's next" for the closing slide (M3.5-D26).
+     */
+    get: operations['getWhatsNext']
+    /** Write Whats Next */
+    put: operations['setWhatsNext']
     post?: never
     delete?: never
     options?: never
@@ -2685,6 +2748,27 @@ export interface components {
       /** Went Well */
       went_well: string
     }
+    /** ImpactAuthor */
+    ImpactAuthor: {
+      /** Author */
+      author: string
+      /** Comments */
+      comments: number
+      /** Prs */
+      prs: number
+    }
+    /** ImpactChange */
+    ImpactChange: {
+      /** Good */
+      good: boolean
+      /** Text */
+      text: string
+      /**
+       * Tone
+       * @description up | down | flat
+       */
+      tone: string
+    }
     /** ImpactComplexity */
     ImpactComplexity: {
       /** Deliveries */
@@ -2729,6 +2813,15 @@ export interface components {
        * @description The delivery's version (412 if stale)
        */
       version?: number | null
+    }
+    /** ImpactDeckResponse */
+    ImpactDeckResponse: {
+      /** Footer */
+      footer: string
+      /** Slides */
+      slides: components['schemas']['ImpactSlide'][]
+      /** Title */
+      title: string
     }
     /** ImpactDeliveryResponse */
     ImpactDeliveryResponse: {
@@ -2800,6 +2893,15 @@ export interface components {
       title: string
       /** Url */
       url: string | null
+      /** Weighted */
+      weighted: number
+    }
+    /** ImpactGroupLine */
+    ImpactGroupLine: {
+      /** Counts */
+      counts: string
+      /** Title */
+      title: string
       /** Weighted */
       weighted: number
     }
@@ -3097,6 +3199,91 @@ export interface components {
       /** Prs */
       prs: number
     }
+    /** ImpactSettingsRequest */
+    ImpactSettingsRequest: {
+      /**
+       * Name
+       * @description Up to 80 characters; empty uses the suggestion
+       */
+      name?: string | null
+    }
+    /** ImpactSettingsResponse */
+    ImpactSettingsResponse: {
+      /**
+       * Name
+       * @description What I set; null uses the suggestion
+       */
+      name: string | null
+      /**
+       * Shown
+       * @description The name on the slides
+       */
+      shown: string | null
+      /**
+       * Suggestion
+       * @description My Jira name, else my GitHub name
+       */
+      suggestion: string | null
+    }
+    /**
+     * ImpactSlide
+     * @description One slide; ``kind`` says which fields are filled.
+     */
+    ImpactSlide: {
+      /** Authors */
+      authors: components['schemas']['ImpactAuthor'][]
+      /** Cards */
+      cards: components['schemas']['ImpactSlideItem'][]
+      /** Deliveries */
+      deliveries: number | null
+      /** Groups */
+      groups: components['schemas']['ImpactGroupLine'][]
+      /** Heading */
+      heading: string
+      /** Items */
+      items: components['schemas']['ImpactSlideItem'][]
+      /**
+       * Kind
+       * @description title | summary | complexity | highlights | epic | other | reviews | closing
+       */
+      kind: string
+      level: components['schemas']['ComplexityLevel'] | null
+      /** More */
+      more: number
+      /** Name */
+      name: string | null
+      prs: components['schemas']['ImpactLevelCounts'] | null
+      /** Subheading */
+      subheading: string | null
+      tickets: components['schemas']['ImpactLevelCounts'] | null
+      /** Tiles */
+      tiles: components['schemas']['ImpactTile'][]
+      /** Url */
+      url: string | null
+      /** Weighted */
+      weighted: number | null
+      weighted_change: components['schemas']['ImpactChange'] | null
+      /** Whats Next */
+      whats_next: string | null
+    }
+    /** ImpactSlideItem */
+    ImpactSlideItem: {
+      /** Id */
+      id: string
+      level: components['schemas']['ComplexityLevel'] | null
+      /** Note */
+      note: string | null
+      /** Reason */
+      reason: string | null
+      /** Ref */
+      ref: string
+      /** Signals */
+      signals: string
+      /** Title */
+      title: string
+      /** Url */
+      url: string
+    }
     /** ImpactSummaryResponse */
     ImpactSummaryResponse: {
       /**
@@ -3158,6 +3345,22 @@ export interface components {
       url: string
       /** Version */
       version: number
+    }
+    /** ImpactTile */
+    ImpactTile: {
+      change: components['schemas']['ImpactChange'] | null
+      /** Label */
+      label: string
+      /** Value */
+      value: string
+    }
+    /** ImpactWhatsNext */
+    ImpactWhatsNext: {
+      /**
+       * Text
+       * @description Up to 1,000 characters; empty removes it
+       */
+      text?: string | null
     }
     /** ImportCandidateResponse */
     ImportCandidateResponse: {
@@ -4484,11 +4687,15 @@ export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
+export type SchemaImpactAuthor = components['schemas']['ImpactAuthor']
+export type SchemaImpactChange = components['schemas']['ImpactChange']
 export type SchemaImpactComplexity = components['schemas']['ImpactComplexity']
 export type SchemaImpactCuratedResponse = components['schemas']['ImpactCuratedResponse']
 export type SchemaImpactCurationRequest = components['schemas']['ImpactCurationRequest']
+export type SchemaImpactDeckResponse = components['schemas']['ImpactDeckResponse']
 export type SchemaImpactDeliveryResponse = components['schemas']['ImpactDeliveryResponse']
 export type SchemaImpactEpicGroup = components['schemas']['ImpactEpicGroup']
+export type SchemaImpactGroupLine = components['schemas']['ImpactGroupLine']
 export type SchemaImpactImportStatusResponse = components['schemas']['ImpactImportStatusResponse']
 export type SchemaImpactLevelCounts = components['schemas']['ImpactLevelCounts']
 export type SchemaImpactLevelResponse = components['schemas']['ImpactLevelResponse']
@@ -4504,9 +4711,15 @@ export type SchemaImpactReportResponse = components['schemas']['ImpactReportResp
 export type SchemaImpactReviewee = components['schemas']['ImpactReviewee']
 export type SchemaImpactReviewResponse = components['schemas']['ImpactReviewResponse']
 export type SchemaImpactReviewsSummary = components['schemas']['ImpactReviewsSummary']
+export type SchemaImpactSettingsRequest = components['schemas']['ImpactSettingsRequest']
+export type SchemaImpactSettingsResponse = components['schemas']['ImpactSettingsResponse']
+export type SchemaImpactSlide = components['schemas']['ImpactSlide']
+export type SchemaImpactSlideItem = components['schemas']['ImpactSlideItem']
 export type SchemaImpactSummaryResponse = components['schemas']['ImpactSummaryResponse']
 export type SchemaImpactTaskRef = components['schemas']['ImpactTaskRef']
 export type SchemaImpactTicketResponse = components['schemas']['ImpactTicketResponse']
+export type SchemaImpactTile = components['schemas']['ImpactTile']
+export type SchemaImpactWhatsNext = components['schemas']['ImpactWhatsNext']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
@@ -5218,6 +5431,45 @@ export interface operations {
       }
     }
   }
+  getImpactDeck: {
+    parameters: {
+      query: {
+        compare?: boolean
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Compare with this period */
+        previous_from?: string | null
+        previous_to?: string | null
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactDeckResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   listDeliveries: {
     parameters: {
       query: {
@@ -5461,6 +5713,70 @@ export interface operations {
       }
     }
   }
+  getImpactSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactSettingsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  setImpactSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImpactSettingsRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactSettingsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   getImpactStatus: {
     parameters: {
       query?: never
@@ -5551,6 +5867,80 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImpactTicketResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getWhatsNext: {
+    parameters: {
+      query: {
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactWhatsNext']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  setWhatsNext: {
+    parameters: {
+      query: {
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImpactWhatsNext']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImpactWhatsNext']
         }
       }
       /** @description Error (RFC 9457 problem details) */

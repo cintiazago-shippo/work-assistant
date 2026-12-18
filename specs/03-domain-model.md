@@ -183,7 +183,9 @@ Status: Draft
   imported (S3.5.1), or a Jira ticket I delivered with its type, points, epic and role; a PR
   links to tickets by key (S3.5.2); a **Rating** (S3.5.3: the AI's level and reason, my level,
   the latest run) on each PR and ticket; a **Curation** (S3.5.4: pinned, hidden, a note) on the
-  ticket of a ticket delivery or on a standalone PR.
+  ticket of a ticket delivery or on a standalone PR. S3.5.5: the name on the slides
+  (`impact.settings`) and each period's "What's next" (`impact.whats_next`), plain rows without
+  events.
 - **ReviewDone** (Aggregate): a PR by someone else I reviewed; frozen once it closes.
 - **ImportRun** (Aggregate, one row): the GitHub import's cursor and last result.
 - Reads GitHub and Jira only through the integrations `GITHUB` and `JIRA` facades, tasks

@@ -12,6 +12,13 @@ from work_assistant.modules.impact.application.page import (
     CurateHandler,
     ReportHandler,
 )
+from work_assistant.modules.impact.application.presenting import (
+    DeckHandler,
+    GetSettingsHandler,
+    GetWhatsNextHandler,
+    SetSettingsHandler,
+    SetWhatsNextHandler,
+)
 from work_assistant.modules.impact.application.rating import (
     RateHandler,
     SetMyLevel,
@@ -298,6 +305,88 @@ class ImpactCuratedResponse(_Model):
     note: str | None
 
 
+class ImpactChange(_Model):
+    text: str
+    tone: str = Field(description="up | down | flat")
+    good: bool
+
+
+class ImpactTile(_Model):
+    label: str
+    value: str
+    change: ImpactChange | None
+
+
+class ImpactSlideItem(_Model):
+    id: str
+    ref: str
+    title: str
+    url: str
+    level: ComplexityLevel | None
+    reason: str | None
+    note: str | None
+    signals: str
+
+
+class ImpactGroupLine(_Model):
+    title: str
+    counts: str
+    weighted: int
+
+
+class ImpactAuthor(_Model):
+    author: str
+    prs: int
+    comments: int
+
+
+class ImpactSlide(_Model):
+    """One slide; ``kind`` says which fields are filled."""
+
+    kind: str = Field(
+        description="title | summary | complexity | highlights | epic | other | reviews | closing"
+    )
+    heading: str
+    subheading: str | None
+    name: str | None
+    tiles: list[ImpactTile]
+    prs: ImpactLevelCounts | None
+    tickets: ImpactLevelCounts | None
+    weighted: int | None
+    weighted_change: ImpactChange | None
+    deliveries: int | None
+    cards: list[ImpactSlideItem]
+    items: list[ImpactSlideItem]
+    level: ComplexityLevel | None
+    url: str | None
+    more: int
+    groups: list[ImpactGroupLine]
+    authors: list[ImpactAuthor]
+    whats_next: str | None
+
+
+class ImpactDeckResponse(_Model):
+    title: str
+    footer: str
+    slides: list[ImpactSlide]
+
+
+class ImpactSettingsResponse(_Model):
+    name: str | None = Field(description="What I set; null uses the suggestion")
+    suggestion: str | None = Field(description="My Jira name, else my GitHub name")
+    shown: str | None = Field(description="The name on the slides")
+
+
+class ImpactSettingsRequest(BaseModel):
+    name: str | None = Field(
+        default=None, description="Up to 80 characters; empty uses the suggestion"
+    )
+
+
+class ImpactWhatsNext(BaseModel):
+    text: str | None = Field(default=None, description="Up to 1,000 characters; empty removes it")
+
+
 From = Annotated[date, Query(alias="from", description="First day, YYYY-MM-DD")]
 To = Annotated[date, Query(alias="to", description="Last day (inclusive)")]
 
@@ -314,6 +403,11 @@ def build_router(
     set_my_level: SetMyLevelHandler,
     report: ReportHandler,
     curate: CurateHandler,
+    deck: DeckHandler,
+    get_settings: GetSettingsHandler,
+    set_settings: SetSettingsHandler,
+    get_whats_next: GetWhatsNextHandler,
+    set_whats_next: SetWhatsNextHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -364,6 +458,44 @@ def build_router(
         previous = Period(previous_from, previous_to) if previous_from and previous_to else None
         page = await report(Period(first, last), compare=compare, previous=previous)
         return ImpactReportResponse.model_validate(page)
+
+    @router.get("/deck", response_model=ImpactDeckResponse, operation_id="getImpactDeck")
+    async def get_deck(
+        first: From,
+        last: To,
+        compare: bool = True,
+        previous_from: Annotated[date | None, Query(description="Compare with this period")] = None,
+        previous_to: date | None = None,
+    ) -> ImpactDeckResponse:
+        """The slides of the period (IMP-FR-20, 22): present mode draws them, the export writes
+        them. Hidden deliveries are on none."""
+        previous = Period(previous_from, previous_to) if previous_from and previous_to else None
+        built = await deck(Period(first, last), compare=compare, previous=previous)
+        return ImpactDeckResponse.model_validate(built)
+
+    @router.get(
+        "/settings", response_model=ImpactSettingsResponse, operation_id="getImpactSettings"
+    )
+    async def read_settings() -> ImpactSettingsResponse:
+        """My name on the slides, and the suggestion (my Jira, else GitHub, name)."""
+        s = await get_settings()
+        return ImpactSettingsResponse(name=s.name, suggestion=s.suggestion, shown=s.shown)
+
+    @router.put(
+        "/settings", response_model=ImpactSettingsResponse, operation_id="setImpactSettings"
+    )
+    async def write_settings(body: ImpactSettingsRequest) -> ImpactSettingsResponse:
+        s = await set_settings(body.name)
+        return ImpactSettingsResponse(name=s.name, suggestion=s.suggestion, shown=s.shown)
+
+    @router.get("/whats-next", response_model=ImpactWhatsNext, operation_id="getWhatsNext")
+    async def read_whats_next(first: From, last: To) -> ImpactWhatsNext:
+        """The period's "What's next" for the closing slide (M3.5-D26)."""
+        return ImpactWhatsNext(text=await get_whats_next(Period(first, last)))
+
+    @router.put("/whats-next", response_model=ImpactWhatsNext, operation_id="setWhatsNext")
+    async def write_whats_next(first: From, last: To, body: ImpactWhatsNext) -> ImpactWhatsNext:
+        return ImpactWhatsNext(text=await set_whats_next(Period(first, last), body.text))
 
     @router.put(
         "/deliveries/{item_id}/curation",

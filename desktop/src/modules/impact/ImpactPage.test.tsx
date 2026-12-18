@@ -5,7 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConnection } from '@/shared/api/connection'
 import { renderShell } from '@/test/render'
 
-import type { ImportStatus, Numbers, Rating, Report, ReportDelivery, ReviewDone } from './api'
+import type {
+  Deck,
+  ImportStatus,
+  Numbers,
+  Rating,
+  Report,
+  ReportDelivery,
+  ReviewDone,
+  Slide,
+} from './api'
 
 import { featureModule } from '.'
 
@@ -248,6 +257,67 @@ function at(items: HTMLElement[], i: number): HTMLElement {
   return item
 }
 
+let whatsNext: string | null = null
+const slide = (over: Partial<Slide>): Slide => ({
+  kind: 'title',
+  heading: '',
+  subheading: null,
+  name: null,
+  tiles: [],
+  prs: null,
+  tickets: null,
+  weighted: null,
+  weighted_change: null,
+  deliveries: null,
+  cards: [],
+  items: [],
+  level: null,
+  url: null,
+  more: 0,
+  groups: [],
+  authors: [],
+  whats_next: null,
+  ...over,
+})
+const deck: Deck = {
+  title: 'Impact · November 2026',
+  footer: 'Cintia Zago · AI-assisted rating, reviewed by me',
+  slides: [
+    slide({ heading: 'November 2026', subheading: 'Nov 1 – Nov 30, 2026', name: 'Cintia Zago' }),
+    slide({
+      kind: 'summary',
+      heading: 'What I delivered',
+      tiles: [
+        { label: 'PRs merged', value: '3', change: { text: '▲ 50% vs 2', tone: 'up', good: true } },
+      ],
+    }),
+    slide({
+      kind: 'highlights',
+      heading: 'Highlights',
+      subheading: 'The hardest work delivered in November 2026, pinned and annotated by me.',
+      cards: [
+        {
+          id: 's1',
+          ref: 'goshippo/docs#12',
+          title: 'Onboarding guide refresh',
+          url: 'https://github.com/goshippo/docs/pull/12',
+          level: 'low',
+          reason: 'Docs only',
+          note: 'Fixed onboarding for partners',
+          signals: '1 repo · 8 files · 2.0 days',
+        },
+      ],
+    }),
+    slide({
+      kind: 'closing',
+      heading: 'Wrapping up',
+      deliveries: 4,
+      weighted: 11,
+      whats_next: 'Webhooks v2',
+    }),
+  ],
+}
+
 let status: ImportStatus
 let calls: { method: string; path: string; search: string; body?: unknown }[] = []
 
@@ -261,6 +331,7 @@ const LEVELS = [
 beforeEach(() => {
   calls = []
   report = baseReport()
+  whatsNext = null
   status = {
     running: false,
     step: null,
@@ -326,7 +397,13 @@ beforeEach(() => {
         note: d?.note,
       })
     }
+    if (url.pathname === '/api/v1/impact/whats-next') {
+      if (request.method === 'PUT') whatsNext = (body as { text: string }).text.trim() || null
+      return json({ text: whatsNext })
+    }
     switch (url.pathname) {
+      case '/api/v1/impact/deck':
+        return json(deck)
       case '/api/v1/impact/report':
         return json(report)
       case '/api/v1/impact/levels':
@@ -663,5 +740,67 @@ describe('Complexity rating (S3.5.3)', () => {
     }
     renderShell([featureModule], '/impact')
     expect(await screen.findByText('Rating 12 of 186 · $1.40 of $5 today')).toBeInTheDocument()
+  })
+})
+
+describe('Present mode (S3.5.5)', () => {
+  it('Present walks through the slides with the keyboard; Esc comes back', async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await user.click(await screen.findByRole('button', { name: /^Present/ }))
+    const present = await screen.findByRole('dialog', { name: 'Present mode' })
+    expect(
+      await within(present).findByRole('region', { name: 'November 2026, slide 1 of 4' }),
+    ).toBeInTheDocument()
+    expect(
+      within(present).getByText('Cintia Zago · AI-assisted rating, reviewed by me'),
+    ).toBeInTheDocument()
+    const deckCall = calls.find((c) => c.path === '/api/v1/impact/deck')
+    expect(deckCall?.search).toContain('previous_from=')
+
+    await user.keyboard('{ArrowRight}')
+    expect(within(present).getByText('▲ 50% vs 2')).toBeInTheDocument()
+    await user.keyboard(' ')
+    const highlights = within(present).getByRole('region', { name: 'Highlights, slide 3 of 4' })
+    expect(within(highlights).getByText('Fixed onboarding for partners')).toBeInTheDocument()
+    expect(within(highlights).getByRole('link', { name: 'goshippo/docs #12 ↗' })).toHaveAttribute(
+      'href',
+      'https://github.com/goshippo/docs/pull/12',
+    )
+    await user.keyboard('{End}')
+    expect(within(present).getByText('Webhooks v2')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}') // stays on the last one
+    expect(within(present).getByRole('img', { name: 'Slide 4 of 4' })).toBeInTheDocument()
+    await user.keyboard('{Home}')
+    expect(within(present).getByRole('img', { name: 'Slide 1 of 4' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Present mode' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Highlights' })).toBeInTheDocument()
+  })
+
+  it('Ctrl+Shift+P presents too', async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await screen.findByRole('region', { name: 'Highlights' })
+    await user.keyboard('{Control>}{Shift>}P{/Shift}{/Control}')
+    expect(await screen.findByRole('dialog', { name: 'Present mode' })).toBeInTheDocument()
+  })
+
+  it("What's next is saved for the period on the Overview", async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    const box = await screen.findByRole('region', { name: "What's next" })
+    await user.type(within(box).getByRole('textbox'), 'Roll out webhooks v2')
+    await user.click(within(box).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.method === 'PUT' && c.path === '/api/v1/impact/whats-next'),
+      ).toMatchObject({
+        body: { text: 'Roll out webhooks v2' },
+      }),
+    )
+    const put = calls.find((c) => c.path === '/api/v1/impact/whats-next' && c.method === 'PUT')
+    expect(put?.search).toMatch(/from=\d{4}-\d{2}-01&to=/)
   })
 })

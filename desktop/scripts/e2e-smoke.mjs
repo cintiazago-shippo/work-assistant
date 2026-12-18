@@ -975,6 +975,37 @@ try {
     await screenshot(window, 'impact-by-epic.png')
     await window.keyboard.press('Escape')
     await panel.waitFor({ state: 'detached', timeout: 10_000 })
+    // S3.5.5: What's next on the Overview, then present (Ctrl+Shift+P) to the Highlights slide
+    await window.getByRole('tab', { name: 'Overview' }).click()
+    const next = window.getByRole('region', { name: "What's next" })
+    await next.getByRole('textbox').fill('Roll out zone rates to every carrier in January')
+    await next.getByRole('button', { name: 'Save' }).click()
+    await next.getByRole('button', { name: 'Save' }).waitFor({ state: 'attached' })
+    await window.waitForTimeout(500)
+    await window.keyboard.press(`${modifier}+Shift+P`)
+    const present = window.getByRole('dialog', { name: 'Present mode' })
+    await present.getByRole('region', { name: /, slide 1 of \d+$/ }).waitFor({ timeout: 20_000 })
+    await screenshot(window, 'impact-present-title.png')
+    for (let i = 0; i < 8; i += 1) {
+      if ((await present.getByRole('region', { name: /^Highlights, slide/ }).count()) > 0) break
+      await window.keyboard.press('ArrowRight')
+    }
+    const highlightsSlide = present.getByRole('region', { name: /^Highlights, slide/ })
+    await highlightsSlide.waitFor({ timeout: 5_000 })
+    const footer = await present.textContent()
+    check(
+      (await highlightsSlide.textContent()).includes('Rates by zone for every carrier') &&
+        footer.includes('Cintia Oliveira Zago · AI-assisted rating, reviewed by me'),
+      'Impact presents the period: my pinned highlight with its note, my name in the footer',
+    )
+    await screenshot(window, 'impact-present.png')
+    await window.keyboard.press('End')
+    await present
+      .getByText('Roll out zone rates to every carrier in January')
+      .waitFor({ timeout: 5_000 })
+    check(true, "Impact's closing slide shows my What's next")
+    await window.keyboard.press('Escape')
+    await present.waitFor({ state: 'detached', timeout: 10_000 })
   }
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
