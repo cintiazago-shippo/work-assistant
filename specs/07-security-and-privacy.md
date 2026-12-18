@@ -6,7 +6,7 @@ Status: Draft
 |----|-------------|
 | SEC-NFR-01 | Backend binds to `127.0.0.1` only, random port, per-launch bearer token. CORS restricted to the app origin. |
 | SEC-NFR-02 | Secrets (LLM API key, MCP tokens) stored in the OS keychain (`keyring` in Python / `safeStorage` in Electron); never in Postgres, logs or config files. |
-| SEC-NFR-03 | Electron hardening: `contextIsolation`, `sandbox`, no `nodeIntegration`, strict CSP, `setWindowOpenHandler` → open external links in the default browser, validate IPC senders. |
+| SEC-NFR-03 | Electron hardening: `contextIsolation`, `sandbox`, no `nodeIntegration`, strict CSP, `setWindowOpenHandler` → open external links in the default browser, validate IPC senders. File IPC (S3.5.6): `file:save-deck` only from the main window, writes only where I chose in the Save dialog, file name stripped of folders and reserved characters, at most 50 MB; `file:open` / `file:show` only for paths saved this session. |
 | SEC-NFR-04 | Agents run code only inside their worktree/temp dir; shell commands follow an allowlist per profile; network access for code agents limited to what MCP servers provide (P1: run in a container/sandbox). |
 | SEC-NFR-05 | Side-effecting external actions need explicit approval (see 04 §5); everything is audited in `agents.run_events`. |
 | SEC-NFR-06 | Logs redact tokens, emails and secrets (structlog processor + gitleaks-like patterns). |

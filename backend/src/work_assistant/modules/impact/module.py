@@ -52,6 +52,7 @@ class ImpactModule(Module[ImpactContainer]):
                 report=container.report(),
                 curate=container.curate(),
                 deck=container.deck(),
+                export_deck=container.export_deck(),
                 get_settings=container.get_settings(),
                 set_settings=container.set_settings(),
                 get_whats_next=container.get_whats_next(),

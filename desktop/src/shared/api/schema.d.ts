@@ -343,6 +343,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/impact/deck.pptx': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Export
+     * @description The same slides as a PowerPoint file, with speaker notes (IMP-FR-21, M3.5-D28/D29).
+     *     The desktop saves it where I choose (D30).
+     */
+    get: operations['exportImpactDeck']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/impact/deliveries': {
     parameters: {
       query?: never
@@ -5456,6 +5477,45 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImpactDeckResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  exportImpactDeck: {
+    parameters: {
+      query: {
+        compare?: boolean
+        /** @description First day, YYYY-MM-DD */
+        from: string
+        /** @description Compare with this period */
+        previous_from?: string | null
+        previous_to?: string | null
+        /** @description Last day (inclusive) */
+        to: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The deck as a .pptx file */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation': unknown
         }
       }
       /** @description Error (RFC 9457 problem details) */

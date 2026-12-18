@@ -8397,6 +8397,109 @@
         "tags": ["impact"]
       }
     },
+    "/api/v1/impact/deck.pptx": {
+      "get": {
+        "description": "The same slides as a PowerPoint file, with speaker notes (IMP-FR-21, M3.5-D28/D29).\nThe desktop saves it where I choose (D30).",
+        "operationId": "exportImpactDeck",
+        "parameters": [
+          {
+            "description": "First day, YYYY-MM-DD",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First day, YYYY-MM-DD",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day (inclusive)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last day (inclusive)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Compare",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Compare with this period",
+            "in": "query",
+            "name": "previous_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Compare with this period",
+              "title": "Previous From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "previous_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Previous To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {}
+            },
+            "description": "The deck as a .pptx file"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Export",
+        "tags": ["impact"]
+      }
+    },
     "/api/v1/impact/deliveries": {
       "get": {
         "description": "My PRs merged in the period, newest first, with size and flow (IMP-FR-03).",

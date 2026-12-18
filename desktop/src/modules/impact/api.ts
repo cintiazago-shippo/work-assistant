@@ -265,3 +265,32 @@ export function useSaveWhatsNext(period: PeriodRanges) {
     onSuccess: (data) => queryClient.setQueryData(impactKeys.whatsNext(period), data),
   })
 }
+
+/** The deck as a PowerPoint file (S3.5.6): the bytes and the name the backend gives it. */
+export async function fetchDeckFile(
+  period: PeriodRanges,
+  compare: boolean,
+): Promise<{ name: string; bytes: Uint8Array }> {
+  let name = 'Impact.pptx'
+  const data = await unwrap(
+    api()
+      .GET('/api/v1/impact/deck.pptx', {
+        params: {
+          query: {
+            from: period.current.from,
+            to: period.current.to,
+            compare,
+            previous_from: period.previous.from,
+            previous_to: period.previous.to,
+          },
+        },
+        parseAs: 'arrayBuffer',
+      })
+      .then((result) => {
+        const header = result.response.headers.get('content-disposition') ?? ''
+        name = /filename="([^"]+)"/.exec(header)?.[1] ?? name
+        return result
+      }),
+  )
+  return { name, bytes: new Uint8Array(data as ArrayBuffer) }
+}

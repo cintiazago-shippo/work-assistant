@@ -3,9 +3,12 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from work_assistant.modules.impact.domain.delivery import Delivery, DeliveryId
+
+if TYPE_CHECKING:
+    from work_assistant.modules.impact.application.deck import Deck
 from work_assistant.modules.impact.domain.import_run import ImportRun
 from work_assistant.modules.impact.domain.review import ReviewDone
 from work_assistant.shared_kernel.application.ports import UnitOfWork
@@ -321,3 +324,12 @@ class NameSuggestions(Protocol):
     """A name to suggest for the slides: my Jira name, else my GitHub name (read-only)."""
 
     async def suggest(self) -> str | None: ...
+
+
+# ------------------------------------------------------------------ export (S3.5.6)
+
+
+class DeckWriter(Protocol):
+    """Writes a deck as a .pptx file's bytes, on this machine (M3.5-D7)."""
+
+    def write(self, deck: "Deck") -> bytes: ...

@@ -28,6 +28,7 @@ import {
 import { BackendProcess, backendCommand, freePort, RestartBudget, waitForHealth } from './backend'
 import { extendedPath } from './config'
 import { databasePassword, newSessionToken } from './credentials'
+import { DeckFiles } from './deckFiles'
 import { menuBarText, summaryFetcher, TodosLeftCounter } from './menuBar'
 import { createRun } from './process'
 import { QUICK_ADD_SHORTCUT, QuickAddWindow } from './quickAddWindow'
@@ -258,6 +259,37 @@ function registerIpc(): void {
       if (!wasFullScreen) mainWindow.setFullScreen(false)
       wasFullScreen = null
     }
+  })
+  // Export (S3.5.6): the Save dialog writes the deck; Open / Show only what it saved
+  const decks = new DeckFiles({
+    stateFile: join(app.getPath('userData'), 'deck-export.json'),
+    downloads: app.getPath('downloads'),
+    ask: async (defaultPath) => {
+      if (!mainWindow) return null
+      const result = await dialog.showSaveDialog(mainWindow, {
+        defaultPath,
+        filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
+      })
+      return result.canceled || !result.filePath ? null : result.filePath
+    },
+    fixedFolder:
+      process.env['WA_E2E'] === '1' ? process.env['WA_E2E_SAVE_DIR'] || undefined : undefined,
+  })
+  const fromMainWindow = (event: Electron.IpcMainInvokeEvent): boolean =>
+    mainWindow !== null && event.sender === mainWindow.webContents
+  ipcMain.handle(IPC.saveDeck, (event, name: unknown, bytes: unknown) => {
+    if (!fromMainWindow(event)) throw new Error('unauthorized sender')
+    return decks.save(name, bytes)
+  })
+  ipcMain.handle(IPC.openSavedFile, async (event, path: unknown) => {
+    if (!fromMainWindow(event) || !decks.isSaved(path)) throw new Error('not a saved deck')
+    if (process.env['WA_E2E'] === '1') return // no PowerPoint in e2e runs
+    const error = await shell.openPath(path)
+    if (error) throw new Error(error)
+  })
+  ipcMain.handle(IPC.showSavedFile, (event, path: unknown) => {
+    if (!fromMainWindow(event) || !decks.isSaved(path)) throw new Error('not a saved deck')
+    if (process.env['WA_E2E'] !== '1') shell.showItemInFolder(path)
   })
   ipcMain.on(IPC.showQuickAdd, (event) => {
     if (fromOurWindow(event)) quickAdd.show()

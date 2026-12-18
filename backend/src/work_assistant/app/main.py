@@ -89,6 +89,8 @@ def create_app(settings: Settings, modules_package: str = DEFAULT_PACKAGE) -> Fa
         allow_origins=settings.allowed_origins,
         allow_methods=["*"],
         allow_headers=["Authorization", "Content-Type", "If-Match", "Last-Event-ID"],
+        # the renderer reads the exported deck's file name (S3.5.6)
+        expose_headers=["Content-Disposition"],
     )
 
     install_problem_handlers(app)

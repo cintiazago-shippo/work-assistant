@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from work_assistant.modules.impact.application.deck import Deck, build_deck
 from work_assistant.modules.impact.application.page import ReportHandler
-from work_assistant.modules.impact.application.ports import NameSuggestions
+from work_assistant.modules.impact.application.ports import DeckWriter, NameSuggestions
 from work_assistant.modules.impact.application.report import Period, SummaryHandler, UowFactory
 from work_assistant.modules.impact.domain.presenting import clean_name, clean_whats_next
 
@@ -101,3 +101,25 @@ class DeckHandler:
             name=presenter.shown,
             whats_next=whats_next,
         )
+
+
+@dataclass(frozen=True)
+class DeckFile:
+    name: str
+    content: bytes
+
+
+class ExportDeckHandler:
+    """``GET /impact/deck.pptx``: the same deck as present mode, as a PowerPoint file
+    (IMP-FR-21); its name is "<title>.pptx", e.g. "Impact November 2026.pptx"."""
+
+    def __init__(self, *, deck: DeckHandler, writer: DeckWriter) -> None:
+        self._deck = deck
+        self._writer = writer
+
+    async def __call__(
+        self, period: Period, *, compare: bool = True, previous: Period | None = None
+    ) -> DeckFile:
+        built = await self._deck(period, compare=compare, previous=previous)
+        name = built.title.replace(" · ", " ").replace("\u2013", "-").replace(",", "")
+        return DeckFile(name=f"{name}.pptx", content=self._writer.write(built))

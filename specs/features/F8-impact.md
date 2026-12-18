@@ -220,7 +220,7 @@ present it full screen or hand over a PowerPoint deck.
   it; Esc or ✕ closes it.
 - **Tabs** Overview · By epic · By complexity · Reviews replace S3.5.1–2's PRs merged · Tickets ·
   Reviews; the summary tiles sit at the top of the Overview; "Ratings: AI-assisted, reviewed by
-  me" under the filters. *Present* and *Export .pptx* arrive with S3.5.5 and S3.5.6.
+  me" under the filters. *Export .pptx* and *Present* sit in the header (S3.5.6, S3.5.5).
 - **API**: `GET /impact/report?from&to&compare&previous_from&previous_to` — the page in one call
   (IMP-NFR-02): `deliveries` (kind, ref, title, url, done, type, points, group, task, rating,
   curation, version, size, flow, PRs with their ratings), `complexity`, `epics`, `reviews`;
@@ -263,6 +263,43 @@ present it full screen or hand over a PowerPoint deck.
 ![Present mode, Highlights slide, as built in S3.5.5](images/F8-impact-present-s3.5.5.png)
 
 ![Present mode, title slide, as built in S3.5.5](images/F8-impact-present-title-s3.5.5.png)
+
+## Export .pptx (S3.5.6, docs/plans/M3.5-S3.5.6-export-pptx.md)
+- **The same deck**: `GET /impact/deck.pptx?from&to&compare&previous_from&previous_to` writes the
+  `Deck` of `GET /impact/deck` (so present mode and the file never differ) through a `DeckWriter`
+  port; the adapter uses **python-pptx** on this machine, nothing is uploaded (M3.5-D7). Hidden
+  deliveries are not in the deck, so not in the file.
+- **The look** (M3.5-D28): the present-mode layout on white 16:9 slides (1280 × 720 px, 13.33 ×
+  7.5 in), the app's indigo levels, system font; every slide has the top bar ("Impact · November
+  2026", "3 / 8"; the title slide shows the counter in its footer) and the footer
+  "<name> · AI-assisted rating, reviewed by me" (IMP-FR-22).
+  - **complexity**: a **native stacked bar chart** (Pull requests merged, Jira tickets done ×
+    Low / Medium / High / Very high, plus Not rated when any), in the level colours, with values
+    and a legend: editable in PowerPoint, Keynote and Google Slides. Weighted delivery and its
+    change beside it.
+  - Highlights as cards with my note in a yellow box; epic rows with level chips. pptx cannot
+    measure text, so an epic slide's level chip leads the line under its heading.
+  - Tickets, PRs and epics are real hyperlinks.
+  - Shapes are flat: no theme shadow (also turned off for LibreOffice and Keynote).
+- **Speaker notes** (M3.5-D29): per item its level, ref and title, "My note:", "Why:" (the
+  AI's reason), signals and link; the tiles on the summary slide; What's next on the closing
+  slide; the footer line on every slide.
+- **File**: named from the deck's title ("Impact November 2026.pptx"; a custom period
+  "Impact Nov 1 - Nov 20 2026.pptx"), sent as `Content-Disposition: attachment` (exposed by
+  CORS so the renderer, another origin, can read it); properties
+  title = the deck's title, author = my name on the slides, subject = the footer line.
+- **Saving** (M3.5-D30): *Export .pptx* in the page header, left of *Present* ("Exporting…"
+  while it runs). The page fetches the file, then IPC `file:save-deck` opens the native Save
+  dialog (`.pptx` filter) in the folder I used last — kept in `userData/deck-export.json` —
+  or Downloads the first time; a name typed without `.pptx` gets it. Cancel saves nothing and
+  shows nothing. Then a note "Saved <name>" with **Open** (`file:open`, the default app) and
+  **Show in folder** (`file:show`); errors show as "Couldn't export: …". Only the main window
+  may call these, and Open / Show accept only paths saved in this session (SEC-NFR-03).
+  e2e runs save to `WA_E2E_SAVE_DIR` without a dialog.
+
+![The export as built in S3.5.6: complexity, highlights, an epic and the closing slide, rendered from the .pptx](images/F8-impact-export-s3.5.6.png)
+
+![Export .pptx in the page header and the Saved note, as built in S3.5.6](images/F8-impact-export-saved-s3.5.6.png)
 
 ## Functional requirements
 ### Import and rating

@@ -10,6 +10,7 @@ from work_assistant.modules.impact.application.importer import (
 from work_assistant.modules.impact.application.page import CurateHandler, ReportHandler
 from work_assistant.modules.impact.application.presenting import (
     DeckHandler,
+    ExportDeckHandler,
     GetSettingsHandler,
     GetWhatsNextHandler,
     SetSettingsHandler,
@@ -34,6 +35,7 @@ from work_assistant.modules.impact.infrastructure.app_reader import FacadeAppRea
 from work_assistant.modules.impact.infrastructure.github_reader import FacadeGitHubReader
 from work_assistant.modules.impact.infrastructure.jira_reader import FacadeJiraReader
 from work_assistant.modules.impact.infrastructure.names import FacadeNameSuggestions
+from work_assistant.modules.impact.infrastructure.pptx_writer import PptxDeckWriter
 from work_assistant.modules.impact.infrastructure.rater_runs import FacadeRaterRuns
 from work_assistant.modules.impact.infrastructure.repository import SqlImpactUnitOfWork
 
@@ -109,6 +111,10 @@ class ImpactContainer(containers.DeclarativeContainer):
         summary=summary,
         report=report,
         settings=get_settings,
+    )
+    # S3.5.6 — the export
+    export_deck = providers.Singleton(
+        ExportDeckHandler, deck=deck, writer=providers.Singleton(PptxDeckWriter)
     )
     status = providers.Singleton(
         ImportStatusHandler, uow=unit_of_work.provider, importer=importer, rater=rate_batch

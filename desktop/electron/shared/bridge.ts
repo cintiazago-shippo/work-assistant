@@ -53,6 +53,15 @@ export interface WorkAssistantBridge {
   setPresenting(on: boolean): Promise<void>
   /** Called when the window leaves full screen on its own (the OS's button), to end presenting. */
   onLeftFullScreen(listener: () => void): () => void
+  /**
+   * Export (S3.5.6): asks where to save the deck (the folder I used last, else Downloads) and
+   * writes it. The saved path, or `null` if I cancel. Only the main window may ask.
+   */
+  saveDeck(suggestedName: string, bytes: Uint8Array): Promise<string | null>
+  /** Opens a deck saved by `saveDeck` this session in its app (PowerPoint, Keynote…). */
+  openSavedFile(path: string): Promise<void>
+  /** Shows a deck saved by `saveDeck` this session in Finder / Explorer. */
+  showSavedFile(path: string): Promise<void>
   platform: 'darwin' | 'win32' | 'linux'
 }
 
@@ -79,4 +88,7 @@ export const IPC = {
   openRoute: 'window:open-route',
   setPresenting: 'window:set-presenting',
   leftFullScreen: 'window:left-full-screen',
+  saveDeck: 'file:save-deck',
+  openSavedFile: 'file:open',
+  showSavedFile: 'file:show',
 } as const

@@ -45,6 +45,9 @@ GitHub; the first run starts a minute after startup) and `performance.open_day` 
 its planned snapshot). The reminder to close the day is timed by the desktop's main process
 from `GET /performance/reminder`.
 
+The Impact deck is also written as a PowerPoint file on this machine with **python-pptx**
+(`GET /impact/deck.pptx`, `modules/impact/infrastructure/pptx_writer.py`); nothing is uploaded.
+
 ## Settings (`WA_` environment variables)
 | Variable | Default | What it does |
 |----------|---------|--------------|

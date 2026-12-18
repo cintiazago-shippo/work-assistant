@@ -3,8 +3,10 @@ the scripted rater → ``/impact/report`` (deliveries, complexity, groups, revie
 (IMP-FR-12 to IMP-FR-17, IMP-NFR-02, M3.5-D20, D23)."""
 
 from datetime import timedelta
+from io import BytesIO
 
 import httpx
+from pptx import Presentation
 
 from tests.integration.modules.test_impact_api import ME, first_of_last_month, item, refreshed
 from tests.integration.modules.test_impact_rating_api import (  # noqa: F401 - fixtures
@@ -112,6 +114,22 @@ async def test_imp_fr_20_the_deck_name_and_whats_next(
     assert kinds == ["title", "summary", "complexity", "highlights", "epic", "closing"]
     assert deck["slides"][3]["cards"][0]["ref"] == "goshippo/rating#233"
     assert deck["slides"][-1]["whats_next"] == "Roll out webhooks v2"
+
+    # The same deck as a PowerPoint file (IMP-FR-21, M3.5-D28)
+    exported = await client.get(
+        f"{API}/deck.pptx?{query}", headers={"Origin": "app://work-assistant"}
+    )
+    assert exported.status_code == 200, exported.text
+    # the renderer is another origin: it reads the name only if CORS exposes the header
+    assert "content-disposition" in exported.headers["access-control-expose-headers"].lower()
+    assert exported.headers["content-type"] == (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    )
+    title = deck["title"].replace("Impact · ", "")
+    assert exported.headers["content-disposition"] == f'attachment; filename="Impact {title}.pptx"'
+    pptx = Presentation(BytesIO(exported.content))
+    assert len(pptx.slides) == len(kinds)
+    assert pptx.core_properties.author == "Cintia Zago"
 
     # Hidden: on no slide (IMP-FR-14)
     pr_id = deck["slides"][3]["cards"][0]["id"]

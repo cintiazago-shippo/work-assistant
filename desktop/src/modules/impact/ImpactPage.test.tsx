@@ -328,8 +328,11 @@ const LEVELS = [
   { level: 'very_high', label: 'Very high', weight: 5, definition: 'A new system.' },
 ]
 
+let exportFails = false
+
 beforeEach(() => {
   calls = []
+  exportFails = false
   report = baseReport()
   whatsNext = null
   status = {
@@ -400,6 +403,23 @@ beforeEach(() => {
     if (url.pathname === '/api/v1/impact/whats-next') {
       if (request.method === 'PUT') whatsNext = (body as { text: string }).text.trim() || null
       return json({ text: whatsNext })
+    }
+    if (url.pathname === '/api/v1/impact/deck.pptx') {
+      if (exportFails)
+        return new Response(
+          JSON.stringify({ title: 'Boom', status: 500, code: 'X', detail: 'Boom' }),
+          {
+            status: 500,
+            headers: { 'content-type': 'application/problem+json' },
+          },
+        )
+      return new Response(new Uint8Array([80, 75, 3, 4]), {
+        headers: {
+          'content-type':
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'content-disposition': 'attachment; filename="Impact November 2026.pptx"',
+        },
+      })
     }
     switch (url.pathname) {
       case '/api/v1/impact/deck':
@@ -802,5 +822,66 @@ describe('Present mode (S3.5.5)', () => {
     )
     const put = calls.find((c) => c.path === '/api/v1/impact/whats-next' && c.method === 'PUT')
     expect(put?.search).toMatch(/from=\d{4}-\d{2}-01&to=/)
+  })
+})
+
+describe('Export .pptx (S3.5.6)', () => {
+  const stubBridge = (savedPath: string | null) => {
+    const bridge = {
+      saveDeck: vi.fn(async () => savedPath),
+      openSavedFile: vi.fn(async () => {}),
+      showSavedFile: vi.fn(async () => {}),
+    }
+    vi.stubGlobal('workAssistant', bridge)
+    return bridge
+  }
+
+  it('saves the deck where I choose; then Open and Show in folder', async () => {
+    const bridge = stubBridge('/Users/me/Downloads/Impact November 2026.pptx')
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await user.click(await screen.findByRole('button', { name: 'Export .pptx' }))
+
+    const note = await screen.findByRole('status', { name: 'Export' })
+    expect(note).toHaveTextContent('Saved Impact November 2026.pptx')
+    expect(bridge.saveDeck).toHaveBeenCalledWith(
+      'Impact November 2026.pptx',
+      new Uint8Array([80, 75, 3, 4]),
+    )
+    const call = calls.find((c) => c.path === '/api/v1/impact/deck.pptx')
+    expect(call?.search).toMatch(/from=\d{4}-\d{2}-01&to=.*compare=true&previous_from=/)
+
+    await user.click(within(note).getByRole('button', { name: 'Open' }))
+    expect(bridge.openSavedFile).toHaveBeenCalledWith(
+      '/Users/me/Downloads/Impact November 2026.pptx',
+    )
+    await user.click(within(note).getByRole('button', { name: 'Show in folder' }))
+    expect(bridge.showSavedFile).toHaveBeenCalledWith(
+      '/Users/me/Downloads/Impact November 2026.pptx',
+    )
+    await user.click(within(note).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('status', { name: 'Export' })).not.toBeInTheDocument()
+  })
+
+  it('cancelling the Save dialog leaves no note', async () => {
+    const bridge = stubBridge(null)
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await user.click(await screen.findByRole('button', { name: 'Export .pptx' }))
+    await waitFor(() => expect(bridge.saveDeck).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Export .pptx' })).toBeEnabled()
+    expect(screen.queryByRole('status', { name: 'Export' })).not.toBeInTheDocument()
+  })
+
+  it('an error is shown and nothing is saved', async () => {
+    const bridge = stubBridge('/x.pptx')
+    exportFails = true
+    const user = userEvent.setup()
+    renderShell([featureModule], '/impact')
+    await user.click(await screen.findByRole('button', { name: 'Export .pptx' }))
+    expect(await screen.findByRole('alert', { name: 'Export' })).toHaveTextContent(
+      "Couldn't export: Boom",
+    )
+    expect(bridge.saveDeck).not.toHaveBeenCalled()
   })
 })
