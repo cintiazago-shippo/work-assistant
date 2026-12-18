@@ -17,8 +17,10 @@ servers, a fake `gh` and local git repos with a bare `origin`, and checks todos,
 dashboard, an agent run with an approval, integrations, the app MCP server, and a whole task:
 Jira import → context documents → planner → approve → _Start all_ (scripted implementer
 commits on stacked branches) → draft PR card → PR opened → In review → Refresh → merged →
-"mark done?" → cleanup, Impact (⌘9 → Refresh → last month's PR with its size and cycle time,
-and the PR I reviewed), and the end of the day: End day (⌘⇧E) → choices for unfinished
+"mark done?" → cleanup, Impact (⌘9 → Refresh → last month's PR with its size and cycle time
+under the Jira ticket it closes, the PR I reviewed, tickets by epic → the AI rating and my
+level → pin and note a highlight → the delivery panel → What's next → present (⌘⇧P) to the
+Highlights and closing slides → Export .pptx, saved to `WA_E2E_SAVE_DIR`, holds the note), and the end of the day: End day (⌘⇧E) → choices for unfinished
 todos and a reflection → the day coach's suggestion added as a todo → a typed top-3 item →
 close → History → the moved todo shows up tomorrow, then the next morning (the app relaunched
 with the backend's clock 24 h ahead, `WA_ENV=test WA_TEST_NOW_OFFSET=24`): the start-of-day
@@ -32,7 +34,8 @@ Screenshots land in `out/e2e/`.
 
 ```
 electron/main/     main process: startup (Docker → database → backend), window, IPC,
-                   menu bar count, the reminder to close the day (native notification)
+                   menu bar count, the reminder to close the day (native notification),
+                   present mode's full screen, saving the exported deck
 electron/preload/  the only bridge to the page: window.workAssistant (typed in electron/shared)
 electron/shared/   types shared by main, preload and renderer
 src/app/           shell, startup screen, router, module registry
@@ -47,8 +50,8 @@ panel with `<DetailsPanel>` (`src/shared/ui`); Tasks uses it for a step's live l
 approvals and follow-ups. Modules can add overlays (the start-of-day panel), dashboard
 widgets and quick actions, status items and Settings sections. Shortcuts: ⌘1–9 sections, ⌘,
 settings, ⌘N new task (Tasks and the dashboard), ⌘⇧E end day (today's Daily review), ⌘⇧T
-quick add from anywhere (a small window), ⌘Z undo after a delete or archive, Esc skips the
-start-of-day panel for today.
+quick add from anywhere (a small window), ⌘Z undo after a delete or archive, ⌘⇧P present on the
+Impact page, Esc skips the start-of-day panel for today.
 
 ## How startup works
 
