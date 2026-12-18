@@ -61,7 +61,7 @@ preview (M5)".
 ## Slices (one PR each)
 | Slice | What | Requirements | Done when |
 |-------|------|--------------|-----------|
-| S5.0 | **Design**: update the Review queue and Review workspace boards (team requests, score reasons, snooze, the AI review states, the post preview), images in F4 — reviewed with you before code | F4 | You approve the design |
+| S5.0 ✅ | **Design**: update the Review queue and Review workspace boards (team requests, score reasons, snooze, the AI review states, the post preview), images in F4 — reviewed with you before code | F4 | You approve the design |
 | S5.1 | **Module + sync**: `reviews` module (generator), `ReviewRequest` aggregate, sync job every 5 min and *Refresh*, me vs team, size, age, CI, draft flag; leaves / returns with the request; priority score, snooze, manual order; API; `Reviews.ReviewRequested` | REV-FR-01, 02 | `GET /reviews/queue` returns my requests in score order |
 | S5.2 | **Queue page + dashboard**: Reviews (⌘5) list with score reasons, snooze, reorder, Refresh, drafts group; the dashboard widget, Waiting for you, *Review next PR* | REV-FR-01, 02, DSH-FR-02, 03 | The queue shows my requests and the dashboard counts them |
 | S5.3 | **AI review**: `pr-reviewer` profile (Opus, $2, structured output), read-only worktree of the PR head (or diff only), findings stored per head commit, live log in the right panel, *Run again* | REV-FR-03 | *AI review* on a PR gives a summary, risk and findings by file and line |
@@ -70,6 +70,16 @@ preview (M5)".
 | — | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m5`) |
 
 P1 items (checkout to run tests, My PRs tab, per-repo checklists) and P2 stats stay out of M5.
+
+## Design (S5.0, 2026-12-18)
+Boards on the design canvas (row "M5 · Reviews"), previews in
+[F4](../../specs/features/F4-code-reviews.md#design-preview-m5): Review queue and Review
+workspace (updated), Post review (new). Approved by you on 2026-12-18. Details the decisions
+above didn't fix, shown in the design:
+- The score tooltip lists each reason with its points.
+- A PR with my unposted drafts says "1 draft comment" in the queue.
+- The AI panel says what I did with each finding (accepted / dismissed).
+- *Post review* stays disabled until a flagged comment (its line changed) is checked.
 
 ## Specs to update along the way
 F4 (decisions, API, as-built screenshots per slice), 03 (ReviewRequest fields, DraftComment,
