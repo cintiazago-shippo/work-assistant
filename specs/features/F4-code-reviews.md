@@ -1,6 +1,6 @@
 # F4 — Code Reviews
 
-Status: In progress (M5; S5.1 queue backend built) · Module: `reviews` · Context prefix: `REV`
+Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard built) · Module: `reviews` · Context prefix: `REV`
 
 ## Purpose
 Keep the review queue healthy and make each review faster and better: one queue for all
@@ -56,8 +56,10 @@ write comments that are posted only when I decide.
 - **Order**: snoozed ones set aside (counted, listed at `GET /reviews/queue/snoozed`); draft
   PRs in their own list after the others; within each, a manual `order_key` (set by *move*
   between its neighbours' keys or scores) wins over the score; ties go to the longest wait.
-- **Snooze**: until a time in the future, or until new commits (ends when the head commit
-  changes); presets (1 hour, tomorrow) are the page's.
+- **Snooze**: until a time in the future, until tomorrow (`{until_tomorrow: true}`: the next
+  start of a work day, `WA_DAY_STARTS_AT` in `WA_TIMEZONE`; at 02:00 with days starting 04:00
+  that is today's 04:00), or until new commits (ends when the head commit changes).
+- **Back to score order**: `POST /reviews/{id}:unmove` clears my manual key (S5.2).
 - **API**: `GET /reviews/queue` → `{items, drafts, snoozed, synced_at, sync: {running, error,
   reset_at}}`, each item: id, owner, repo, number, url, title, author, author_is_bot, to_me,
   teams, requested_at, waiting_hours, additions, deletions, changed_files, ci, labels, draft,
@@ -65,6 +67,28 @@ write comments that are posted only when I decide.
   `POST /reviews/queue:refresh`; `POST /reviews/{id}:snooze` `{until}` or
   `{until_new_commits: true}`; `POST /reviews/{id}:unsnooze`; `POST /reviews/{id}:move`
   `{before_id}` or `{after_id}`. Bad combinations and actions on a PR that left → 409.
+
+## Reviews page and dashboard (S5.2, docs/plans/M5-S5.2-queue-page.md)
+- **Reviews (⌘5)**: *Synced from GitHub 3 min ago* · *Refresh* · *Review next PR*; tabs All ·
+  Me · My teams with counts (filtered on the page); *Snoozed · n* opens the snoozed list
+  (when each wakes, *Unsnooze*). Table: drag handle and **Score** (hover or focus shows each
+  reason with its points; "Moved by you") · **Pull request** (title → GitHub in the browser,
+  `urgent` and Draft chips, repo #, "n stacked on it") · **Requested** (author; "You" or the
+  team) · **Size** · **Waiting** · **CI** · *Snooze* (For 1 hour · Until tomorrow · Until new
+  commits) and, on a moved row, *Back to score order*. Drafts in their own table below. The
+  AI review column arrives with S5.3; until S5.4 a PR opens on GitHub (S5.2-D2).
+- **Keys**: `j`/`k` (or ↓/↑) row, `Enter` open, `s` snooze menu, `⌥↑`/`⌥↓` move (also drag).
+- **States**: loading; empty "Nothing is waiting on your review."; GitHub signed out → the
+  reason, "Showing the queue from the last sync.", *Open Settings*; rate limited → "until
+  15:42".
+- **Dashboard**: **Review queue** widget (order 30; top 5: title, repo, waiting, size, who
+  asked, CI; "+N more"; "Nothing waiting on your review."); **Waiting for you** lists the top
+  3 ("Review · {title}", "{repo} · waiting 26 h") and "+N more reviews" → Reviews (S5.2-D3);
+  quick action **Review next PR** with no shortcut (S5.2-D1), disabled with "Nothing waiting
+  on your review" when the queue is empty. Quick actions may render their own button
+  (`QuickAction.component`) for that.
+
+![Reviews page, as built in S5.2](images/F4-reviews-page-s5.2.png)
 
 ## UI
 Queue (list) → Review workspace (split: files tree | diff with inline findings | right

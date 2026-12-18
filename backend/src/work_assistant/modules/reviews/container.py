@@ -1,5 +1,7 @@
 """This module's dependency container: wires its adapters to its ports."""
 
+from datetime import time
+
 from dependency_injector import containers, providers
 
 from work_assistant.modules.reviews.application.use_cases import (
@@ -46,4 +48,5 @@ class ReviewsContainer(containers.DeclarativeContainer):
         uow=unit_of_work.provider,
         clock=core.clock,
         queue=queue,
+        day_starts_at=providers.Callable(time.fromisoformat, core.config.provided["day_starts_at"]),
     )

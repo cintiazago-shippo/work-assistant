@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from types import TracebackType
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -151,7 +151,7 @@ def world() -> World:
         clock,
         SyncReviewsHandler(uow, source, clock, state),
         queue,
-        ActionsHandler(uow, clock, queue),
+        ActionsHandler(uow, clock, queue, time(4, 0)),
     )
 
 
@@ -307,3 +307,25 @@ async def test_refresh_during_a_running_sync_syncs_again(world: World) -> None:
     q = await refresh
     assert calls == 2
     assert [i.number for i in q.items] == [9]
+
+
+async def test_s5_2_snooze_until_tomorrow_and_back_to_score_order(world: World) -> None:
+    for n, hours in ((1, 30), (2, 20)):
+        world.source.put(n, hours_ago=hours)
+    await world.sync()
+    ids = {i.number: i.id for i in (await world.queue()).items}
+
+    await world.actions.snooze(Snooze(ids[1], until_tomorrow=True))
+    [sleeping] = (await world.queue.snoozed()).items
+    # NOW is Friday 15:00 in São Paulo; days start at 04:00
+    assert sleeping.snooze is not None
+    assert sleeping.snooze.until == datetime(2026, 12, 19, 4, 0, tzinfo=SP)
+    with pytest.raises(InvariantViolation):
+        await world.actions.snooze(Snooze(ids[2], until_tomorrow=True, until_new_commits=True))
+    await world.actions.unsnooze(ids[1])
+
+    q = await world.actions.move(Move(ids[2], before_id=ids[1]))
+    assert [i.number for i in q.items] == [2, 1]
+    q = await world.actions.unmove(ids[2])
+    assert [i.number for i in q.items] == [1, 2]
+    assert not q.items[1].moved

@@ -6111,7 +6111,7 @@
         "type": "object"
       },
       "SnoozeRequest": {
-        "description": "Until a time, or until new commits are pushed (one of the two).",
+        "description": "Until a time, until tomorrow (the next ``WA_DAY_STARTS_AT``) or until new commits are\npushed: one of the three.",
         "properties": {
           "until": {
             "anyOf": [
@@ -6128,6 +6128,11 @@
           "until_new_commits": {
             "default": false,
             "title": "Until New Commits",
+            "type": "boolean"
+          },
+          "until_tomorrow": {
+            "default": false,
+            "title": "Until Tomorrow",
             "type": "boolean"
           }
         },
@@ -11811,6 +11816,52 @@
           }
         },
         "summary": "Post Snooze",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}:unmove": {
+      "post": {
+        "description": "Back to score order.",
+        "operationId": "unmoveReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Unmove",
         "tags": ["reviews"]
       }
     },
