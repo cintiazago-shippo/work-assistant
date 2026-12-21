@@ -13,10 +13,12 @@ import {
   type Kind,
   type ParsedSource,
   type Severity,
+  type SourcePreview,
   type StatusFilter,
   useInvestigations,
   useOpenInvestigation,
   useParseSource,
+  usePreviewSource,
 } from './api'
 import { KIND_LABEL, SEVERITIES, SeverityChip, StatusPill, SYSTEM_LABEL } from './format'
 import { InvestigationPage } from './InvestigationPage'
@@ -227,35 +229,54 @@ function NewInvestigation({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const open = useOpenInvestigation()
   const parse = useParseSource()
+  const preview = usePreviewSource()
   const [link, setLink] = useState('')
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState<string | null>(null) // null: not typed yet
   const [kind, setKind] = useState<Kind | ''>('')
-  const [severity, setSeverity] = useState<Severity>('SEV3')
+  const [severity, setSeverity] = useState<Severity | ''>('')
   const [recognised, setRecognised] = useState<ParsedSource | null>(null)
+  const [found, setFound] = useState<SourcePreview | null>(null)
   const [linkError, setLinkError] = useState<string | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  const asked = useRef('')
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const onLink = (value: string) => {
     setLink(value)
     setRecognised(null)
+    setFound(null)
     setLinkError(null)
     window.clearTimeout(timer.current)
-    if (!value.trim()) return
+    const typed = value.trim()
+    asked.current = typed
+    if (!typed) return
     timer.current = window.setTimeout(() => {
-      parse.mutate(value.trim(), {
-        onSuccess: (p) => setRecognised(p),
+      parse.mutate(typed, {
+        onSuccess: (p) => {
+          setRecognised(p)
+          // The source's own title and severity, read with read-only tools (≤ 5 s).
+          preview.mutate(typed, {
+            onSuccess: (f) => asked.current === typed && setFound(f),
+          })
+        },
         onError: (e) => setLinkError(e instanceof Error ? e.message : String(e)),
       })
     }, 250)
   }
   const shownKind: Kind = kind || recognised?.kind || 'bug'
-  const ready = title.trim() !== '' && !linkError && (!link.trim() || recognised !== null)
+  const shownSeverity: Severity = severity || found?.severity || 'SEV3'
+  const shownTitle = title ?? found?.title ?? ''
+  const ready = !linkError && (link.trim() ? recognised !== null : shownTitle.trim() !== '')
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!ready) return
     open.mutate(
-      { source: link.trim() || null, title: title.trim(), kind: shownKind, severity },
+      {
+        source: link.trim() || null,
+        title: shownTitle.trim() || null,
+        kind: shownKind,
+        severity: shownSeverity,
+      },
       { onSuccess: (x) => void navigate(`/incidents/${x.id}`) },
     )
   }
@@ -282,6 +303,8 @@ function NewInvestigation({ onClose }: { onClose: () => void }) {
               {SYSTEM_LABEL[recognised.source.system]}
             </span>
             <span className="text-zinc-700 dark:text-zinc-300">{recognised.source.label}</span>
+            {preview.isPending && <span className="text-zinc-500">Reading it…</span>}
+            {found?.reason && <span className="text-zinc-500">· {found.reason}</span>}
           </p>
         )}
         {linkError && (
@@ -293,8 +316,9 @@ function NewInvestigation({ onClose }: { onClose: () => void }) {
           <label className="flex min-w-60 flex-[2] flex-col gap-1">
             <span className="font-medium">Title</span>
             <input
-              value={title}
+              value={shownTitle}
               maxLength={200}
+              placeholder={recognised ? `${recognised.source.label} (or the source's title)` : ''}
               onChange={(e) => setTitle(e.target.value)}
               className={FIELD}
             />
@@ -313,7 +337,7 @@ function NewInvestigation({ onClose }: { onClose: () => void }) {
           <label className="flex flex-1 flex-col gap-1">
             <span className="font-medium">Severity</span>
             <select
-              value={severity}
+              value={shownSeverity}
               onChange={(e) => setSeverity(e.target.value as Severity)}
               className={FIELD}
             >

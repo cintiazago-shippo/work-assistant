@@ -5,7 +5,7 @@ Secret values are write-only: requests may carry them, responses only carry thei
 
 from dataclasses import asdict
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, Field
@@ -19,6 +19,10 @@ from work_assistant.platform.integrations.application.github import (
     ConnectGitHubHandler,
     GitHubStatusHandler,
     GitHubStatusView,
+)
+from work_assistant.platform.integrations.application.incident_sources import (
+    IncidentSourcesHandler,
+    IncidentSourceView,
 )
 from work_assistant.platform.integrations.application.use_cases import (
     AddServer,
@@ -190,6 +194,40 @@ class AtlassianStatusResponse(BaseModel):
         )
 
 
+class IncidentToolResponse(BaseModel):
+    name: str
+    available: bool = Field(description="The server lists it")
+
+
+class IncidentSourceResponse(BaseModel):
+    system: Literal["newrelic", "incidentio", "slack"]
+    label: str
+    url: str
+    note: str
+    needs_client: bool = Field(description="Slack: your app's client ID and secret are needed")
+    tools: list[IncidentToolResponse] = Field(description="The tools Incidents calls")
+    server: McpServerResponse | None
+    redirect_uri: str | None = Field(description="Slack: the redirect URL to add to the app")
+
+    @staticmethod
+    def of(view: IncidentSourceView) -> "IncidentSourceResponse":
+        return IncidentSourceResponse(
+            system=view.system,
+            label=view.label,
+            url=view.url,
+            note=view.note,
+            needs_client=view.needs_client,
+            tools=[IncidentToolResponse(name=n, available=a) for n, a in view.tools],
+            server=McpServerResponse.of(view.server) if view.server else None,
+            redirect_uri=view.redirect_uri,
+        )
+
+
+class ConnectIncidentSourceRequest(BaseModel):
+    client_id: str | None = Field(default=None, max_length=200)
+    client_secret: str | None = Field(default=None, max_length=500)
+
+
 class SignInResponse(BaseModel):
     authorization_url: str | None = Field(
         description="Open in the default browser; null when the server needs no sign-in"
@@ -216,6 +254,7 @@ def build_router(
     connect_github: ConnectGitHubHandler,
     atlassian_status: AtlassianStatusHandler,
     connect_atlassian: ConnectAtlassianHandler,
+    incident_sources: IncidentSourcesHandler,
 ) -> APIRouter:
     router = APIRouter()
 
@@ -377,5 +416,30 @@ def build_router(
     async def post_connect_atlassian() -> AtlassianStatusResponse:
         """Add (or adopt) Atlassian's MCP server, read-only for runs (M2-D17); sign in next."""
         return AtlassianStatusResponse.of(await connect_atlassian())
+
+    @router.get(
+        "/incident-sources",
+        response_model=list[IncidentSourceResponse],
+        operation_id="listIncidentSources",
+    )
+    async def list_incident_sources() -> list[IncidentSourceResponse]:
+        """New Relic, incident.io and Slack: their read-only connections (S6.2)."""
+        return [IncidentSourceResponse.of(v) for v in await incident_sources.list()]
+
+    @router.post(
+        "/incident-sources/{system}:connect",
+        response_model=IncidentSourceResponse,
+        operation_id="connectIncidentSource",
+    )
+    async def post_connect_incident_source(
+        system: Literal["newrelic", "incidentio", "slack"], body: ConnectIncidentSourceRequest
+    ) -> IncidentSourceResponse:
+        """Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.
+        Slack takes your app's client ID and secret (the secret goes to the Keychain)."""
+        return IncidentSourceResponse.of(
+            await incident_sources.connect(
+                system, client_id=body.client_id, client_secret=body.client_secret
+            )
+        )
 
     return router

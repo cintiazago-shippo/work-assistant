@@ -19,10 +19,15 @@ from work_assistant.platform.integrations.application.ports import (
     GitHubRateLimited,
     GitHubReviewWriter,
     GitHubUser,
+    JiraComment,
     JiraFields,
     JiraGateway,
     JiraIssue,
     JiraNotConnected,
+    McpReader,
+    McpSourceUnavailable,
+    McpToolError,
+    McpToolRefused,
     PostedReview,
     PullRequest,
     PullRequestComment,
@@ -49,6 +54,7 @@ __all__ = [
     "GITHUB",
     "GITHUB_REVIEW_WRITER",
     "JIRA",
+    "MCP_READER",
     "MCP_SERVERS",
     "WEB",
     "ChangedFile",
@@ -64,11 +70,16 @@ __all__ = [
     "GitHubRateLimited",
     "GitHubReviewWriter",
     "GitHubUser",
+    "JiraComment",
     "JiraFields",
     "JiraGateway",
     "JiraIssue",
     "JiraNotConnected",
+    "McpReader",
     "McpServers",
+    "McpSourceUnavailable",
+    "McpToolError",
+    "McpToolRefused",
     "PostedReview",
     "PullRequest",
     "PullRequestComment",
@@ -104,6 +115,10 @@ MCP_SERVERS = FacadeKey[McpServers]("integrations.mcp_servers")
 
 #: Jira through Atlassian's MCP server and the app's sign-in (S2.7): an issue, my open ones.
 JIRA = FacadeKey[JiraGateway]("integrations.jira")
+
+#: Read-only calls to an incident source's MCP server — New Relic, incident.io, Slack (S6.2,
+#: INC-NFR-02): only tools that read are called.
+MCP_READER = FacadeKey[McpReader]("integrations.mcp_reader")
 
 #: GitHub's REST API with the gh login (S2.6): who I am, PRs, my review requests, checks.
 GITHUB = FacadeKey[GitHubGateway]("integrations.github")

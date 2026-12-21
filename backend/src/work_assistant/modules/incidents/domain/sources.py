@@ -5,11 +5,13 @@ A pasted link or key becomes a ``SourceRef``: Jira, New Relic, incident.io or Sl
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.parse import parse_qs, unquote, urlparse
 
 from work_assistant.shared_kernel.domain.errors import InvalidValue
 
 SYSTEMS = ("jira", "newrelic", "incidentio", "slack")
+STATES = ("pending", "collecting", "collected", "failed", "not_connected")
 NOT_A_SOURCE = "Not a Jira key or a New Relic, incident.io or Slack link"
 
 _JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9_]{1,19}-[1-9]\d{0,7}$")
@@ -30,6 +32,17 @@ class SourceRef:
     label: str
     #: For New Relic: ``entity``, ``error``, ``issue`` or ``alert``; else empty.
     detail: str = ""
+    #: Collection (S6.2): ``pending``, ``collecting``, ``collected``, ``failed``,
+    #: ``not_connected``.
+    state: str = "pending"
+    reason: str | None = None
+    collected_at: datetime | None = None
+    took_ms: int | None = None
+
+    @property
+    def ref(self) -> str:
+        """``system:key``: what its signals point back to."""
+        return f"{self.system}:{self.key}"
 
     @property
     def alerting(self) -> bool:

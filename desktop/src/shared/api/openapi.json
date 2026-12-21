@@ -990,6 +990,24 @@
         "title": "CoachResponse",
         "type": "object"
       },
+      "CollectRequest": {
+        "properties": {
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One source (system:key); all if null",
+            "title": "Ref"
+          }
+        },
+        "title": "CollectRequest",
+        "type": "object"
+      },
       "CommitResponse": {
         "properties": {
           "sha": {
@@ -1009,6 +1027,36 @@
         "enum": ["low", "medium", "high", "very_high"],
         "title": "ComplexityLevel",
         "type": "string"
+      },
+      "ConnectIncidentSourceRequest": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret"
+          }
+        },
+        "title": "ConnectIncidentSourceRequest",
+        "type": "object"
       },
       "ContextDocResponse": {
         "properties": {
@@ -1878,6 +1926,48 @@
         },
         "required": ["steps"],
         "title": "EditPlanRequest",
+        "type": "object"
+      },
+      "EditSignalRequest": {
+        "properties": {
+          "body_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Md"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "EditSignalRequest",
         "type": "object"
       },
       "EditTaskRequest": {
@@ -4692,6 +4782,90 @@
         "title": "ImportServersRequest",
         "type": "object"
       },
+      "IncidentSourceResponse": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needs_client": {
+            "description": "Slack: your app's client ID and secret are needed",
+            "title": "Needs Client",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Slack: the redirect URL to add to the app",
+            "title": "Redirect Uri"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpServerResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "system": {
+            "enum": ["newrelic", "incidentio", "slack"],
+            "title": "System",
+            "type": "string"
+          },
+          "tools": {
+            "description": "The tools Incidents calls",
+            "items": {
+              "$ref": "#/components/schemas/IncidentToolResponse"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "label",
+          "url",
+          "note",
+          "needs_client",
+          "tools",
+          "server",
+          "redirect_uri"
+        ],
+        "title": "IncidentSourceResponse",
+        "type": "object"
+      },
+      "IncidentToolResponse": {
+        "properties": {
+          "available": {
+            "description": "The server lists it",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["name", "available"],
+        "title": "IncidentToolResponse",
+        "type": "object"
+      },
       "InvestigationListResponse": {
         "properties": {
           "items": {
@@ -5394,6 +5568,42 @@
         },
         "required": ["title"],
         "title": "NewGoalRequest",
+        "type": "object"
+      },
+      "NewSignalRequest": {
+        "properties": {
+          "body_md": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Body Md",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["note", "stack_trace", "log_query", "metric", "slack_thread", "link"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": ["kind", "title"],
+        "title": "NewSignalRequest",
         "type": "object"
       },
       "OpenInvestigationRequest": {
@@ -7156,6 +7366,130 @@
         "title": "SignInResponse",
         "type": "object"
       },
+      "SignalResponse": {
+        "properties": {
+          "added_by": {
+            "enum": ["app", "me"],
+            "title": "Added By",
+            "type": "string"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it happened, if known",
+            "title": "At"
+          },
+          "body_md": {
+            "title": "Body Md",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "description": "Chart points, deployments, error groups\u2026",
+            "title": "Data",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ticket",
+              "comments",
+              "pull_requests",
+              "entity",
+              "error_rate",
+              "errors",
+              "deployments",
+              "issue",
+              "incident",
+              "slack_thread",
+              "note",
+              "stack_trace",
+              "log_query",
+              "metric",
+              "link"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "system:key of its source; null for yours",
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "title",
+          "body_md",
+          "data",
+          "url",
+          "at",
+          "added_by",
+          "created_at"
+        ],
+        "title": "SignalResponse",
+        "type": "object"
+      },
+      "SignalsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SignalResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceResponse"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": ["items", "sources"],
+        "title": "SignalsResponse",
+        "type": "object"
+      },
       "SnoozeRequest": {
         "description": "Until a time, until tomorrow (the next ``WA_DAY_STARTS_AT``) or until new commits are\npushed: one of the three.",
         "properties": {
@@ -7227,8 +7561,71 @@
         "title": "SourceKind",
         "type": "string"
       },
+      "SourcePreviewResponse": {
+        "properties": {
+          "kind": {
+            "enum": ["incident", "bug"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the source couldn't be read",
+            "title": "Reason"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": ["SEV1", "SEV2", "SEV3", "SEV4"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceResponse"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's title, if it answered in time",
+            "title": "Title"
+          }
+        },
+        "required": ["source", "kind", "title", "severity", "reason"],
+        "title": "SourcePreviewResponse",
+        "type": "object"
+      },
       "SourceResponse": {
         "properties": {
+          "collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected At"
+          },
           "detail": {
             "title": "Detail",
             "type": "string"
@@ -7241,6 +7638,24 @@
             "title": "Label",
             "type": "string"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed or isn't connected",
+            "title": "Reason"
+          },
+          "state": {
+            "description": "Reading it (S6.2)",
+            "enum": ["pending", "collecting", "collected", "failed", "not_connected"],
+            "title": "State",
+            "type": "string"
+          },
           "system": {
             "enum": ["jira", "newrelic", "incidentio", "slack"],
             "title": "System",
@@ -7251,7 +7666,7 @@
             "type": "string"
           }
         },
-        "required": ["system", "key", "url", "label", "detail"],
+        "required": ["system", "key", "url", "label", "detail", "state", "reason", "collected_at"],
         "title": "SourceResponse",
         "type": "object"
       },
@@ -10986,6 +11401,51 @@
         "tags": ["incidents"]
       }
     },
+    "/api/v1/incidents/sources:preview": {
+      "post": {
+        "description": "What a pasted link is, with the source's title and severity when it answers\nwithin 5 s (read-only).",
+        "operationId": "previewIncidentSource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Preview Source",
+        "tags": ["incidents"]
+      }
+    },
     "/api/v1/incidents/{item_id}": {
       "get": {
         "operationId": "getInvestigation",
@@ -11102,6 +11562,213 @@
         "tags": ["incidents"]
       }
     },
+    "/api/v1/incidents/{item_id}/signals": {
+      "get": {
+        "operationId": "listSignals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Signals",
+        "tags": ["incidents"]
+      },
+      "post": {
+        "operationId": "addSignal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSignalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Add Signal",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}/signals/{signal_id}": {
+      "delete": {
+        "operationId": "removeSignal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_id",
+            "required": true,
+            "schema": {
+              "title": "Signal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Remove Signal",
+        "tags": ["incidents"]
+      },
+      "patch": {
+        "operationId": "editSignal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signal_id",
+            "required": true,
+            "schema": {
+              "title": "Signal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditSignalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Edit Signal",
+        "tags": ["incidents"]
+      }
+    },
     "/api/v1/incidents/{item_id}/sources": {
       "post": {
         "operationId": "addInvestigationSource",
@@ -11208,6 +11875,60 @@
           }
         },
         "summary": "Remove Source",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}/sources:collect": {
+      "post": {
+        "description": "Read the sources again (or one), in the background; the app's signals of each are\nreplaced, yours stay.",
+        "operationId": "collectSources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Collect",
         "tags": ["incidents"]
       }
     },
@@ -11348,6 +12069,102 @@
           }
         },
         "summary": "Post Connect Github",
+        "tags": ["integrations"]
+      }
+    },
+    "/api/v1/integrations/incident-sources": {
+      "get": {
+        "description": "New Relic, incident.io and Slack: their read-only connections (S6.2).",
+        "operationId": "listIncidentSources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentSourceResponse"
+                  },
+                  "title": "Response Listincidentsources",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Incident Sources",
+        "tags": ["integrations"]
+      }
+    },
+    "/api/v1/integrations/incident-sources/{system}:connect": {
+      "post": {
+        "description": "Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.\nSlack takes your app's client ID and secret (the secret goes to the Keychain).",
+        "operationId": "connectIncidentSource",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "system",
+            "required": true,
+            "schema": {
+              "enum": ["newrelic", "incidentio", "slack"],
+              "title": "System",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectIncidentSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentSourceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Connect Incident Source",
         "tags": ["integrations"]
       }
     },

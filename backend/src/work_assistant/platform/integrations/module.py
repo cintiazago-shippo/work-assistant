@@ -13,6 +13,7 @@ from work_assistant.platform.integrations.api import (
     GITHUB,
     GITHUB_REVIEW_WRITER,
     JIRA,
+    MCP_READER,
     MCP_SERVERS,
     WEB,
 )
@@ -59,6 +60,7 @@ class IntegrationsModule(Module[IntegrationsContainer]):
                 connect_github=container.connect_github(),
                 atlassian_status=container.atlassian_status(),
                 connect_atlassian=container.connect_atlassian(),
+                incident_sources=container.incident_sources(),
             ),
             build_proxy_router(container.proxy()),
         ]
@@ -76,6 +78,7 @@ class IntegrationsModule(Module[IntegrationsContainer]):
             GITHUB: container.github(),
             GITHUB_REVIEW_WRITER: container.github_review_writer(),
             JIRA: container.jira(),
+            MCP_READER: container.mcp_reader(),
             CONFLUENCE: container.jira(),  # the same Atlassian service reads pages
             WEB: container.web_pages(),
         }

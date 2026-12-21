@@ -1,10 +1,28 @@
-/** A small in-memory stand-in for the incidents API (S6.1 page tests). */
-import type { Investigation, Source } from '@/modules/incidents/api'
+/** A small in-memory stand-in for the incidents API (S6.1, S6.2 page tests). */
+import type { Investigation, Signal, Source, SourcePreview } from '@/modules/incidents/api'
 
 import { json } from './fakeReviews'
 
 const problem = (status: number, detail: string, code: string) =>
   json({ type: 'about:blank', title: detail, status, detail, code }, status)
+
+const PENDING = { state: 'pending', reason: null, collected_at: null } as const
+
+export function signal(n: number, over: Partial<Signal> = {}): Signal {
+  return {
+    id: `s${n}`,
+    kind: 'note',
+    title: `Signal ${n}`,
+    body_md: '',
+    url: null,
+    at: null,
+    source: null,
+    added_by: 'me',
+    data: {},
+    created_at: '2026-12-21T13:52:00Z',
+    ...over,
+  }
+}
 
 export function parseLink(link: string): { source: Source; kind: 'incident' | 'bug' } | null {
   const io = /app\.incident\.io\/[^/]+\/incidents\/(\w+)/.exec(link)
@@ -16,6 +34,7 @@ export function parseLink(link: string): { source: Source; kind: 'incident' | 'b
         url: link,
         label: `incident.io ${io[1]}`,
         detail: '',
+        ...PENDING,
       },
       kind: 'incident',
     }
@@ -23,7 +42,7 @@ export function parseLink(link: string): { source: Source; kind: 'incident' | 'b
   const jira = /^([A-Z][A-Z0-9]+-\d+)$/.exec(link)
   if (jira?.[1]) {
     return {
-      source: { system: 'jira', key: jira[1], url: '', label: jira[1], detail: '' },
+      source: { system: 'jira', key: jira[1], url: '', label: jira[1], detail: '', ...PENDING },
       kind: 'bug',
     }
   }
@@ -60,7 +79,13 @@ export interface Call {
 }
 
 export function fakeIncidents(initial: Investigation[] = []) {
-  const state = { items: [...initial], calls: [] as Call[] }
+  const state = {
+    items: [...initial],
+    calls: [] as Call[],
+    signals: {} as Record<string, Signal[]>,
+    /** What the preview answers, by link. */
+    previews: {} as Record<string, Partial<SourcePreview>>,
+  }
   const fetch = async (request: Request): Promise<Response | null> => {
     const url = new URL(request.url)
     const path = url.pathname
@@ -76,6 +101,37 @@ export function fakeIncidents(initial: Investigation[] = []) {
         ? json(parsed)
         : problem(422, 'Not a Jira key or a New Relic, incident.io or Slack link', 'INVALID_VALUE')
     }
+    if (path === '/api/v1/incidents/sources:preview') {
+      const link = String(body?.link ?? '')
+      const parsed = parseLink(link)
+      if (!parsed) return problem(422, 'Not a link', 'INVALID_VALUE')
+      return json({ ...parsed, title: null, severity: null, reason: null, ...state.previews[link] })
+    }
+    const sig = /^\/api\/v1\/incidents\/([^/]+)\/(signals|sources:collect)(?:\/([^/]+))?$/.exec(
+      path,
+    )
+    if (sig) {
+      const owner = state.items.find((x) => x.id === sig[1])
+      if (!owner) return problem(404, 'not found', 'NOT_FOUND')
+      const list = (state.signals[owner.id] ??= [])
+      if (sig[2] === 'sources:collect') return json(null, 202)
+      if (request.method === 'POST') {
+        const added = signal(list.length + 100, { ...(body as Partial<Signal>), added_by: 'me' })
+        list.push(added)
+        return json(added, 201)
+      }
+      if (request.method === 'PATCH') {
+        const found = list.find((x) => x.id === sig[3])
+        if (!found) return problem(404, 'not found', 'NOT_FOUND')
+        Object.assign(found, body)
+        return json(found)
+      }
+      if (request.method === 'DELETE') {
+        state.signals[owner.id] = list.filter((x) => x.id !== sig[3])
+        return new Response(null, { status: 204 })
+      }
+      return json({ items: list, sources: owner.sources })
+    }
     if (path === '/api/v1/incidents' && request.method === 'GET') {
       const kind = url.searchParams.get('kind')
       const status = url.searchParams.get('status') ?? 'not_closed'
@@ -88,10 +144,15 @@ export function fakeIncidents(initial: Investigation[] = []) {
       return json({ items })
     }
     if (path === '/api/v1/incidents' && request.method === 'POST') {
-      const b = body as { source: string | null; title: string; kind: string; severity: string }
+      const b = body as {
+        source: string | null
+        title: string | null
+        kind: string
+        severity: string
+      }
       const parsed = b.source ? parseLink(b.source) : null
       const item = investigation(state.items.length + 1, {
-        title: b.title,
+        title: b.title ?? parsed?.source.label ?? '',
         kind: (b.kind as Investigation['kind']) ?? parsed?.kind ?? 'bug',
         severity: (b.severity as Investigation['severity']) ?? 'SEV3',
         sources: parsed ? [parsed.source] : [],

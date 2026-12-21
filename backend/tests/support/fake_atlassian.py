@@ -191,6 +191,23 @@ def atlassian_tools(state: FakeOAuthState) -> MCPServer:
             raise ToolError(f"Issue does not exist or you do not have permission: {issueIdOrKey}")
         return json.dumps({"data": CET_88})
 
+    @mcp.tool(name="listJiraIssueComments")
+    def list_comments(
+        cloudId: str,  # noqa: N803
+        issueIdOrKey: str,  # noqa: N803
+        maxResults: int = 20,  # noqa: N803
+        orderBy: str = "-created",  # noqa: N803
+        responseContentFormat: str = "markdown",  # noqa: N803
+    ) -> str:
+        """An issue's comments (S6.2)."""
+        CALLS.append(("listJiraIssueComments", {"issueIdOrKey": issueIdOrKey}))
+        comments = (
+            [{"author": {"displayName": "Ana Souza"}, "body": "Seen since the 10:35 deploy.",
+              "created": "2026-12-21T10:50:00.000+0000"}]
+            if issueIdOrKey == "CET-88" else []
+        )  # fmt: skip
+        return json.dumps({"data": {"comments": comments}})
+
     @mcp.tool(name="searchJiraIssuesUsingJql")
     def search(
         cloudId: str,  # noqa: N803

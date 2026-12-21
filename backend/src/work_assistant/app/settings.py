@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     github_api_url: str = "https://api.github.com"
     #: Atlassian's remote MCP server (S2.7); read-only for runs (M2-D17).
     atlassian_mcp_url: str = "https://mcp.atlassian.com/v2/mcp"
+    #: The incident sources' MCP servers (S6.2): change one for another region, a proxy or a
+    #: test server. Settings → Integrations → Incident sources connects to these.
+    newrelic_mcp_url: str = "https://mcp.newrelic.com/mcp/"
+    incidentio_mcp_url: str = "https://mcp.incident.io/mcp"
+    slack_mcp_url: str = "https://mcp.slack.com/mcp"
     #: GitHub's hosted MCP server, read-only for runs (M2-D16).
     github_mcp_url: str = "https://api.githubcopilot.com/mcp/readonly"
     #: Agent runs at the same time; more wait in the queue (specs/04 §4).

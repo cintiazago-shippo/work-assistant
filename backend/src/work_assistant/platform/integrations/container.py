@@ -15,6 +15,10 @@ from work_assistant.platform.integrations.application.github import (
     GitHubConfig,
     GitHubStatusHandler,
 )
+from work_assistant.platform.integrations.application.incident_sources import (
+    IncidentSourcesHandler,
+    McpReaderService,
+)
 from work_assistant.platform.integrations.application.use_cases import (
     AddServerHandler,
     CancelSignInHandler,
@@ -130,11 +134,28 @@ class IntegrationsContainer(containers.DeclarativeContainer):
     atlassian_status = providers.Factory(AtlassianStatusHandler, **_atlassian_deps)
     connect_atlassian = providers.Factory(ConnectAtlassianHandler, **_atlassian_deps)
     web_pages = providers.Singleton(HttpWebPages)
+    tool_caller = providers.Singleton(OAuthMcpToolCaller)
     jira = providers.Singleton(
         JiraService,
         uow=unit_of_work.provider,
-        caller=providers.Singleton(OAuthMcpToolCaller),
+        caller=tool_caller,
         config=atlassian_config,
+    )
+    incident_source_urls = providers.Dict(
+        newrelic=core.config.provided["newrelic_mcp_url"],
+        incidentio=core.config.provided["incidentio_mcp_url"],
+        slack=core.config.provided["slack_mcp_url"],
+    )
+    incident_sources = providers.Factory(
+        IncidentSourcesHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        checks=checks,
+        tokens=tokens,
+        urls=incident_source_urls,
+    )
+    mcp_reader = providers.Singleton(
+        McpReaderService, uow=unit_of_work.provider, caller=tool_caller, urls=incident_source_urls
     )
     github_status = providers.Factory(GitHubStatusHandler, **_github_deps)
     connect_github = providers.Factory(ConnectGitHubHandler, **_github_deps)

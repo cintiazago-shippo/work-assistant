@@ -25,3 +25,21 @@ investigations = Table(
     Column("version", Integer, nullable=False),
     Index("ix_incidents_investigations_updated_at", "updated_at"),
 )
+
+signals = Table(
+    "signals",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("investigation_id", UUID(as_uuid=True), nullable=False, index=True),
+    Column("source", String(300), nullable=True),
+    Column("kind", String(30), nullable=False),
+    Column("title", String(200), nullable=False),
+    Column("body_md", Text, nullable=False, server_default=""),
+    Column("data", JSONB, nullable=False, server_default="{}"),
+    Column("url", Text, nullable=True),
+    Column("at", DateTime(timezone=True), nullable=True),
+    Column("added_by", String(8), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("version", Integer, nullable=False),
+)

@@ -4,11 +4,11 @@ An investigation of a production incident or a bug: what it is, how bad, where i
 where its signals come from. Signals, hypotheses and the timeline arrive in S6.2 to S6.3.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import ClassVar
 
-from work_assistant.modules.incidents.domain.sources import SourceRef
+from work_assistant.modules.incidents.domain.sources import STATES, SourceRef
 from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
@@ -193,6 +193,37 @@ class Investigation(AggregateRoot[InvestigationId]):
             raise InvariantViolation(f"an investigation has at most {MAX_SOURCES} sources")
         self.sources = (*self.sources, source)
         self._changed(at)
+
+    def source_state(
+        self,
+        ref: str,
+        state: str,
+        *,
+        at: datetime,
+        reason: str | None = None,
+        took_ms: int | None = None,
+    ) -> None:
+        """Where reading a source stands (S6.2); a source removed meanwhile is ignored."""
+        if state not in STATES:
+            raise InvalidValue(f"unknown source state {state}")
+        changed = False
+        sources = []
+        for old in self.sources:
+            s = old
+            if s.ref == ref:
+                done = state not in ("pending", "collecting")
+                s = replace(
+                    s,
+                    state=state,
+                    reason=reason,
+                    collected_at=at if done else s.collected_at,
+                    took_ms=took_ms if done else s.took_ms,
+                )
+                changed = True
+            sources.append(s)
+        if changed:
+            self.sources = tuple(sources)
+            self._changed(at)
 
     def remove_source(self, index: int, *, at: datetime) -> None:
         if not 0 <= index < len(self.sources):

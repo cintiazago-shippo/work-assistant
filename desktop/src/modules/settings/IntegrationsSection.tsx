@@ -8,6 +8,7 @@ import { StatusDot, type Tone } from '@/shared/ui/StatusDot'
 import { AppMcpCard } from './AppMcpCard'
 import { AtlassianCard } from './AtlassianCard'
 import { GitHubCard } from './GitHubCard'
+import { IncidentSourcesGroup } from './IncidentSourcesGroup'
 import { ImportPanel } from './ImportPanel'
 import {
   type McpServer,
@@ -174,6 +175,7 @@ export function IntegrationsSection() {
       <GitHubCard />
       <AtlassianCard />
       <AppMcpCard />
+      <IncidentSourcesGroup />
       {panel.kind === 'import' && <ImportPanel onDone={close} />}
       {panel.kind === 'add' && <ServerForm onDone={close} />}
       {editing && <ServerForm key={editing.id} server={editing} onDone={close} />}

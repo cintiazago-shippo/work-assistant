@@ -151,6 +151,16 @@ class OAuthTokens(Protocol):
         """Delete everything stored for the connection's sign-in."""
         ...
 
+    async def set_client_secret(self, connection_id: ConnectionId, secret: str) -> None:
+        """A pre-registered client's secret, for servers without dynamic registration (S6.2:
+        Slack). Kept in the Keychain with the sign-in; used for the token exchange."""
+        ...
+
+    async def redirect_uri(self, connection_id: ConnectionId) -> str:
+        """The loopback redirect URI sign-in will use (chosen now and kept), to register in a
+        server's own app settings (Slack)."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class ProxyUpstream:
@@ -461,9 +471,61 @@ class McpToolError(Exception):
 
 
 class McpToolCaller(Protocol):
-    async def call(self, target: OAuthTarget, tool: str, arguments: Mapping[str, object]) -> object:
-        """Call a tool with the stored sign-in and return its JSON result. Raises
-        ``McpToolError`` (tool error), ``JiraNotConnected`` (needs sign-in / unreachable)."""
+    async def call(
+        self,
+        target: OAuthTarget,
+        tool: str,
+        arguments: Mapping[str, object],
+        *,
+        service: str = "Atlassian",
+        aliases: Mapping[str, Sequence[str]] | None = None,
+        text_ok: bool = False,
+    ) -> object:
+        """Call a tool with the stored sign-in and return its JSON result (or, with
+        ``text_ok``, ``{"text": …}`` when it answers plain text). ``aliases`` renames an
+        argument to the first of its other names that the tool's input schema has (S6.2).
+        Raises ``McpToolError`` (tool error or no such tool), ``JiraNotConnected`` (needs
+        sign-in / unreachable; the message names ``service``)."""
+        ...
+
+
+# ----------------------------------------------------------------------------- MCP reader (S6.2)
+
+
+class McpSourceUnavailable(InvariantViolation):
+    """The source's server isn't connected, needs sign-in, or can't be reached."""
+
+    code = "SOURCE_UNAVAILABLE"
+
+    def __init__(self, message: str, *, not_connected: bool = False) -> None:
+        super().__init__(message)
+        self.not_connected = not_connected
+
+
+class McpToolRefused(InvariantViolation):
+    """The tool isn't one that reads (INC-NFR-02), or the server doesn't have it."""
+
+    code = "TOOL_REFUSED"
+
+
+class McpReader(Protocol):
+    """Read-only calls to an incident source's MCP server (S6.2, INC-NFR-02): New Relic,
+    incident.io, Slack. Only tools that read (``readOnlyHint`` or the app's list) are called."""
+
+    async def read(
+        self,
+        system: str,
+        tool: str,
+        arguments: Mapping[str, object],
+        *,
+        aliases: Mapping[str, Sequence[str]] | None = None,
+    ) -> object:
+        """The tool's JSON answer (or ``{"text": …}``). Raises ``McpSourceUnavailable``,
+        ``McpToolRefused``, ``McpToolError``."""
+        ...
+
+    async def connected(self, system: str) -> bool:
+        """A server for the system is connected, enabled and signed in."""
         ...
 
 
@@ -537,8 +599,20 @@ class WebPages(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class JiraComment:
+    author: str
+    body_md: str
+    created_at: datetime | None
+
+
 class JiraGateway(Protocol):
     """Jira through Atlassian's MCP server and the app's sign-in (S2.7)."""
+
+    async def comments(self, key: str, *, limit: int = 20) -> list[JiraComment]:
+        """The latest comments, newest first (``listJiraIssueComments``, read-only; S6.2).
+        Raises ``NotFound`` or ``JiraNotConnected``."""
+        ...
 
     async def issue(self, key: str) -> JiraIssue:
         """Raises ``NotFound`` or ``JiraNotConnected``."""

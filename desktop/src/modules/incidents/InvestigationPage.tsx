@@ -16,13 +16,14 @@ import {
   useEditInvestigation,
   useInvestigation,
   useRemoveSource,
+  useSignals,
 } from './api'
 import { KIND_LABEL, SEVERITIES, SeverityChip, STATUS_LABEL, SYSTEM_LABEL } from './format'
 import { FIELD } from './IncidentsPage'
+import { SignalsTab } from './SignalsTab'
 
 type TabId = 'overview' | 'signals' | 'hypotheses' | 'timeline' | 'agents'
-const EMPTY: Record<Exclude<TabId, 'overview'>, string> = {
-  signals: 'Signals appear here once the app reads the sources.',
+const EMPTY: Record<Exclude<TabId, 'overview' | 'signals'>, string> = {
   hypotheses: 'Hypotheses appear here once the investigator has run.',
   timeline: 'The timeline appears here once there are signals and notes.',
   agents: 'Agent runs for this investigation appear here.',
@@ -30,7 +31,7 @@ const EMPTY: Record<Exclude<TabId, 'overview'>, string> = {
 /** The status menu offers these; resolving comes with its root cause (S6.4). */
 const MOVES: Status[] = ['open', 'investigating', 'mitigated']
 
-/** An investigation (F2, design S6.0): header and tabs; Overview in S6.1. */
+/** An investigation (F2, design S6.0): header and tabs; Overview (S6.1), Signals (S6.2). */
 export function InvestigationPage() {
   const { investigationId = '' } = useParams()
   const query = useInvestigation(investigationId)
@@ -52,6 +53,7 @@ function Detail({ item }: { item: Investigation }) {
   const [tab, setTab] = useState<TabId>('overview')
   const edit = useEditInvestigation(item)
   const save = (body: InvestigationEdit) => edit.mutate(body)
+  const signals = useSignals(item.id)
 
   return (
     <div className="flex flex-col">
@@ -123,7 +125,7 @@ function Detail({ item }: { item: Investigation }) {
           onChange={setTab}
           tabs={[
             { id: 'overview', label: 'Overview' },
-            { id: 'signals', label: 'Signals' },
+            { id: 'signals', label: 'Signals', badge: signals.data?.items.length || undefined },
             { id: 'hypotheses', label: 'Hypotheses' },
             { id: 'timeline', label: 'Timeline' },
             { id: 'agents', label: 'Agents' },
@@ -131,6 +133,8 @@ function Detail({ item }: { item: Investigation }) {
         >
           {tab === 'overview' ? (
             <Overview key={item.id} item={item} save={save} />
+          ) : tab === 'signals' ? (
+            <SignalsTab item={item} />
           ) : (
             <p className="py-10 text-center text-zinc-500">{EMPTY[tab]}</p>
           )}

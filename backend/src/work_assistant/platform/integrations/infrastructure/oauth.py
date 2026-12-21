@@ -12,6 +12,7 @@ refreshing; restoring them is what this module adds.
 import asyncio
 import contextlib
 import json
+import socket
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
@@ -138,10 +139,17 @@ class KeychainOAuthStore:
         await self._update(redirect_port=port)
 
     async def forget_client(self) -> None:
-        """A new redirect port needs a new registration."""
+        """A new redirect port needs a new registration (a stored client secret stays)."""
         data = await self._load()
         data.pop("client", None)
         await self._save(data)
+
+    async def client_secret(self) -> str | None:
+        secret = (await self._load()).get("client_secret")
+        return secret if isinstance(secret, str) and secret else None
+
+    async def set_client_secret(self, secret: str) -> None:
+        await self._update(client_secret=secret)
 
     async def restore(self, context: Any) -> None:
         """Put back the token expiry and the server metadata the SDK only keeps in memory."""
@@ -191,6 +199,25 @@ class KeychainOAuthTokens:
 
     async def delete(self, connection_id: ConnectionId) -> None:
         await KeychainOAuthStore(connection_id).delete()
+
+    async def set_client_secret(self, connection_id: ConnectionId, secret: str) -> None:
+        store = KeychainOAuthStore(connection_id)
+        await store.forget_client()
+        await store.set_client_secret(secret)
+
+    async def redirect_uri(self, connection_id: ConnectionId) -> str:
+        store = KeychainOAuthStore(connection_id)
+        port = await store.redirect_port()
+        if port is None:
+            port = _free_loopback_port()
+            await store.set_redirect_port(port)
+        return f"http://127.0.0.1:{port}/callback"
+
+
+def _free_loopback_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 # ----------------------------------------------------------------------------- provider
@@ -457,11 +484,13 @@ class SdkOAuthSignIn:
             client = None
         await store.set_redirect_port(port)
         if client is None and target.client_id:
+            secret = await store.client_secret()
             await store.set_client_info(
                 OAuthClientInformationFull(
                     client_id=target.client_id,
+                    client_secret=secret,
                     redirect_uris=[redirect_uri],
-                    token_endpoint_auth_method=PUBLIC_CLIENT,
+                    token_endpoint_auth_method="client_secret_post" if secret else PUBLIC_CLIENT,
                     grant_types=["authorization_code", "refresh_token"],
                 )
             )

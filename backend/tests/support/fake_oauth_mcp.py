@@ -8,6 +8,7 @@ client that follows the redirect). Runs in a thread with uvicorn on a free port.
 
 import base64
 import hashlib
+import json
 import secrets
 import socket
 import threading
@@ -66,6 +67,78 @@ def new_relic_tools() -> MCPServer:
     @mcp.tool()
     def create_alert(name: str) -> str:
         """Create an alert."""
+        return f"created {name}"
+
+    return mcp
+
+
+#: The entity in the e2e's New Relic link (account 1234567, APM application 987654).
+ENTITY_GUID = base64.b64encode(b"1234567|APM|APPLICATION|987654").decode().rstrip("=")
+
+
+def new_relic_incident_tools(_state: FakeOAuthState | None = None) -> MCPServer:
+    """The read-only tools Incidents calls (S6.2), named like New Relic's, with camelCase
+    arguments so the app's argument renaming is exercised; plus one write tool it must skip."""
+    mcp = MCPServer("fake-newrelic")
+    ro = ToolAnnotations(readOnlyHint=True)
+
+    def known(guid: str) -> None:
+        if guid != ENTITY_GUID:
+            raise ValueError(f"no entity {guid}")
+
+    @mcp.tool(annotations=ro)
+    def get_entity(entityGuid: str) -> str:  # noqa: N803
+        """An entity."""
+        known(entityGuid)
+        return json.dumps(
+            {"entities": [{"name": "label-service", "entityType": "APPLICATION",
+                           "accountId": 1234567, "reporting": True}]}
+        )  # fmt: skip
+
+    @mcp.tool(annotations=ro)
+    def execute_nrql_query(nrql: str, accountId: int) -> str:  # noqa: N803
+        """Run NRQL."""
+        now = int(time.time()) // 1800 * 1800
+        rates = [0.2] * 40 + [0.4, 1.8, 3.1, 2.9, 2.6, 2.4, 2.2, 2.1]
+        start = now - 1800 * len(rates)
+        rows = [
+            {"beginTimeSeconds": start + i * 1800, "endTimeSeconds": start + (i + 1) * 1800,
+             "Error rate": rate}
+            for i, rate in enumerate(rates)
+        ]  # fmt: skip
+        return json.dumps({"results": rows})
+
+    @mcp.tool(annotations=ro)
+    def list_entity_error_groups(entityGuid: str) -> str:  # noqa: N803
+        """Error groups."""
+        known(entityGuid)
+        return json.dumps(
+            {"errorGroups": [{"name": "TimeoutError: rating timed out", "count": 1284},
+                             {"name": "KeyError: 'rate_id'", "count": 37}]}
+        )  # fmt: skip
+
+    @mcp.tool(annotations=ro)
+    def search_errors(entityGuid: str, limit: int = 10) -> str:  # noqa: N803
+        """Errors with stack traces."""
+        known(entityGuid)
+        return json.dumps(
+            {"results": [{"error.message": "rating timed out after 4000 ms",
+                          "error.stack": "at purchase_label (labels/purchase.py:212)"}]}
+        )  # fmt: skip
+
+    @mcp.tool(annotations=ro)
+    def list_change_events(entityGuid: str) -> str:  # noqa: N803
+        """Deployments."""
+        known(entityGuid)
+        at = (int(time.time()) - 3 * 3600) * 1000
+        return json.dumps(
+            {"events": [{"timestamp": at, "description": "#402 Simplify purchase retries",
+                         "commit": "a1c9e07", "user": "ana"}]}
+        )  # fmt: skip
+
+    @mcp.tool()
+    def create_alert(name: str) -> str:
+        """Create an alert (a write: Incidents never calls it)."""
         return f"created {name}"
 
     return mcp
@@ -226,6 +299,7 @@ if __name__ == "__main__":  # for the desktop e2e: prints its address, serves un
     import contextlib
     import sys
 
-    with running_fake_oauth_mcp() as running, contextlib.suppress(KeyboardInterrupt):
+    tools = new_relic_incident_tools if "--incidents" in sys.argv else None
+    with running_fake_oauth_mcp(tools) as running, contextlib.suppress(KeyboardInterrupt):
         print(running.base_url, flush=True)
         sys.stdin.read()  # until the parent closes our stdin (or kills us)

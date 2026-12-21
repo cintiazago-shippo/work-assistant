@@ -341,6 +341,24 @@ user can import existing config.
   `2026-12-11T08:10-0800` are parsed with their offset; issue URL = `<site>/browse/<key>`.
   Errors: not connected / needs sign-in (says where to fix it), not found, tool errors.
   API: `GET /integrations/atlassian`, `POST /integrations/atlassian:connect`.
+- **Incident sources (S6.2)**: New Relic (`https://mcp.newrelic.com/mcp/`), incident.io
+  (`https://mcp.incident.io/mcp`) and Slack (`https://mcp.slack.com/mcp`) — settings
+  `newrelic_mcp_url`, `incidentio_mcp_url`, `slack_mcp_url`. *Connect* adds the server
+  (`newrelic`, `incident-io`, `slack`: OAuth, read-only) or adopts one at that exact URL or on
+  the source's host (`newrelic.com`, `incident.io`, `slack.com`); another server with the
+  name isn't taken over (409). Slack has no dynamic client registration: the card takes the
+  Slack app's client ID (stored on the server) and secret (Keychain, used with
+  `client_secret_post`), and the redirect URL is a loopback port picked once per server and
+  kept, so it can be registered in the Slack app. The `MCP_READER` facade
+  (`read(system, tool, args, aliases)`, `connected(system)`) is the only way Incidents reaches
+  them: it refuses a source that isn't connected or needs sign-in, a tool the server doesn't
+  list, and a tool that isn't read-only (marked `readOnlyHint`, a read name, or on the
+  source's list: New Relic `get_entity`, `execute_nrql_query`, `list_entity_error_groups`,
+  `search_errors`, `list_change_events`, `list_recent_issues`, `search_incident`) —
+  INC-NFR-02. Arguments are renamed to the tool's schema (aliases such as `guid` →
+  `entityGuid`); a text answer comes back as `{"text": …}`, at most 200 KB. The `JIRA`
+  facade gains `comments(key)` (`listJiraIssueComments`, latest 20, markdown). API: `GET
+  /integrations/incident-sources`, `POST /integrations/incident-sources/{system}:connect`.
 - **Runs and OAuth / gh / read-only servers** (M2-D15): reached through the local proxy
   `/api/v1/integrations/mcp-proxy/<run key>/<server>`, which adds a fresh token and the
   server's stored headers to every call (the run never receives them; headers the run sends

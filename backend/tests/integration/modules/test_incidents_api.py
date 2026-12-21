@@ -1,5 +1,6 @@
 """Incidents end to end: HTTP -> use case -> Postgres -> outbox (generated, extend it)."""
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import httpx
@@ -46,7 +47,8 @@ async def test_inc_fr_01_open_list_edit_sources(client: httpx.AsyncClient, db: D
         "source": {
             "system": "incidentio", "key": "221",
             "url": "https://app.incident.io/shippo/incidents/221",
-            "label": "incident.io 221", "detail": "",
+            "label": "incident.io 221", "detail": "", "state": "pending", "reason": None,
+            "collected_at": None,
         },
         "kind": "incident",
     }  # fmt: skip
@@ -106,3 +108,54 @@ async def test_inc_fr_01_open_list_edit_sources(client: httpx.AsyncClient, db: D
 async def test_errors_are_problem_details(client: httpx.AsyncClient) -> None:
     missing = await client.get(f"{API}/01a25650-0000-7000-8000-000000000000")
     assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
+
+
+async def test_inc_fr_02_signals_preview_and_collection(client: httpx.AsyncClient) -> None:
+    # Nothing is connected in tests: the preview says so and the collection marks the source.
+    link = "https://app.incident.io/shippo/incidents/221"
+    preview = await client.post(f"{API}/sources:preview", json={"link": link})
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert (body["kind"], body["title"], body["severity"]) == ("incident", None, None)
+    assert "connect" in body["reason"]
+    assert (await client.post(f"{API}/sources:preview", json={"link": "x"})).status_code == 422
+
+    item = (await client.post(API, json={"source": link, "title": "Labels slow"})).json()
+    base = f"{API}/{item['id']}"
+    state = None
+    for _ in range(100):
+        listed = (await client.get(f"{base}/signals")).json()
+        state = listed["sources"][0]["state"]
+        if state not in {"pending", "collecting"}:
+            break
+        await asyncio.sleep(0.05)
+    assert state == "not_connected"
+    assert listed["items"] == []
+
+    added = await client.post(
+        f"{base}/signals", json={"kind": "link", "title": "Grafana", "url": "https://grafana/x"}
+    )
+    assert added.status_code == 201, added.text
+    signal = added.json()
+    assert (signal["added_by"], signal["kind"]) == ("me", "link")
+    edited = await client.patch(f"{base}/signals/{signal['id']}", json={"title": "Grafana board"})
+    assert edited.json()["title"] == "Grafana board"
+    bad = await client.post(
+        f"{base}/signals", json={"kind": "errors", "title": "x", "body_md": "y"}
+    )
+    assert bad.status_code == 422
+    assert (await client.post(f"{base}/sources:collect", json={})).status_code == 202
+    assert (await client.delete(f"{base}/signals/{signal['id']}")).status_code == 204
+    assert (await client.get(f"{base}/signals")).json()["items"] == []
+
+
+async def test_collection_keeps_the_version(client: httpx.AsyncClient) -> None:
+    item = (await client.post(API, json={"source": "CET-9", "title": "Webhooks twice"})).json()
+    base = f"{API}/{item['id']}"
+    for _ in range(100):
+        sources = (await client.get(f"{base}/signals")).json()["sources"]
+        if sources[0]["state"] not in {"pending", "collecting"}:
+            break
+        await asyncio.sleep(0.05)
+    edited = await client.patch(base, json={"notes_md": "x"}, headers={"If-Match": "1"})
+    assert edited.status_code == 200, edited.text

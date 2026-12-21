@@ -6,6 +6,11 @@ import type { components } from '@/shared/api/schema'
 export type Investigation = components['schemas']['InvestigationResponse']
 export type Source = components['schemas']['SourceResponse']
 export type ParsedSource = components['schemas']['ParsedSourceResponse']
+export type SourcePreview = components['schemas']['SourcePreviewResponse']
+export type Signal = components['schemas']['SignalResponse']
+export type SignalKind = Signal['kind']
+export type NewSignal = components['schemas']['NewSignalRequest']
+export type MySignalKind = NewSignal['kind']
 export type Kind = Investigation['kind']
 export type Severity = Investigation['severity']
 export type Status = Investigation['status']
@@ -22,6 +27,7 @@ export const investigationKeys = {
   all: ['incidents'] as const,
   list: (f: Filters) => ['incidents', 'list', f] as const,
   one: (id: string) => ['incidents', 'one', id] as const,
+  signals: (id: string) => ['incidents', 'signals', id] as const,
 }
 
 export function useInvestigations(filters: Filters) {
@@ -128,5 +134,97 @@ export function useRemoveSource(id: string) {
         }),
       ),
     onSuccess: saved,
+  })
+}
+
+/** The source's title and severity for the New investigation dialog (≤ 5 s, S6.2). */
+export function usePreviewSource() {
+  return useMutation({
+    mutationFn: (link: string) =>
+      unwrap(api().POST('/api/v1/incidents/sources:preview', { body: { link } })),
+  })
+}
+
+const COLLECTING = new Set(['pending', 'collecting'])
+
+/** Signals and where each source's read stands; polls while a source is being read. */
+export function useSignals(id: string) {
+  return useQuery({
+    queryKey: investigationKeys.signals(id),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/incidents/{item_id}/signals', { params: { path: { item_id: id } } }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data?.sources.some((s) => COLLECTING.has(s.state)) ? 1500 : false,
+  })
+}
+
+function useSignalsChanged(id: string) {
+  const client = useQueryClient()
+  return () => client.invalidateQueries({ queryKey: investigationKeys.signals(id) })
+}
+
+/** Collect again: every source, or one (`system:key`). */
+export function useCollect(id: string) {
+  const changed = useSignalsChanged(id)
+  return useMutation({
+    mutationFn: (ref: string | null) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/sources:collect', {
+          params: { path: { item_id: id } },
+          body: { ref },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useAddSignal(id: string) {
+  const changed = useSignalsChanged(id)
+  return useMutation({
+    mutationFn: (body: NewSignal) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/signals', {
+          params: { path: { item_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useRemoveSignal(id: string) {
+  const changed = useSignalsChanged(id)
+  return useMutation({
+    mutationFn: (signalId: string) =>
+      unwrap(
+        api().DELETE('/api/v1/incidents/{item_id}/signals/{signal_id}', {
+          params: { path: { item_id: id, signal_id: signalId } },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useEditSignal(id: string) {
+  const changed = useSignalsChanged(id)
+  return useMutation({
+    mutationFn: ({
+      signalId,
+      ...body
+    }: {
+      signalId: string
+      title: string
+      body_md: string
+      url: string | null
+    }) =>
+      unwrap(
+        api().PATCH('/api/v1/incidents/{item_id}/signals/{signal_id}', {
+          params: { path: { item_id: id, signal_id: signalId } },
+          body,
+        }),
+      ),
+    onSuccess: changed,
   })
 }

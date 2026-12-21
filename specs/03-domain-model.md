@@ -126,12 +126,22 @@ Status: Draft
 - **Investigation** (AR, S6.1, table `incidents.investigations`): `id, number (#1, #2… unique),
   kind(incident|bug), title (1–200), severity(SEV1..SEV4), status(open|investigating|mitigated|
   resolved|closed), sources: [SourceRef], notes_md, root_cause_md?, root_cause_unknown,
-  opened_at, updated_at, resolved_at?, closed_at?`; signals, timeline and hypotheses from
-  S6.2–S6.3. Events `Incidents.InvestigationOpened` (activity), `InvestigationChanged`,
-  `InvestigationResolved` (activity).
+  opened_at, updated_at, resolved_at?, closed_at?`; timeline and hypotheses from S6.3.
+  Events `Incidents.InvestigationOpened` (activity), `InvestigationChanged`,
+  `InvestigationResolved` (activity). Where each source's read stands is saved without a new
+  version, so an edit open in the app isn't refused by collection (S6.2).
 - **SourceRef** (VO): `system(jira|newrelic|incidentio|slack), key, url, label, detail`
-  (New Relic: entity · error · issue · alert); parsed from a pasted link or key.
-- **Signal** (VO): evidence like stack trace, log query, metric link, Slack thread.
+  (New Relic: entity · error · issue · alert); parsed from a pasted link or key. From S6.2:
+  `state(pending|collecting|collected|failed|not_connected), reason?, collected_at?,
+  took_ms?`; `ref` = `system:key`.
+- **Signal** (AR, S6.2, table `incidents.signals`, its own aggregate so the investigation row
+  stays small): `id, investigation_id, source? (system:key; none for mine), kind (ticket |
+  comments | pull_requests | entity | error_rate | errors | deployments | issue | incident |
+  slack_thread | note | stack_trace | log_query | metric | link), title, body_md (≤ 20,000),
+  data (chart points, deployments, error groups), url?, at?, added_by(app|me), created_at`.
+  Only mine are edited or removed; the app's are replaced by collecting again. ≤ 200 per
+  investigation. Events `Incidents.SignalAdded`, `SignalChanged` (refresh only, not
+  activity).
 - **Hypothesis** (Entity): `statement, confidence(0-1), evidence_refs, status(open|confirmed|rejected)`.
 - Invariant: `resolved` requires a `root_cause_md` or explicit "unknown" flag.
 

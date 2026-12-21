@@ -12,6 +12,7 @@ from work_assistant.platform.integrations.application.ports import (
     CheckQueue,
     ConfluencePage,
     IntegrationsUnitOfWork,
+    JiraComment,
     JiraFields,
     JiraIssue,
     JiraNotConnected,
@@ -184,6 +185,43 @@ class JiraService:
         if not isinstance(data, Mapping) or "key" not in data:
             raise NotFound(f"Jira has no issue {key}")
         return self._issue(data)
+
+    async def comments(self, key: str, *, limit: int = 20) -> list[JiraComment]:
+        key = key.strip().upper()
+        if not ISSUE_KEY.match(key):
+            raise InvalidValue(f"{key!r} is not a Jira issue key (like CET-88)")
+        try:
+            result = await self._call(
+                "listJiraIssueComments",
+                {
+                    "issueIdOrKey": key,
+                    "maxResults": limit,
+                    "orderBy": "-created",
+                    "responseContentFormat": "markdown",
+                },
+            )
+        except McpToolError as error:
+            if _looks_missing(str(error)):
+                raise NotFound(f"Jira has no issue {key} (or you can't see it)") from None
+            raise InvariantViolation(f"Jira couldn't read {key}'s comments: {error}") from None
+        data = _data(result)
+        rows = data.get("comments", []) if isinstance(data, Mapping) else data
+        found: list[JiraComment] = []
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, Mapping):
+                continue
+            author = row.get("author") or {}
+            found.append(
+                JiraComment(
+                    author=str(author.get("displayName") or "Someone")
+                    if isinstance(author, Mapping)
+                    else "Someone",
+                    body_md=_text(row.get("body")) or "",
+                    created_at=_time(row.get("created")),
+                )
+            )
+        found.sort(key=lambda c: c.created_at.timestamp() if c.created_at else 0, reverse=True)
+        return found[:limit]
 
     async def page(self, url: str) -> ConfluencePage:
         """``ConfluenceGateway``: a page (or live doc, blog) as markdown, read-only."""

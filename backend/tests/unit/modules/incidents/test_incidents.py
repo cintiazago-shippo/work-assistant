@@ -170,6 +170,9 @@ class Repo:
         if item.pending_events:
             item.version += 1
 
+    async def save_source_states(self, item: Investigation) -> None:
+        pass
+
     async def next_number(self) -> int:
         return 1 + max((x.number for x in self._uow.store.values()), default=0)
 
