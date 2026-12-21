@@ -20,7 +20,12 @@ commits on stacked branches) → draft PR card → PR opened → In review → R
 "mark done?" → cleanup, Impact (⌘9 → Refresh → last month's PR with its size and cycle time
 under the Jira ticket it closes, the PR I reviewed, tickets by epic → the AI rating and my
 level → pin and note a highlight → the delivery panel → What's next → present (⌘⇧P) to the
-Highlights and closing slides → Export .pptx, saved to `WA_E2E_SAVE_DIR`, holds the note), and the end of the day: End day (⌘⇧E) → choices for unfinished
+Highlights and closing slides → Export .pptx, saved to `WA_E2E_SAVE_DIR`, holds the note),
+Reviews (⌘5 → Refresh → my request and my team's in score order → snooze until tomorrow and
+back → AI review with the scripted `pr-reviewer` → the review page: accept the finding, a
+file comment, back and the queue counts 2 drafts, open again → tick one, summary, the preview
+→ Post review → the fake GitHub got exactly that comment and the PR left → the dashboard's
+review queue and Review next PR), and the end of the day: End day (⌘⇧E) → choices for unfinished
 todos and a reflection → the day coach's suggestion added as a todo → a typed top-3 item →
 close → History → the moved todo shows up tomorrow, then the next morning (the app relaunched
 with the backend's clock 24 h ahead, `WA_ENV=test WA_TEST_NOW_OFFSET=24`): the start-of-day
@@ -41,17 +46,19 @@ electron/shared/   types shared by main, preload and renderer
 src/app/           shell, startup screen, router, module registry
 src/shared/        API client, connection store, UI components (no feature code)
 src/modules/<id>/  one folder per section; imports only src/shared and itself
-                   dashboard · todos · tasks · performance · impact · agents · settings
+                   dashboard · todos · tasks · reviews · performance · impact · agents · settings
 ```
 
 Server state uses TanStack Query (keys start with the module id, so live events from the
 backend refresh them); UI state uses Zustand. Pages can put details in the shell's right
 panel with `<DetailsPanel>` (`src/shared/ui`); Tasks uses it for a step's live log,
-approvals and follow-ups. Modules can add overlays (the start-of-day panel), dashboard
+approvals and follow-ups, Reviews for a PR's AI review and, on the review page, the
+description, the AI summary, draft comments and the submit box. Modules can add overlays (the start-of-day panel), dashboard
 widgets and quick actions, status items and Settings sections. Shortcuts: ⌘1–9 sections, ⌘,
 settings, ⌘N new task (Tasks and the dashboard), ⌘⇧E end day (today's Daily review), ⌘⇧T
 quick add from anywhere (a small window), ⌘Z undo after a delete or archive, ⌘⇧P present on the
-Impact page, Esc skips the start-of-day panel for today.
+Impact page, Esc skips the start-of-day panel for today; on Reviews `j`/`k`, `Enter`, `s`,
+`⌥↑/↓`, and on a review page `n`/`p`, `a`, `c`, `]`/`[`, `⌘Enter` (the post preview), Esc.
 
 ## How startup works
 
