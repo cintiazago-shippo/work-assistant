@@ -33,7 +33,10 @@ from work_assistant.platform.integrations.application.use_cases import (
 from work_assistant.platform.integrations.infrastructure.checks import JobCheckQueue
 from work_assistant.platform.integrations.infrastructure.claude_code_files import ClaudeCodeFiles
 from work_assistant.platform.integrations.infrastructure.github_cli import InstalledGhCli
-from work_assistant.platform.integrations.infrastructure.github_gateway import RestGitHubGateway
+from work_assistant.platform.integrations.infrastructure.github_gateway import (
+    RestGitHubGateway,
+    RestGitHubReviewWriter,
+)
 from work_assistant.platform.integrations.infrastructure.oauth import (
     KeychainOAuthTokens,
     SdkOAuthSignIn,
@@ -66,6 +69,7 @@ class IntegrationsContainer(containers.DeclarativeContainer):
     github = providers.Singleton(
         RestGitHubGateway, gh=gh, api_url=core.config.provided["github_api_url"]
     )
+    github_review_writer = providers.Singleton(RestGitHubReviewWriter, gateway=github)
     github_config = providers.Singleton(
         GitHubConfig, mcp_url=core.config.provided["github_mcp_url"]
     )

@@ -50,7 +50,8 @@ describe('Review workspace (S5.4)', () => {
 
     expect(await screen.findByText('Adds the v2 signature header.')).toBeInTheDocument()
     expect(screen.getByText(/2 findings · 0 accepted · 0 dismissed/)).toBeInTheDocument()
-    expect(screen.getByText('Nothing is posted to GitHub yet.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Post review…' })).toBeDisabled()
+    expect(screen.getByText('Write a summary or tick a comment')).toBeInTheDocument()
   })
 
   it('accept as comment makes a draft; dismiss and reopen; discarding the draft reopens it', async () => {
@@ -94,6 +95,7 @@ describe('Review workspace (S5.4)', () => {
       line: 45,
       side: 'old',
       body: 'Why drop the v1 check?',
+      line_text: '    return sig == expected',
     })
     await user.type(box, ' Clients still send it.')
     await waitFor(() => expect(calls('/drafts/d1', 'PATCH')).toHaveLength(1), { timeout: 2000 })
@@ -137,5 +139,93 @@ describe('Review workspace (S5.4)', () => {
     expect(
       await screen.findByText('This PR is no longer waiting on your review.'),
     ).toBeInTheDocument()
+  })
+
+  it('REV-FR-05: tick comments, preview exactly what goes, post; the PR leaves', async () => {
+    const user = userEvent.setup()
+    backend.state.drafts_by.r418 = [
+      draft('d1', 'webhooks/signing.py', 46, 'Use compare_digest'),
+      draft('d2', 'webhooks/signing.py', null, 'Add a test?'),
+      draft('d3', 'webhooks/signing.py', 45, 'Keep me', 'old'),
+    ]
+    const { router } = open()
+    const panel = await screen.findByRole('region', { name: 'Draft comments' })
+    const tick = (body: string) => within(panel).getByRole('checkbox', { name: `Post: ${body}` })
+    expect(await within(panel).findByRole('checkbox', { name: 'Post: Keep me' })).not.toBeChecked()
+    await user.click(tick('Use compare_digest'))
+    await user.click(tick('Add a test?'))
+
+    const box = screen.getByRole('region', { name: 'Submit review' })
+    await user.click(within(box).getByRole('radio', { name: 'Request changes' }))
+    expect(within(box).getByRole('button', { name: 'Post review…' })).toBeDisabled()
+    expect(within(box).getByText('Requesting changes needs a summary')).toBeInTheDocument()
+    await user.type(within(box).getByRole('textbox', { name: 'Summary' }), 'Two things')
+    await user.click(within(box).getByRole('button', { name: 'Post review…' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Post review' })
+    expect(dialog).toHaveTextContent('Request changes on webhooks #418 · posted as @cintia')
+    const listed = within(dialog).getByRole('list', { name: 'Comments to post' })
+    expect(
+      within(listed)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'webhooks/signing.py:46Use compare_digest',
+      'webhooks/signing.py · on the fileAdd a test?',
+    ])
+    expect(dialog).toHaveTextContent('1 draft stays a draft.')
+    expect(calls('/submission')).toHaveLength(0) // the preview posts nothing
+
+    await user.click(within(dialog).getByRole('button', { name: 'Post review' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reviews'))
+    expect(calls('/submission')[0]?.body).toEqual({
+      event: 'REQUEST_CHANGES',
+      body: 'Two things',
+      draft_ids: ['d1', 'd2'],
+      head_sha: '3f9c2abdeadbeef',
+      checked_ids: [],
+    })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Review posted on webhooks #418 with 2 comments.',
+    )
+    expect(await screen.findByText('Nothing is waiting on your review.')).toBeInTheDocument()
+  })
+
+  it('a comment on a changed line waits for It still fits; Remove takes it out', async () => {
+    const user = userEvent.setup()
+    backend.state.drafts_by.r418 = [
+      draft('d1', 'webhooks/signing.py', 46, 'Use compare_digest'),
+      draft('d2', 'webhooks/signing.py', 45, 'Why drop v1?', 'old'),
+    ]
+    backend.state.flagged = ['d1', 'd2']
+    open()
+    const panel = await screen.findByRole('region', { name: 'Draft comments' })
+    await user.click(
+      await within(panel).findByRole('checkbox', { name: 'Post: Use compare_digest' }),
+    )
+    await user.click(within(panel).getByRole('checkbox', { name: 'Post: Why drop v1?' }))
+    await user.keyboard('{Meta>}{Enter}{/Meta}')
+    const dialog = await screen.findByRole('dialog', { name: 'Post review' })
+    const post = within(dialog).getByRole('button', { name: 'Post review' })
+    expect(post).toBeDisabled()
+    expect(dialog).toHaveTextContent('Check 2 comments on a changed line first')
+
+    const first = within(dialog).getByRole('listitem', { name: /line 46/ })
+    expect(first).toHaveTextContent('the line changed since you wrote this')
+    await user.click(within(first).getByRole('button', { name: 'It still fits' }))
+    const second = within(dialog).getByRole('listitem', { name: /line 45/ })
+    await user.click(within(second).getByRole('button', { name: 'Remove from this review' }))
+    expect(post).toBeEnabled()
+    expect(dialog).toHaveTextContent('1 draft stays a draft.')
+
+    backend.state.refuse = "GitHub didn't take the review: Can not approve your own pull request"
+    await user.click(post)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Can not approve')
+    expect(calls('/submission')[0]?.body).toMatchObject({
+      draft_ids: ['d1'],
+      checked_ids: ['d1'],
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Back' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

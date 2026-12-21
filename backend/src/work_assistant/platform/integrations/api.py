@@ -17,16 +17,19 @@ from work_assistant.platform.integrations.application.ports import (
     GitHubIssue,
     GitHubNotConnected,
     GitHubRateLimited,
+    GitHubReviewWriter,
     GitHubUser,
     JiraFields,
     JiraGateway,
     JiraIssue,
     JiraNotConnected,
+    PostedReview,
     PullRequest,
     PullRequestComment,
     PullRequestCommit,
     PullRequestSummary,
     Review,
+    ReviewLineComment,
     WebPage,
     WebPages,
 )
@@ -44,6 +47,7 @@ from work_assistant.shared_kernel.application.facades import FacadeKey
 __all__ = [
     "CONFLUENCE",
     "GITHUB",
+    "GITHUB_REVIEW_WRITER",
     "JIRA",
     "MCP_SERVERS",
     "WEB",
@@ -58,12 +62,14 @@ __all__ = [
     "GitHubIssue",
     "GitHubNotConnected",
     "GitHubRateLimited",
+    "GitHubReviewWriter",
     "GitHubUser",
     "JiraFields",
     "JiraGateway",
     "JiraIssue",
     "JiraNotConnected",
     "McpServers",
+    "PostedReview",
     "PullRequest",
     "PullRequestComment",
     "PullRequestCommit",
@@ -71,6 +77,7 @@ __all__ = [
     "ResolvedServer",
     "ResolvedServers",
     "Review",
+    "ReviewLineComment",
     "ServerSummary",
     "WebPage",
     "WebPages",
@@ -100,6 +107,10 @@ JIRA = FacadeKey[JiraGateway]("integrations.jira")
 
 #: GitHub's REST API with the gh login (S2.6): who I am, PRs, my review requests, checks.
 GITHUB = FacadeKey[GitHubGateway]("integrations.github")
+
+#: The only GitHub writes: a PR review I posted from the preview (S5.5, SEC-NFR-16). Only the
+#: reviews module uses it, never agents or the MCP server.
+GITHUB_REVIEW_WRITER = FacadeKey[GitHubReviewWriter]("integrations.github_review_writer")
 
 #: Confluence pages as markdown through the same Atlassian sign-in, read-only (S3.4b).
 CONFLUENCE = FacadeKey[ConfluenceGateway]("integrations.confluence")

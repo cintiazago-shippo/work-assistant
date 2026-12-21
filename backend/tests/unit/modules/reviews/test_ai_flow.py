@@ -121,6 +121,9 @@ class Source:
     async def details(self, pr: PrRef) -> FoundPr | None:
         return None
 
+    async def login(self) -> str:
+        return "cintia"
+
     async def for_review(self, pr: PrRef) -> PrForReview:
         return PrForReview(
             title="Webhook signature v2",

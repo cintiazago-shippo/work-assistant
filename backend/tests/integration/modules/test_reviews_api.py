@@ -429,3 +429,83 @@ async def test_rev_fr_04_workspace_diff_drafts_and_findings(
     assert (await client.delete(f"{base}/drafts/{drafts[0]['id']}")).status_code == 204
     final = (await client.get(f"{API}/queue")).json()["items"][0]
     assert (final["drafts"], final["status"]) == (0, "pending")
+
+
+async def test_rev_fr_05_preview_then_post_exactly_the_ticked_comments(
+    client: httpx.AsyncClient, fake: FakeGitHubState
+) -> None:
+    """SEC-NFR-16: the preview posts nothing; *Post review* sends one review with the ticked
+    line comments and the ticked file comment, on the preview's head commit."""
+    fake.search = {"review": [found(11)]}
+    fake.pulls[11] = {
+        "draft": False,
+        "files": ["webhooks/signing.py"],
+        "patches": {"webhooks/signing.py": "@@ -1,2 +1,2 @@\n a\n-b\n+B"},
+    }
+    [item] = (await refresh(client))["items"]
+    base = f"{API}/{item['id']}"
+    ids = []
+    for line, body in ((2, "Why B?"), (None, "Add a test?"), (1, "Keep me")):
+        made = await client.post(
+            f"{base}/drafts",
+            json={"file": "webhooks/signing.py", "line": line, "body": body, "line_text": "B"},
+        )
+        ids.append(made.json()["id"])
+
+    request = {"event": "REQUEST_CHANGES", "body": "Two things", "draft_ids": ids[:2]}
+    preview = await client.post(f"{base}/submission:preview", json=request)
+    assert preview.status_code == 200, preview.text
+    shown = preview.json()
+    assert (shown["login"], shown["head_sha"], shown["kept"]) == ("cintiazago-shippo", "sha11", 1)
+    assert [(c["line"], c["flagged"]) for c in shown["comments"]] == [(None, False), (2, False)]
+    assert fake.posted == []
+    no_summary = await client.post(f"{base}/submission:preview", json={**request, "body": ""})
+    assert no_summary.status_code == 422
+
+    stale = await client.post(f"{base}/submission", json={**request, "head_sha": "old"})
+    assert stale.status_code == 409
+    posted = await client.post(f"{base}/submission", json={**request, "head_sha": "sha11"})
+    assert posted.status_code == 200, posted.text
+    assert posted.json() == {
+        "url": "https://github.com/goshippo/webhooks/pull/11#pullrequestreview-1",
+        "posted": 2,
+        "kept": 1,
+        "failed": [],
+    }
+    review, file_comment = fake.posted
+    assert review["body"] == {
+        "commit_id": "sha11",
+        "event": "REQUEST_CHANGES",
+        "body": "Two things",
+        "comments": [{"path": "webhooks/signing.py", "line": 2, "side": "RIGHT", "body": "Why B?"}],
+    }
+    assert file_comment["body"] == {
+        "commit_id": "sha11",
+        "path": "webhooks/signing.py",
+        "body": "Add a test?",
+        "subject_type": "file",
+    }
+    assert [d["body"] for d in (await client.get(f"{base}/drafts")).json()["items"]] == ["Keep me"]
+    assert (await client.get(f"{API}/queue")).json()["items"] == []  # left at once
+    await refresh(client)  # GitHub still lists the request I answered
+    assert (await client.get(f"{API}/queue")).json()["items"] == []
+    entries = (await client.get("/api/v1/activity")).json()["items"]
+    assert any(
+        e["summary"] == "Reviewed goshippo/webhooks#11 · Changes requested · 2 comments"
+        for e in entries
+    )
+
+
+async def test_rev_fr_05_github_refusing_the_review_loses_nothing(
+    client: httpx.AsyncClient, fake: FakeGitHubState
+) -> None:
+    fake.search = {"review": [found(12)]}
+    fake.pulls[12] = {"draft": False, "refuse_review": "Can not approve your own pull request"}
+    [item] = (await refresh(client))["items"]
+    base = f"{API}/{item['id']}"
+    refused = await client.post(
+        f"{base}/submission", json={"event": "APPROVE", "head_sha": "sha12", "draft_ids": []}
+    )
+    assert refused.status_code == 409
+    assert "Can not approve your own pull request" in refused.json()["detail"]
+    assert len((await client.get(f"{API}/queue")).json()["items"]) == 1

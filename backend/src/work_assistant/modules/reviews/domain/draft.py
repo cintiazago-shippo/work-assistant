@@ -50,6 +50,7 @@ class DraftComment(AggregateRoot[DraftCommentId]):
         head_sha: str,
         created_at: datetime,
         updated_at: datetime,
+        line_text: str | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -60,6 +61,8 @@ class DraftComment(AggregateRoot[DraftCommentId]):
         self.body = body
         self.finding_id = finding_id
         self.head_sha = head_sha
+        #: The line's text when written (S5.5): how *Post review* tells a line that changed.
+        self.line_text = line_text
         self.created_at = created_at
         self.updated_at = updated_at
 
@@ -75,6 +78,7 @@ class DraftComment(AggregateRoot[DraftCommentId]):
         head_sha: str,
         at: datetime,
         finding_id: str | None = None,
+        line_text: str | None = None,
     ) -> "DraftComment":
         if not file.strip():
             raise InvalidValue("a comment belongs to a file")
@@ -93,6 +97,7 @@ class DraftComment(AggregateRoot[DraftCommentId]):
             head_sha=head_sha,
             created_at=at,
             updated_at=at,
+            line_text=line_text if line is not None else None,
         )
         draft._saved(at)
         return draft

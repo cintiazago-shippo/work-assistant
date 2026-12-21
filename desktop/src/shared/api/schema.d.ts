@@ -1503,6 +1503,48 @@ export interface paths {
     patch: operations['editDraft']
     trace?: never
   }
+  '/api/v1/reviews/{item_id}/submission': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Submission
+     * @description Post my review on GitHub (REV-FR-05, SEC-NFR-16): only from the preview's *Post
+     *     review* click, with its head commit and the flagged comments I checked.
+     */
+    post: operations['postReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/submission:preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Preview
+     * @description Exactly what *Post review* would post, with comments on changed lines flagged.
+     *     Posts nothing.
+     */
+    post: operations['previewReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/reviews/queue': {
     parameters: {
       query?: never
@@ -4049,6 +4091,8 @@ export interface components {
       file: string
       /** Line */
       line?: number | null
+      /** Line Text */
+      line_text?: string | null
       /**
        * Side
        * @default new
@@ -4236,6 +4280,74 @@ export interface components {
       repo_path: string
       /** Title */
       title: string
+    }
+    /** PostedResponse */
+    PostedResponse: {
+      /** Failed */
+      failed: string[]
+      /** Kept */
+      kept: number
+      /** Posted */
+      posted: number
+      /** Url */
+      url: string
+    }
+    /** PostRequest */
+    PostRequest: {
+      /**
+       * Body
+       * @default
+       */
+      body: string
+      /**
+       * Checked Ids
+       * @description Flagged comments I checked
+       */
+      checked_ids?: string[]
+      /** Draft Ids */
+      draft_ids?: string[]
+      /**
+       * Event
+       * @enum {string}
+       */
+      event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'
+      /**
+       * Head Sha
+       * @description The preview's head commit
+       */
+      head_sha: string
+    }
+    /** PreviewCommentResponse */
+    PreviewCommentResponse: {
+      /** Body */
+      body: string
+      /** Draft Id */
+      draft_id: string
+      /** File */
+      file: string
+      /** Flagged */
+      flagged: boolean
+      /** Line */
+      line: number | null
+      /** Reason */
+      reason: string | null
+      /** Side */
+      side: string
+    }
+    /** PreviewResponse */
+    PreviewResponse: {
+      /** Body */
+      body: string
+      /** Comments */
+      comments: components['schemas']['PreviewCommentResponse'][]
+      /** Event */
+      event: string
+      /** Head Sha */
+      head_sha: string
+      /** Kept */
+      kept: number
+      /** Login */
+      login: string
     }
     /**
      * Priority
@@ -4858,6 +4970,21 @@ export interface components {
      * @enum {string}
      */
     StepStatus: 'not_started' | 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled'
+    /** SubmissionRequest */
+    SubmissionRequest: {
+      /**
+       * Body
+       * @default
+       */
+      body: string
+      /** Draft Ids */
+      draft_ids?: string[]
+      /**
+       * Event
+       * @enum {string}
+       */
+      event: 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'
+    }
     /** SuggestionActionResponse */
     SuggestionActionResponse: {
       /** Kind */
@@ -5387,6 +5514,10 @@ export type SchemaPlanRequest = components['schemas']['PlanRequest']
 export type SchemaPlanResponse = components['schemas']['PlanResponse']
 export type SchemaPlanStepRequest = components['schemas']['PlanStepRequest']
 export type SchemaPlanStepResponse = components['schemas']['PlanStepResponse']
+export type SchemaPostedResponse = components['schemas']['PostedResponse']
+export type SchemaPostRequest = components['schemas']['PostRequest']
+export type SchemaPreviewCommentResponse = components['schemas']['PreviewCommentResponse']
+export type SchemaPreviewResponse = components['schemas']['PreviewResponse']
 export type SchemaPriority = components['schemas']['Priority']
 export type SchemaProblem = components['schemas']['Problem']
 export type SchemaProfileResponse = components['schemas']['ProfileResponse']
@@ -5428,6 +5559,7 @@ export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
 export type SchemaStartStepRequest = components['schemas']['StartStepRequest']
 export type SchemaStepRunResponse = components['schemas']['StepRunResponse']
 export type SchemaStepStatus = components['schemas']['StepStatus']
+export type SchemaSubmissionRequest = components['schemas']['SubmissionRequest']
 export type SchemaSuggestionActionResponse = components['schemas']['SuggestionActionResponse']
 export type SchemaSuggestionResponse = components['schemas']['SuggestionResponse']
 export type SchemaSummaryResponse = components['schemas']['SummaryResponse']
@@ -8468,6 +8600,78 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['DraftResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  postReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PostRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostedResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  previewReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SubmissionRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PreviewResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

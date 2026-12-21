@@ -10,14 +10,27 @@ from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from work_assistant.shared_kernel.domain.activity import ActivityEvent, ActivityRecord
 from work_assistant.shared_kernel.domain.entity import AggregateRoot
 from work_assistant.shared_kernel.domain.errors import InvariantViolation
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.domain.ids import EntityId
+from work_assistant.shared_kernel.domain.values import WorkItemRef
 
 #: pending → in_progress (drafts, S5.4) → commented | approved | changes_requested (S5.5);
 #: dismissed when GitHub dismisses my review.
 STATUSES = ("pending", "in_progress", "commented", "approved", "changes_requested", "dismissed")
+#: The review events GitHub takes, and the status each leaves (S5.5).
+REVIEW_EVENTS = {
+    "COMMENT": "commented",
+    "APPROVE": "approved",
+    "REQUEST_CHANGES": "changes_requested",
+}
+EVENT_WORDS = {
+    "COMMENT": "Commented",
+    "APPROVE": "Approved",
+    "REQUEST_CHANGES": "Changes requested",
+}
 
 
 class ReviewRequestId(EntityId):
@@ -98,6 +111,27 @@ class ReviewRequestChanged(DomainEvent):
     pr: str
 
 
+@dataclass(frozen=True, kw_only=True)
+class ReviewSubmitted(ActivityEvent):
+    """I posted my review on GitHub, from the preview (S5.5, SEC-NFR-16)."""
+
+    event_type: ClassVar[str] = "Reviews.ReviewSubmitted"
+    pr: str
+    title: str
+    url: str
+    event: str
+    comments: int
+
+    def activity(self) -> ActivityRecord:
+        count = f"{self.comments} comment" + ("" if self.comments == 1 else "s")
+        return ActivityRecord(
+            kind="reviews.review_submitted",
+            item=WorkItemRef("reviews", "review_request", self.aggregate_id),
+            summary=f"Reviewed {self.pr} · {EVENT_WORDS[self.event]} · {count}",
+            metadata={"event": self.event, "comments": self.comments, "url": self.url},
+        )
+
+
 class ReviewRequest(AggregateRoot[ReviewRequestId]):
     def __init__(
         self,
@@ -112,6 +146,7 @@ class ReviewRequest(AggregateRoot[ReviewRequestId]):
         order_key: float | None,
         synced_at: datetime,
         created_at: datetime,
+        submitted_at: datetime | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
@@ -124,6 +159,9 @@ class ReviewRequest(AggregateRoot[ReviewRequestId]):
         self.order_key = order_key
         self.synced_at = synced_at
         self.created_at = created_at
+        #: When I last posted a review here (S5.5): a request older than that is the one I
+        #: answered, so it doesn't bring the PR back.
+        self.submitted_at = submitted_at
 
     @classmethod
     def found(
@@ -154,9 +192,13 @@ class ReviewRequest(AggregateRoot[ReviewRequestId]):
         """The sync found it waiting on me (again)."""
         self.synced_at = at
         if not self.active:
+            if self.submitted_at is not None and requested_at <= self.submitted_at:
+                return  # GitHub still lists the request I just answered
             self.active = True
             self.facts = facts
             self.requested_at = requested_at
+            if self.status not in ("pending", "in_progress"):
+                self.status = "pending"  # asked again after my review
             self._record(
                 ReviewRequested(
                     aggregate_id=str(self.id), occurred_at=at, pr=str(self.pr), title=facts.title
@@ -182,6 +224,28 @@ class ReviewRequest(AggregateRoot[ReviewRequestId]):
         self._record(ReviewRequestLeft(aggregate_id=str(self.id), occurred_at=at, pr=str(self.pr)))
 
     # --- my actions --------------------------------------------------------------------
+
+    def submitted(self, event: str, *, comments: int, url: str, at: datetime) -> None:
+        """My review is on GitHub: the PR leaves the queue at once (S5.5)."""
+        if event not in REVIEW_EVENTS:
+            raise InvariantViolation(f"unknown review event {event}")
+        self.status = REVIEW_EVENTS[event]
+        self.submitted_at = at
+        self.active = False
+        self.snooze = None
+        self.order_key = None
+        self._record(
+            ReviewSubmitted(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                pr=str(self.pr),
+                title=self.facts.title,
+                url=url or self.facts.url,
+                event=event,
+                comments=comments,
+            )
+        )
+        self._record(ReviewRequestLeft(aggregate_id=str(self.id), occurred_at=at, pr=str(self.pr)))
 
     def snooze_until(self, until: datetime, *, at: datetime) -> None:
         self._require_active("snooze")

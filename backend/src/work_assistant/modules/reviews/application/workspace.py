@@ -19,8 +19,9 @@ from work_assistant.modules.reviews.domain.ai_review import AiReview
 from work_assistant.modules.reviews.domain.diff import hunks
 from work_assistant.modules.reviews.domain.draft import DraftComment, DraftCommentId
 from work_assistant.modules.reviews.domain.review_request import ReviewRequest, ReviewRequestId
+from work_assistant.modules.reviews.domain.submission import line_texts
 from work_assistant.shared_kernel.application.ports import Clock
-from work_assistant.shared_kernel.domain.errors import InvariantViolation
+from work_assistant.shared_kernel.domain.errors import InvariantViolation, NotFound
 
 # --- views ------------------------------------------------------------------------------
 
@@ -100,6 +101,8 @@ class NewDraft:
     line: int | None
     side: str
     body: str
+    #: The line's text as I saw it (S5.5's moved-line check).
+    line_text: str | None = None
 
 
 class WorkspaceHandler:
@@ -165,6 +168,7 @@ class WorkspaceHandler:
                 body=cmd.body,
                 head_sha=request.facts.head_sha,
                 at=now,
+                line_text=cmd.line_text,
             )
             await uow.drafts.add(draft)
             await self._status(uow, request, now)
@@ -201,6 +205,7 @@ class WorkspaceHandler:
         """A draft from the finding's suggested comment, on its line (or on its file when the
         line isn't in the diff)."""
         now = self._clock.now()
+        line_text = await self._line_text(request_id, finding_id)
         async with self._uow() as uow:
             request = await uow.reviews.get(ReviewRequestId.parse(request_id))
             review = await self._review(uow, request)
@@ -214,6 +219,7 @@ class WorkspaceHandler:
                 head_sha=review.head_sha,
                 finding_id=finding.id,
                 at=now,
+                line_text=line_text,
             )
             review.accept(finding.id, str(draft.id), at=now)
             await uow.drafts.add(draft)
@@ -248,6 +254,27 @@ class WorkspaceHandler:
             await self._status(uow, request, now)
             await uow.commit()
         return review_view(review, request.facts.head_sha)
+
+    async def _line_text(self, request_id: str, finding_id: str) -> str | None:
+        """The finding's line as the diff shows it now, when the review is for the current
+        commit; best effort (None if GitHub can't be read: *Post review* then flags it if the
+        PR moved)."""
+        async with self._uow() as uow:
+            request = await uow.reviews.get(ReviewRequestId.parse(request_id))
+            review = await self._review(uow, request)
+        finding = review.finding(finding_id)
+        if not finding.on_diff:
+            return None
+        try:
+            pr = await self._source.for_review(request.pr)
+        except (SourceUnavailable, NotFound):
+            return None
+        if pr.head_sha != review.head_sha:
+            return None
+        for f in pr.files:
+            if f.path == finding.file:
+                return line_texts(hunks(f.patch or "")).get((finding.side, finding.line))
+        return None
 
     @staticmethod
     async def _review(uow: ReviewsUnitOfWork, request: ReviewRequest) -> AiReview:

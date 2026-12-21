@@ -38,7 +38,7 @@ appears there. First user: the task's Progress tab (a step's live log, approvals
 | `⌘⇧A` | Open "Waiting for you" (approvals) |
 | `⌘⇧E` | End-of-day review |
 | `j` / `k`, `Enter`, `s`, `⌥↑` / `⌥↓` | Reviews: next / previous row, open the review page, snooze, move it up / down (S5.2, S5.4) |
-| `n` / `p`, `a`, `c`, `]` / `[`, `Esc` | Review page: next / previous open finding, accept it, comment where it is, next / previous file, back to the queue (S5.4; nothing while typing, `Esc` in a comment box leaves the box) |
+| `n` / `p`, `a`, `c`, `]` / `[`, `Esc` | Review page: next / previous open finding, accept it, comment where it is, next / previous file, back to the queue (S5.4; nothing while typing, `Esc` in a comment box leaves the box); `⌘Enter` opens *Post review…* (S5.5; it never posts: only the preview's button does) |
 | `Esc` (start-of-day panel) | Skip for today (F1 DSH-FR-07) |
 
 ## Principles

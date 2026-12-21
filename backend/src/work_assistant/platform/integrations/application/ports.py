@@ -399,6 +399,47 @@ class GitHubGateway(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewLineComment:
+    path: str
+    line: int
+    #: ``RIGHT`` (added or unchanged lines) or ``LEFT`` (removed lines).
+    side: str
+    body: str
+
+
+@dataclass(frozen=True, slots=True)
+class PostedReview:
+    id: int
+    url: str
+
+
+class GitHubReviewWriter(Protocol):
+    """The only GitHub writes (S5.5, SEC-NFR-16): a review on a PR, after I clicked *Post
+    review* in the preview. Never given to agents or the MCP server."""
+
+    async def submit_review(
+        self,
+        owner: str,
+        repo: str,
+        number: int,
+        *,
+        commit_id: str,
+        event: str,
+        body: str,
+        comments: Sequence[ReviewLineComment],
+    ) -> PostedReview:
+        """One review (``COMMENT`` / ``APPROVE`` / ``REQUEST_CHANGES``) with its line
+        comments. Raises ``GitHubNotConnected`` (with GitHub's reason), ``NotFound``."""
+        ...
+
+    async def file_comment(
+        self, owner: str, repo: str, number: int, *, commit_id: str, path: str, body: str
+    ) -> None:
+        """A comment on a whole file (``subject_type: file``)."""
+        ...
+
+
 class GitHubRateLimited(InvariantViolation):
     def __init__(self, reset_at: datetime | None) -> None:
         when = f" until {reset_at:%H:%M} UTC" if reset_at else ""

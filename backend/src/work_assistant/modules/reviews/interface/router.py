@@ -8,6 +8,13 @@ from fastapi import APIRouter, Response
 from pydantic import AwareDatetime, BaseModel, Field
 
 from work_assistant.modules.reviews.application.ai_review import AiReviewHandler, AiReviewView
+from work_assistant.modules.reviews.application.submission import (
+    Post,
+    PostedView,
+    PreviewView,
+    Submission,
+    SubmissionHandler,
+)
 from work_assistant.modules.reviews.application.use_cases import (
     ActionsHandler,
     GetQueueHandler,
@@ -285,20 +292,103 @@ class NewDraftRequest(BaseModel):
     line: int | None = Field(default=None, ge=1)
     side: Literal["new", "old"] = "new"
     body: str = Field(min_length=1, max_length=10_000)
+    #: The line's text as shown (S5.5 flags the comment if it changes).
+    line_text: str | None = Field(default=None, max_length=10_000)
 
 
 class EditDraftRequest(BaseModel):
     body: str = Field(min_length=1, max_length=10_000)
 
 
+ReviewEvent = Literal["COMMENT", "APPROVE", "REQUEST_CHANGES"]
+
+
+class SubmissionRequest(BaseModel):
+    event: ReviewEvent
+    body: str = Field(default="", max_length=10_000)
+    #: The draft comments I ticked; the others stay drafts.
+    draft_ids: list[str] = Field(default_factory=list, max_length=500)
+
+
+class PostRequest(SubmissionRequest):
+    head_sha: str = Field(min_length=1, max_length=64, description="The preview's head commit")
+    checked_ids: list[str] = Field(
+        default_factory=list, max_length=500, description="Flagged comments I checked"
+    )
+
+
+class PreviewCommentResponse(BaseModel):
+    draft_id: str
+    file: str
+    line: int | None
+    side: str
+    body: str
+    flagged: bool
+    reason: str | None
+
+
+class PreviewResponse(BaseModel):
+    login: str
+    head_sha: str
+    event: str
+    body: str
+    comments: list[PreviewCommentResponse]
+    kept: int
+
+    @classmethod
+    def of(cls, v: PreviewView) -> "PreviewResponse":
+        return cls(
+            login=v.login,
+            head_sha=v.head_sha,
+            event=v.event,
+            body=v.body,
+            comments=[
+                PreviewCommentResponse(**{f.name: getattr(c, f.name) for f in fields(c)})
+                for c in v.comments
+            ],
+            kept=v.kept,
+        )
+
+
+class PostedResponse(BaseModel):
+    url: str
+    posted: int
+    kept: int
+    failed: list[str]
+
+    @classmethod
+    def of(cls, v: PostedView) -> "PostedResponse":
+        return cls(url=v.url, posted=v.posted, kept=v.kept, failed=list(v.failed))
+
+
 def build_router(
+    *,
     queue: GetQueueHandler,
     refresh: RefreshHandler,
     actions: ActionsHandler,
     ai: AiReviewHandler,
     workspace: WorkspaceHandler,
+    submission: SubmissionHandler,
 ) -> APIRouter:
     router = APIRouter()
+
+    @router.post(
+        "/{item_id}/submission:preview",
+        response_model=PreviewResponse,
+        operation_id="previewReview",
+    )
+    async def post_preview(item_id: str, body: SubmissionRequest) -> PreviewResponse:
+        """Exactly what *Post review* would post, with comments on changed lines flagged.
+        Posts nothing."""
+        cmd = Submission(item_id, body.event, body.body, body.draft_ids)
+        return PreviewResponse.of(await submission.preview(cmd))
+
+    @router.post("/{item_id}/submission", response_model=PostedResponse, operation_id="postReview")
+    async def post_submission(item_id: str, body: PostRequest) -> PostedResponse:
+        """Post my review on GitHub (REV-FR-05, SEC-NFR-16): only from the preview's *Post
+        review* click, with its head commit and the flagged comments I checked."""
+        cmd = Post(item_id, body.event, body.body, body.draft_ids, body.head_sha, body.checked_ids)
+        return PostedResponse.of(await submission.post(cmd))
 
     @router.get("/{item_id}/diff", response_model=DiffResponse, operation_id="getReviewDiff")
     async def get_diff(item_id: str) -> DiffResponse:
@@ -318,7 +408,7 @@ def build_router(
     )
     async def post_draft(item_id: str, body: NewDraftRequest) -> DraftResponse:
         """A comment I'm writing; nothing is posted (S5.5 posts on my click)."""
-        cmd = NewDraft(item_id, body.file, body.line, body.side, body.body)
+        cmd = NewDraft(item_id, body.file, body.line, body.side, body.body, body.line_text)
         return DraftResponse.of(await workspace.write(cmd))
 
     @router.patch(

@@ -1,6 +1,6 @@
 import { GitPullRequest, GripVertical, RefreshCw, RotateCcw } from 'lucide-react'
 import { type KeyboardEvent, useId, useRef, useState } from 'react'
-import { Link, Route, Routes, useNavigate } from 'react-router'
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router'
 
 import { Button } from '@/shared/ui/Button'
 import { DetailsPanel } from '@/shared/ui/DetailsPanel'
@@ -46,6 +46,49 @@ export function ReviewsPage() {
   )
 }
 
+interface PostedState {
+  posted?: { url: string; posted: number; kept: number; failed: string[]; pr: string }
+}
+
+/** After *Post review* (S5.5): what was posted, a link to it, and any file comment that
+ * didn't go (it stayed a draft). */
+function PostedBanner() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const posted = (location.state as PostedState | null)?.posted
+  if (!posted) return null
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] dark:border-emerald-900 dark:bg-emerald-950/40"
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <p>
+          Review posted on <span className="font-mono">{posted.pr}</span> with {posted.posted}{' '}
+          {posted.posted === 1 ? 'comment' : 'comments'}.{' '}
+          <a href={posted.url} target="_blank" rel="noreferrer" className="underline">
+            View on GitHub
+          </a>
+          {posted.kept > 0 &&
+            ` · ${posted.kept} ${posted.kept === 1 ? 'draft stays' : 'drafts stay'} for later`}
+        </p>
+        {posted.failed.map((f) => (
+          <p key={f} className="text-red-700 dark:text-red-400">
+            Didn't post a file comment ({f}); it stays a draft.
+          </p>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => void navigate('.', { replace: true, state: null })}
+        className="text-xs text-zinc-600 hover:underline dark:text-zinc-400"
+      >
+        Dismiss
+      </button>
+    </div>
+  )
+}
+
 function QueuePage() {
   const queue = useQueue()
   const refresh = useRefresh()
@@ -70,6 +113,7 @@ function QueuePage() {
         </Button>
         <ReviewNextButton />
       </header>
+      <PostedBanner />
       <div className="flex flex-col gap-4">
         {queue.isPending && <p className="text-zinc-500">Loading your review queue…</p>}
         {queue.isError && (

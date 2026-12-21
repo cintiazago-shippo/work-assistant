@@ -157,7 +157,14 @@ Status: Draft
   line?, side(new|old), body (1–10,000 characters), finding_id?, head_sha, created_at,
   updated_at`. `line` null = a comment on the file. `head_sha` is the commit it was written
   on (S5.5 flags lines that moved). Kept when the request leaves; the request is
-  `in_progress` while it has drafts. Event `Reviews.DraftCommentSaved`.
+  `in_progress` while it has drafts. Event `Reviews.DraftCommentSaved`. S5.5: `line_text?`
+  (the line's text when written; a comment on a changed line must be checked before posting);
+  posted drafts are deleted.
+- ReviewRequest (S5.5): `submitted(event)` → status commented | approved | changes_requested,
+  `submitted_at`, inactive at once (snooze and order cleared); a later sync brings it back only
+  for a request newer than `submitted_at` (then `pending`). Events `Reviews.ReviewSubmitted
+  {pr, title, url, event, comments}` (activity `reviews.review_submitted`) and
+  `Reviews.RequestLeft`.
 - Invariant: draft comments are never posted without explicit user action.
 
 ### Study (F5)
