@@ -55,8 +55,47 @@ List (filters: kind, severity, status) → Detail page with tabs: **Overview** (
 status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **Agents** · **Write-up**.
 
 ## Design preview (M6)
-Design demo made before the milestone starts (2026-12-14) to show what's next: sample data, the app's current look (zinc + indigo, system font). The requirements above win where they differ; the slice that builds the page updates this preview. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP) (private to its owner).
+Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan
+(`docs/plans/M6-incidents.md`) win where they differ, and each slice that builds a page adds
+its as-built screenshot. Source: [design canvas](https://claude.ai/artifact/Q4EksxWtNUYJgHH4GM1iQP)
+(private to its owner), row "M6 · Incidents".
 
-**Investigation detail, Hypotheses tab** — Hypotheses with confidence and evidence (confirm, reject, mark root cause), the mixed human and agent timeline, and Create fix task (INC-FR-03, 04, 05, 07).
+**Incidents list** — severity, title with its source, status, root cause (or "Unknown"),
+updated; filters kind · severity · status (default "Not closed"); *New investigation* (⌘N).
 
-![Investigation detail, Hypotheses tab](images/F2-investigation.png)
+![Incidents list, design S6.0](images/F2-list-s6.0.png)
+
+**New investigation** — one link or key; the recognised source and what it says (title,
+severity) fill the form; kind and severity editable; what the app reads from each source,
+read-only, and whether it's connected.
+
+![New investigation, design S6.0](images/F2-new-investigation-s6.0.png)
+
+**Signals tab** — collected signals as cards (New Relic error rate with the deploy marked,
+stack trace, deploys; incident.io summary); a link that couldn't be read stays as a link with
+the reason; the *Sources* panel (collected · failed: why · not connected); add a link or a
+signal, *Collect again*; *Investigate with* the repo at the deployed commit (Opus, up to $3).
+
+![Signals tab, design S6.0](images/F2-signals-s6.0.png)
+
+**Hypotheses tab** — the root cause (editable, from the hypothesis I marked) with *Write a
+failing test*; hypotheses with their run ("Run 2 · new"), confidence, evidence and *Next
+check*; Edit · Reject · Confirm · Mark root cause, *Add my own*; the status menu, *Run again*,
+*Create fix task*; the timeline beside it with *Add a note*.
+
+![Hypotheses tab, design S6.0](images/F2-hypotheses-s6.0.png)
+
+**Agents tab** — the bug-reproducer's result (branch, commit, "Not pushed", the failing test
+output), the investigator runs with cost and what they read, the live log; the fix task link
+in the header.
+
+![Agents tab, design S6.0](images/F2-agents-s6.0.png)
+
+**Resolve** — write the root cause or choose "Root cause unknown".
+
+![Resolve, design S6.0](images/F2-resolve-s6.0.png)
+
+**Dashboard** — the Incidents widget (open investigations by severity and status) and
+"Investigation ready" in Waiting for you.
+
+![Dashboard, design S6.0](images/F2-dashboard-s6.0.png)
