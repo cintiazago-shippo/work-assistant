@@ -1271,6 +1271,8 @@ try {
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
   await window.keyboard.press(`${modifier}+2`)
+  // The dashboard's widget has a "New todo" box too: wait for the Todos page before typing
+  await window.getByRole('tab', { name: 'Upcoming' }).waitFor()
   const keepTodo = `Move me ${Date.now()}`
   const dropTodo = `Drop me ${Date.now()}`
   for (const title of [keepTodo, dropTodo]) {
