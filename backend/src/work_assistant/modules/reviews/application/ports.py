@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Protocol
 
 from work_assistant.modules.reviews.domain.ai_review import AiReview
+from work_assistant.modules.reviews.domain.draft import DraftComment, DraftCommentId
 from work_assistant.modules.reviews.domain.review_request import (
     PrFacts,
     PrRef,
@@ -44,6 +45,24 @@ class AiReviewRepository(Protocol):
     async def by_run(self, run_id: str) -> AiReview | None: ...
 
 
+class DraftRepository(Protocol):
+    async def add(self, draft: DraftComment) -> None: ...
+
+    async def save(self, draft: DraftComment) -> None: ...
+
+    async def remove(self, draft: DraftComment) -> None: ...
+
+    async def get(self, request_id: str, draft_id: DraftCommentId) -> DraftComment:
+        """Raises ``NotFound`` (also when it belongs to another request)."""
+        ...
+
+    async def for_request(self, request_id: str) -> list[DraftComment]:
+        """By file, then line (file comments first), then when written."""
+        ...
+
+    async def counts(self, request_ids: list[str]) -> dict[str, int]: ...
+
+
 class ReviewsUnitOfWork(UnitOfWork, Protocol):
     """A transaction that also exposes this module's repositories."""
 
@@ -52,6 +71,9 @@ class ReviewsUnitOfWork(UnitOfWork, Protocol):
 
     @property
     def ai_reviews(self) -> AiReviewRepository: ...
+
+    @property
+    def drafts(self) -> DraftRepository: ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -355,3 +355,77 @@ async def test_without_a_clone_the_review_reads_the_diff_and_says_why(
 
     assert review["checkout"] is False
     assert review["checkout_note"].startswith("no clone of goshippo/api under ")
+
+
+async def test_rev_fr_04_workspace_diff_drafts_and_findings(
+    client: httpx.AsyncClient, fake: FakeGitHubState
+) -> None:
+    fake.search = {"review": [found(9, "api")]}
+    fake.pulls[9] = {
+        "draft": False,
+        "body": "Verifies both headers.",
+        "files": ["webhooks/signing.py", "logo.png"],
+        "patches": {
+            "webhooks/signing.py": "@@ -1,2 +1,2 @@\n a\n-b\n+B",
+            "logo.png": None,
+        },
+    }
+    [item] = (await refresh(client))["items"]
+    base = f"{API}/{item['id']}"
+
+    diff = (await client.get(f"{base}/diff")).json()
+    signing, logo = diff["files"]
+    assert signing["hunks"][0]["lines"] == [
+        {"kind": "ctx", "old": 1, "new": 1, "text": "a"},
+        {"kind": "del", "old": 2, "new": None, "text": "b"},
+        {"kind": "add", "old": None, "new": 2, "text": "B"},
+    ]
+    assert (signing["shown_to_ai"], logo["binary"], logo["hunks"]) == (True, True, [])
+
+    # My own comment on a line, then edited; nothing goes to GitHub
+    mine = await client.post(
+        f"{base}/drafts", json={"file": "webhooks/signing.py", "line": 2, "body": " Why B? "}
+    )
+    assert mine.status_code == 201, mine.text
+    draft = mine.json()
+    assert (draft["body"], draft["side"], draft["head_sha"]) == ("Why B?", "new", "sha9")
+    edited = await client.patch(f"{base}/drafts/{draft['id']}", json={"body": "Why uppercase B?"})
+    assert edited.json()["body"] == "Why uppercase B?"
+    queue = (await client.get(f"{API}/queue")).json()["items"][0]
+    assert (queue["drafts"], queue["status"]) == (1, "in_progress")
+    blank = await client.post(f"{base}/drafts", json={"file": "x", "line": 1, "body": "   "})
+    assert blank.status_code == 422
+
+    # The AI's findings: accept one (a draft from its suggested comment), dismiss one
+    assert (await client.post(f"{base}/ai-review")).status_code == 201
+    review = await wait_ai(client, item["id"], "done")
+    assert [f["outcome"] for f in review["findings"]] == [None, None]
+    accepted = await client.post(f"{base}/ai-review/findings/f1:accept")
+    assert accepted.status_code == 200, accepted.text
+    body = accepted.json()
+    assert body["draft"]["body"] == "Could we use hmac.compare_digest here?"
+    assert body["draft"]["finding_id"] == "f1"
+    assert body["review"]["findings"][0]["outcome"] == "accepted"
+    file_note = (await client.post(f"{base}/ai-review/findings/f2:accept")).json()["draft"]
+    assert file_note["line"] is None  # line 90 isn't in the diff: a comment on the file
+    again = await client.post(f"{base}/ai-review/findings/f1:dismiss")
+    assert again.status_code == 409
+    summary = (await client.get(f"{API}/queue")).json()["items"][0]
+    assert (summary["drafts"], summary["ai"]["open_findings"]) == (3, 0)
+
+    # Discarding a finding's draft reopens it; reopening an accepted one discards its draft
+    await client.delete(f"{base}/drafts/{file_note['id']}")
+    reopened = (await client.post(f"{base}/ai-review/findings/f1:reopen")).json()
+    assert [f["outcome"] for f in reopened["findings"]] == [None, None]
+    drafts = (await client.get(f"{base}/drafts")).json()["items"]
+    assert [d["body"] for d in drafts] == ["Why uppercase B?"]
+
+    # Drafts survive the PR leaving and coming back
+    fake.search = {"review": []}
+    await refresh(client)
+    fake.search = {"review": [found(9, "api")]}
+    await refresh(client)
+    assert len((await client.get(f"{base}/drafts")).json()["items"]) == 1
+    assert (await client.delete(f"{base}/drafts/{drafts[0]['id']}")).status_code == 204
+    final = (await client.get(f"{API}/queue")).json()["items"][0]
+    assert (final["drafts"], final["status"]) == (0, "pending")

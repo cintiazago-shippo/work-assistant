@@ -235,6 +235,7 @@ describe('AI review (S5.3)', () => {
           model: 'opus',
           stale: false,
           error: null,
+          open_findings: 2,
         },
       }),
     ])
@@ -267,6 +268,7 @@ describe('AI review (S5.3)', () => {
       cost_usd: 0.4,
       model: 'opus',
       error: null,
+      open_findings: 0,
     }
     setup([
       review(418, 'Webhook signature v2', { ai: { ...summary, state: 'done', stale: true } }),
@@ -301,6 +303,7 @@ describe('AI review (S5.3)', () => {
           model: 'opus',
           stale: false,
           error: null,
+          open_findings: 2,
         },
       }),
     ])

@@ -13,6 +13,7 @@ from work_assistant.modules.reviews.application.use_cases import (
     SyncReviewsHandler,
     SyncState,
 )
+from work_assistant.modules.reviews.application.workspace import WorkspaceHandler
 from work_assistant.modules.reviews.infrastructure.agent import PlatformReviewAgent
 from work_assistant.modules.reviews.infrastructure.checkouts import GitCheckouts
 from work_assistant.modules.reviews.infrastructure.github_source import FacadeReviewSource
@@ -69,4 +70,7 @@ class ReviewsContainer(containers.DeclarativeContainer):
         checkouts=checkouts,
         agent=agent,
         clock=core.clock,
+    )
+    workspace = providers.Factory(
+        WorkspaceHandler, uow=unit_of_work.provider, source=source, clock=core.clock
     )

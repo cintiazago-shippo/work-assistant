@@ -211,6 +211,14 @@ class ReviewRequest(AggregateRoot[ReviewRequestId]):
             self.order_key = None
             self._changed(at)
 
+    def drafts_changed(self, count: int, *, at: datetime) -> None:
+        """``in_progress`` while I have draft comments, ``pending`` when none are left (S5.4).
+        A posted review's status (S5.5) isn't touched."""
+        status = "in_progress" if count else "pending"
+        if self.status in ("pending", "in_progress") and status != self.status:
+            self.status = status
+            self._changed(at)
+
     def is_snoozed(self, now: datetime) -> bool:
         if self.snooze is None:
             return False

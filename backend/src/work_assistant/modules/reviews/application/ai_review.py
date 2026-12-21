@@ -15,7 +15,7 @@ from work_assistant.modules.reviews.application.ports import (
     ReviewsUnitOfWork,
     SourceUnavailable,
 )
-from work_assistant.modules.reviews.domain.ai_review import AiReview, Finding
+from work_assistant.modules.reviews.domain.ai_review import AiReview, Finding, Outcome
 from work_assistant.modules.reviews.domain.diff import DiffLines, diff_lines
 from work_assistant.modules.reviews.domain.review_request import ReviewRequest, ReviewRequestId
 from work_assistant.shared_kernel.application.ports import Clock
@@ -48,6 +48,8 @@ class AiSummaryView:
     model: str
     stale: bool
     error: str | None
+    #: Findings I haven't accepted or dismissed yet (S5.4).
+    open_findings: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +63,9 @@ class FindingView:
     message: str
     suggested_comment: str
     on_diff: bool
+    #: What I did with it (S5.4): accepted, dismissed, or None while open.
+    outcome: str | None = None
+    draft_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,10 +100,11 @@ def summary_view(review: AiReview, head_sha: str) -> AiSummaryView:
         model=review.model,
         stale=review.stale(head_sha),
         error=review.error,
+        open_findings=len(review.open_findings()),
     )
 
 
-def _finding(f: Finding) -> FindingView:
+def _finding(f: Finding, outcome: Outcome | None) -> FindingView:
     return FindingView(
         f.id,
         f.file,
@@ -109,6 +115,8 @@ def _finding(f: Finding) -> FindingView:
         f.message,
         f.suggested_comment,
         f.on_diff,
+        outcome.state if outcome else None,
+        outcome.draft_id if outcome else None,
     )
 
 
@@ -125,7 +133,7 @@ def review_view(review: AiReview, head_sha: str) -> AiReviewView:
         summary=review.summary,
         risk=review.risk,
         risk_reason=review.risk_reason,
-        findings=tuple(_finding(f) for f in review.findings),
+        findings=tuple(_finding(f, review.outcomes.get(f.id)) for f in review.findings),
         cost_usd=review.cost_usd,
         model=review.model,
         started_at=review.started_at,

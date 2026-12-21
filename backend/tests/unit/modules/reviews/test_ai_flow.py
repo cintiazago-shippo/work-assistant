@@ -84,10 +84,16 @@ class AiReviews:
         return next((r for r in self.rows if r.run_id == run_id), None)
 
 
+class NoDrafts:
+    async def counts(self, request_ids: list[str]) -> dict[str, int]:
+        return {}
+
+
 class Uow:
     def __init__(self, requests: Requests, ai: AiReviews) -> None:
         self.reviews = requests
         self.ai_reviews = ai
+        self.drafts = NoDrafts()
 
     async def __aenter__(self) -> "Uow":
         return self

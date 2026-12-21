@@ -48,6 +48,14 @@ class Finding:
     on_diff: bool
 
 
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """What I did with a finding (S5.4): ``accepted`` (into ``draft_id``) or ``dismissed``."""
+
+    state: str
+    draft_id: str | None = None
+
+
 class InvalidOutput(ValueError):
     """The run's output doesn't match the pr-reviewer's shape."""
 
@@ -57,6 +65,15 @@ class AiReviewStarted(DomainEvent):
     event_type: ClassVar[str] = "Reviews.AiReviewStarted"
     request_id: str
     run_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class AiFindingHandled(DomainEvent):
+    """I accepted, dismissed or reopened a finding."""
+
+    event_type: ClassVar[str] = "Reviews.AiFindingHandled"
+    request_id: str
+    finding_id: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -88,9 +105,11 @@ class AiReview(AggregateRoot[AiReviewId]):
         cost_usd: float | None = None,
         finished_at: datetime | None = None,
         error: str | None = None,
+        outcomes: dict[str, Outcome] | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
+        self.outcomes = dict(outcomes or {})
         self.request_id = request_id
         self.run_id = run_id
         self.head_sha = head_sha
@@ -145,6 +164,45 @@ class AiReview(AggregateRoot[AiReviewId]):
     def stale(self, head_sha: str) -> bool:
         """For an older commit than the PR's head now."""
         return self.head_sha != head_sha
+
+    def finding(self, finding_id: str) -> Finding:
+        found = next((f for f in self.findings if f.id == finding_id), None)
+        if found is None:
+            raise InvariantViolation(f"this AI review has no finding {finding_id}")
+        return found
+
+    def accept(self, finding_id: str, draft_id: str, *, at: datetime) -> None:
+        self._handle(finding_id, Outcome("accepted", draft_id), at)
+
+    def dismiss(self, finding_id: str, *, at: datetime) -> None:
+        self._handle(finding_id, Outcome("dismissed"), at)
+
+    def reopen(self, finding_id: str, *, at: datetime) -> None:
+        self.finding(finding_id)
+        if self.outcomes.pop(finding_id, None) is not None:
+            self._handled(finding_id, at)
+
+    def open_findings(self) -> tuple[Finding, ...]:
+        return tuple(f for f in self.findings if f.id not in self.outcomes)
+
+    def _handle(self, finding_id: str, outcome: Outcome, at: datetime) -> None:
+        self.finding(finding_id)
+        if self.state is not AiState.DONE:
+            raise InvariantViolation("only a finished AI review's findings can be handled")
+        if finding_id in self.outcomes:
+            raise InvariantViolation("this finding was already handled: reopen it first")
+        self.outcomes[finding_id] = outcome
+        self._handled(finding_id, at)
+
+    def _handled(self, finding_id: str, at: datetime) -> None:
+        self._record(
+            AiFindingHandled(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                request_id=self.request_id,
+                finding_id=finding_id,
+            )
+        )
 
     def finish(self, output: object, *, cost_usd: float | None, at: datetime) -> None:
         """The run succeeded: keep what it found, or fail when its output is malformed."""

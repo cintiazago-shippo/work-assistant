@@ -38,6 +38,7 @@ export function review(n: number, title: string, over: Partial<ReviewItem> = {})
     moved: false,
     snooze: null,
     ai: null,
+    drafts: 0,
     ...over,
   }
 }
@@ -66,6 +67,8 @@ export function aiReview(over: Partial<AiReview> = {}): AiReview {
         message: '== on secrets can leak timing.',
         suggested_comment: 'Could we use hmac.compare_digest here?',
         on_diff: true,
+        outcome: null,
+        draft_id: null,
       },
       {
         id: 'f2',
@@ -77,6 +80,8 @@ export function aiReview(over: Partial<AiReview> = {}): AiReview {
         message: 'Long function.',
         suggested_comment: 'Maybe split this?',
         on_diff: false,
+        outcome: null,
+        draft_id: null,
       },
     ],
     cost_usd: 0.84,
@@ -155,6 +160,7 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
             model: review.model,
             stale: false,
             error: null,
+            open_findings: review.findings.length,
           }
         }
         return json(review, cancel ? 200 : 201)

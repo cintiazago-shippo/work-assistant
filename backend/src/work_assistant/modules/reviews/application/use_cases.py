@@ -90,6 +90,8 @@ class ReviewItemView:
     snooze: SnoozeView | None
     #: The latest AI review (S5.3), or None.
     ai: AiSummaryView | None = None
+    #: My draft comments on it (S5.4).
+    drafts: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +115,7 @@ class SnoozedView:
     items: tuple[ReviewItemView, ...]
 
 
-def _view(item: QueueItem, ai: AiReview | None = None) -> ReviewItemView:
+def _view(item: QueueItem, ai: AiReview | None = None, drafts: int = 0) -> ReviewItemView:
     r, f = item.request, item.request.facts
     return ReviewItemView(
         id=str(r.id),
@@ -141,6 +143,7 @@ def _view(item: QueueItem, ai: AiReview | None = None) -> ReviewItemView:
         moved=r.order_key is not None,
         snooze=SnoozeView(r.snooze.until, r.snooze.until is None) if r.snooze else None,
         ai=summary_view(ai, f.head_sha) if ai else None,
+        drafts=drafts,
     )
 
 
@@ -229,11 +232,12 @@ class GetQueueHandler:
         self._state = state
 
     async def __call__(self) -> QueueView:
-        q, ai = await self._queue()
+        q, ai, drafts = await self._queue()
         s = self._state
 
         def view(i: QueueItem) -> ReviewItemView:
-            return _view(i, ai.get(str(i.request.id)))
+            key = str(i.request.id)
+            return _view(i, ai.get(key), drafts.get(key, 0))
 
         return QueueView(
             items=tuple(view(i) for i in q.items),
@@ -244,14 +248,21 @@ class GetQueueHandler:
         )
 
     async def snoozed(self) -> SnoozedView:
-        q, ai = await self._queue()
-        return SnoozedView(tuple(_view(i, ai.get(str(i.request.id))) for i in q.snoozed))
+        q, ai, drafts = await self._queue()
+        return SnoozedView(
+            tuple(
+                _view(i, ai.get(str(i.request.id)), drafts.get(str(i.request.id), 0))
+                for i in q.snoozed
+            )
+        )
 
-    async def _queue(self) -> tuple[Queue, dict[str, AiReview]]:
+    async def _queue(self) -> tuple[Queue, dict[str, AiReview], dict[str, int]]:
         async with self._uow() as uow:
             active = await uow.reviews.active()
-            ai = await uow.ai_reviews.latest_for([str(r.id) for r in active])
-        return order(active, self._clock.now(), self._clock.user_timezone()), ai
+            ids = [str(r.id) for r in active]
+            ai = await uow.ai_reviews.latest_for(ids)
+            drafts = await uow.drafts.counts(ids)
+        return order(active, self._clock.now(), self._clock.user_timezone()), ai, drafts
 
 
 class RefreshHandler:

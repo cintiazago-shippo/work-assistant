@@ -2,9 +2,10 @@
 
 from dataclasses import fields
 from datetime import datetime
+from typing import Literal
 
-from fastapi import APIRouter
-from pydantic import AwareDatetime, BaseModel
+from fastapi import APIRouter, Response
+from pydantic import AwareDatetime, BaseModel, Field
 
 from work_assistant.modules.reviews.application.ai_review import AiReviewHandler, AiReviewView
 from work_assistant.modules.reviews.application.use_cases import (
@@ -15,6 +16,12 @@ from work_assistant.modules.reviews.application.use_cases import (
     RefreshHandler,
     ReviewItemView,
     Snooze,
+)
+from work_assistant.modules.reviews.application.workspace import (
+    DiffView,
+    DraftView,
+    NewDraft,
+    WorkspaceHandler,
 )
 
 
@@ -38,6 +45,7 @@ class AiSummaryResponse(BaseModel):
     model: str
     stale: bool
     error: str | None
+    open_findings: int
 
 
 class FindingResponse(BaseModel):
@@ -50,6 +58,8 @@ class FindingResponse(BaseModel):
     message: str
     suggested_comment: str
     on_diff: bool
+    outcome: str | None
+    draft_id: str | None
 
 
 class AiReviewResponse(BaseModel):
@@ -110,6 +120,7 @@ class ReviewItemResponse(BaseModel):
     moved: bool
     snooze: SnoozeResponse | None
     ai: AiSummaryResponse | None
+    drafts: int
 
     @staticmethod
     def of(v: ReviewItemView) -> "ReviewItemResponse":
@@ -179,13 +190,176 @@ class MoveRequest(BaseModel):
     after_id: str | None = None
 
 
+class LineResponse(BaseModel):
+    kind: str
+    old: int | None
+    new: int | None
+    text: str
+
+
+class HunkResponse(BaseModel):
+    header: str
+    lines: list[LineResponse]
+
+
+class FileResponse(BaseModel):
+    path: str
+    status: str
+    additions: int
+    deletions: int
+    shown_to_ai: bool
+    binary: bool
+    hunks: list[HunkResponse]
+
+
+class DiffResponse(BaseModel):
+    head_sha: str
+    title: str
+    body: str
+    base: str
+    head: str
+    files: list[FileResponse]
+
+    @staticmethod
+    def of(v: DiffView) -> "DiffResponse":
+        return DiffResponse(
+            head_sha=v.head_sha,
+            title=v.title,
+            body=v.body,
+            base=v.base,
+            head=v.head,
+            files=[
+                FileResponse(
+                    path=f.path,
+                    status=f.status,
+                    additions=f.additions,
+                    deletions=f.deletions,
+                    shown_to_ai=f.shown_to_ai,
+                    binary=f.binary,
+                    hunks=[
+                        HunkResponse(
+                            header=h.header,
+                            lines=[
+                                LineResponse(kind=x.kind, old=x.old, new=x.new, text=x.text)
+                                for x in h.lines
+                            ],
+                        )
+                        for h in f.hunks
+                    ],
+                )
+                for f in v.files
+            ],
+        )
+
+
+class DraftResponse(BaseModel):
+    id: str
+    file: str
+    line: int | None
+    side: str
+    body: str
+    finding_id: str | None
+    head_sha: str
+    created_at: datetime
+    updated_at: datetime
+
+    @staticmethod
+    def of(v: DraftView) -> "DraftResponse":
+        return DraftResponse(**{f.name: getattr(v, f.name) for f in fields(v)})
+
+
+class DraftsResponse(BaseModel):
+    items: list[DraftResponse]
+
+
+class AcceptedResponse(BaseModel):
+    draft: DraftResponse
+    review: AiReviewResponse
+
+
+class NewDraftRequest(BaseModel):
+    """On a line (``line`` and ``side``: new for added or unchanged lines, old for removed),
+    or on the file (``line`` null)."""
+
+    file: str = Field(min_length=1, max_length=1000)
+    line: int | None = Field(default=None, ge=1)
+    side: Literal["new", "old"] = "new"
+    body: str = Field(min_length=1, max_length=10_000)
+
+
+class EditDraftRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=10_000)
+
+
 def build_router(
     queue: GetQueueHandler,
     refresh: RefreshHandler,
     actions: ActionsHandler,
     ai: AiReviewHandler,
+    workspace: WorkspaceHandler,
 ) -> APIRouter:
     router = APIRouter()
+
+    @router.get("/{item_id}/diff", response_model=DiffResponse, operation_id="getReviewDiff")
+    async def get_diff(item_id: str) -> DiffResponse:
+        """The PR's description and diff at its head now, parsed into hunks (S5.4)."""
+        return DiffResponse.of(await workspace.diff(item_id))
+
+    @router.get("/{item_id}/drafts", response_model=DraftsResponse, operation_id="listDrafts")
+    async def get_drafts(item_id: str) -> DraftsResponse:
+        drafts = await workspace.drafts(item_id)
+        return DraftsResponse(items=[DraftResponse.of(d) for d in drafts.items])
+
+    @router.post(
+        "/{item_id}/drafts",
+        response_model=DraftResponse,
+        status_code=201,
+        operation_id="writeDraft",
+    )
+    async def post_draft(item_id: str, body: NewDraftRequest) -> DraftResponse:
+        """A comment I'm writing; nothing is posted (S5.5 posts on my click)."""
+        cmd = NewDraft(item_id, body.file, body.line, body.side, body.body)
+        return DraftResponse.of(await workspace.write(cmd))
+
+    @router.patch(
+        "/{item_id}/drafts/{draft_id}", response_model=DraftResponse, operation_id="editDraft"
+    )
+    async def patch_draft(item_id: str, draft_id: str, body: EditDraftRequest) -> DraftResponse:
+        return DraftResponse.of(await workspace.edit(item_id, draft_id, body.body))
+
+    @router.delete("/{item_id}/drafts/{draft_id}", status_code=204, operation_id="discardDraft")
+    async def delete_draft(item_id: str, draft_id: str) -> Response:
+        await workspace.discard(item_id, draft_id)
+        return Response(status_code=204)
+
+    @router.post(
+        "/{item_id}/ai-review/findings/{finding_id}:accept",
+        response_model=AcceptedResponse,
+        operation_id="acceptFinding",
+    )
+    async def post_accept(item_id: str, finding_id: str) -> AcceptedResponse:
+        """The finding's suggested comment becomes a draft I can edit."""
+        accepted = await workspace.accept(item_id, finding_id)
+        return AcceptedResponse(
+            draft=DraftResponse.of(accepted.draft), review=AiReviewResponse.of(accepted.review)
+        )
+
+    @router.post(
+        "/{item_id}/ai-review/findings/{finding_id}:dismiss",
+        response_model=AiReviewResponse,
+        operation_id="dismissFinding",
+    )
+    async def post_dismiss(item_id: str, finding_id: str) -> AiReviewResponse:
+        return AiReviewResponse.of(await workspace.dismiss(item_id, finding_id))
+
+    @router.post(
+        "/{item_id}/ai-review/findings/{finding_id}:reopen",
+        response_model=AiReviewResponse,
+        operation_id="reopenFinding",
+    )
+    async def post_reopen(item_id: str, finding_id: str) -> AiReviewResponse:
+        """Undo accept or dismiss (an accepted finding's draft goes with it)."""
+        return AiReviewResponse.of(await workspace.reopen(item_id, finding_id))
 
     @router.post(
         "/{item_id}/ai-review",

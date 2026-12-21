@@ -79,10 +79,16 @@ class NoAiReviews:
         return {}
 
 
+class NoDrafts:
+    async def counts(self, request_ids: list[str]) -> dict[str, int]:
+        return {}
+
+
 class Uow:
     def __init__(self, repo: Repo) -> None:
         self.reviews = repo
         self.ai_reviews = NoAiReviews()
+        self.drafts = NoDrafts()
         self.commits = 0
 
     async def __aenter__(self) -> "Uow":

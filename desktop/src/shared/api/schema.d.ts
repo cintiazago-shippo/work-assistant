@@ -1387,6 +1387,122 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:accept': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Accept
+     * @description The finding's suggested comment becomes a draft I can edit.
+     */
+    post: operations['acceptFinding']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:dismiss': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Dismiss */
+    post: operations['dismissFinding']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:reopen': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Reopen
+     * @description Undo accept or dismiss (an accepted finding's draft goes with it).
+     */
+    post: operations['reopenFinding']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/diff': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Diff
+     * @description The PR's description and diff at its head now, parsed into hunks (S5.4).
+     */
+    get: operations['getReviewDiff']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/drafts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Drafts */
+    get: operations['listDrafts']
+    put?: never
+    /**
+     * Post Draft
+     * @description A comment I'm writing; nothing is posted (S5.5 posts on my click).
+     */
+    post: operations['writeDraft']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/drafts/{draft_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Delete Draft */
+    delete: operations['discardDraft']
+    options?: never
+    head?: never
+    /** Patch Draft */
+    patch: operations['editDraft']
+    trace?: never
+  }
   '/api/v1/reviews/queue': {
     parameters: {
       query?: never
@@ -2181,6 +2297,11 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** AcceptedResponse */
+    AcceptedResponse: {
+      draft: components['schemas']['DraftResponse']
+      review: components['schemas']['AiReviewResponse']
+    }
     /** ActivityEntryResponse */
     ActivityEntryResponse: {
       /** Id */
@@ -2344,6 +2465,8 @@ export interface components {
       id: string
       /** Model */
       model: string
+      /** Open Findings */
+      open_findings: number
       /** Risk */
       risk: string | null
       /** Run Id */
@@ -2702,6 +2825,53 @@ export interface components {
       tasks: components['schemas']['TaskGroupResponse'][]
       todos: components['schemas']['TodosSectionResponse']
     }
+    /** DiffResponse */
+    DiffResponse: {
+      /** Base */
+      base: string
+      /** Body */
+      body: string
+      /** Files */
+      files: components['schemas']['FileResponse'][]
+      /** Head */
+      head: string
+      /** Head Sha */
+      head_sha: string
+      /** Title */
+      title: string
+    }
+    /** DraftResponse */
+    DraftResponse: {
+      /** Body */
+      body: string
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** File */
+      file: string
+      /** Finding Id */
+      finding_id: string | null
+      /** Head Sha */
+      head_sha: string
+      /** Id */
+      id: string
+      /** Line */
+      line: number | null
+      /** Side */
+      side: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+    }
+    /** DraftsResponse */
+    DraftsResponse: {
+      /** Items */
+      items: components['schemas']['DraftResponse'][]
+    }
     /**
      * EditDayRequest
      * @description Only the fields present change; ``energy: null`` clears it.
@@ -2715,6 +2885,11 @@ export interface components {
       top3?: components['schemas']['TopItemModel'][] | null
       /** Went Well */
       went_well?: string | null
+    }
+    /** EditDraftRequest */
+    EditDraftRequest: {
+      /** Body */
+      body: string
     }
     /**
      * EditGoalRequest
@@ -2808,6 +2983,23 @@ export interface components {
       /** Summary */
       summary: string
     }
+    /** FileResponse */
+    FileResponse: {
+      /** Additions */
+      additions: number
+      /** Binary */
+      binary: boolean
+      /** Deletions */
+      deletions: number
+      /** Hunks */
+      hunks: components['schemas']['HunkResponse'][]
+      /** Path */
+      path: string
+      /** Shown To Ai */
+      shown_to_ai: boolean
+      /** Status */
+      status: string
+    }
     /**
      * FileType
      * @enum {string}
@@ -2817,6 +3009,8 @@ export interface components {
     FindingResponse: {
       /** Category */
       category: string
+      /** Draft Id */
+      draft_id: string | null
       /** File */
       file: string
       /** Id */
@@ -2827,6 +3021,8 @@ export interface components {
       message: string
       /** On Diff */
       on_diff: boolean
+      /** Outcome */
+      outcome: string | null
       /** Severity */
       severity: string
       /** Side */
@@ -3019,6 +3215,13 @@ export interface components {
       todos_planned: number
       /** Went Well */
       went_well: string
+    }
+    /** HunkResponse */
+    HunkResponse: {
+      /** Header */
+      header: string
+      /** Lines */
+      lines: components['schemas']['LineResponse'][]
     }
     /** ImpactAuthor */
     ImpactAuthor: {
@@ -3714,6 +3917,17 @@ export interface components {
       /** Chars */
       chars: number
     }
+    /** LineResponse */
+    LineResponse: {
+      /** Kind */
+      kind: string
+      /** New */
+      new: number | null
+      /** Old */
+      old: number | null
+      /** Text */
+      text: string
+    }
     /** LinkResponse */
     LinkResponse: {
       /** Key */
@@ -3822,6 +4036,25 @@ export interface components {
       after_id?: string | null
       /** Before Id */
       before_id?: string | null
+    }
+    /**
+     * NewDraftRequest
+     * @description On a line (``line`` and ``side``: new for added or unchanged lines, old for removed),
+     *     or on the file (``line`` null).
+     */
+    NewDraftRequest: {
+      /** Body */
+      body: string
+      /** File */
+      file: string
+      /** Line */
+      line?: number | null
+      /**
+       * Side
+       * @default new
+       * @enum {string}
+       */
+      side: 'new' | 'old'
     }
     /** NewGoalRequest */
     NewGoalRequest: {
@@ -4264,6 +4497,8 @@ export interface components {
       deletions: number
       /** Draft */
       draft: boolean
+      /** Drafts */
+      drafts: number
       /** Id */
       id: string
       /** Labels */
@@ -5022,6 +5257,7 @@ export interface components {
   headers: never
   pathItems: never
 }
+export type SchemaAcceptedResponse = components['schemas']['AcceptedResponse']
 export type SchemaActivityEntryResponse = components['schemas']['ActivityEntryResponse']
 export type SchemaActivityPage = components['schemas']['ActivityPage']
 export type SchemaAddedSuggestionResponse = components['schemas']['AddedSuggestionResponse']
@@ -5061,7 +5297,11 @@ export type SchemaCreateTaskRequest = components['schemas']['CreateTaskRequest']
 export type SchemaDayResponse = components['schemas']['DayResponse']
 export type SchemaDayStatsResponse = components['schemas']['DayStatsResponse']
 export type SchemaDaySummaryResponse = components['schemas']['DaySummaryResponse']
+export type SchemaDiffResponse = components['schemas']['DiffResponse']
+export type SchemaDraftResponse = components['schemas']['DraftResponse']
+export type SchemaDraftsResponse = components['schemas']['DraftsResponse']
 export type SchemaEditDayRequest = components['schemas']['EditDayRequest']
+export type SchemaEditDraftRequest = components['schemas']['EditDraftRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
@@ -5069,6 +5309,7 @@ export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
 export type SchemaFactResponse = components['schemas']['FactResponse']
 export type SchemaFailedRunResponse = components['schemas']['FailedRunResponse']
+export type SchemaFileResponse = components['schemas']['FileResponse']
 export type SchemaFileType = components['schemas']['FileType']
 export type SchemaFindingResponse = components['schemas']['FindingResponse']
 export type SchemaFollowUpRequest = components['schemas']['FollowUpRequest']
@@ -5085,6 +5326,7 @@ export type SchemaHealthResponse = components['schemas']['HealthResponse']
 export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
+export type SchemaHunkResponse = components['schemas']['HunkResponse']
 export type SchemaImpactAuthor = components['schemas']['ImpactAuthor']
 export type SchemaImpactChange = components['schemas']['ImpactChange']
 export type SchemaImpactComplexity = components['schemas']['ImpactComplexity']
@@ -5123,12 +5365,14 @@ export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
 export type SchemaJiraResponse = components['schemas']['JiraResponse']
 export type SchemaLastReadResponse = components['schemas']['LastReadResponse']
+export type SchemaLineResponse = components['schemas']['LineResponse']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
 export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
 export type SchemaMovedCount = components['schemas']['MovedCount']
 export type SchemaMoveRequest = components['schemas']['MoveRequest']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
+export type SchemaNewDraftRequest = components['schemas']['NewDraftRequest']
 export type SchemaNewGoalRequest = components['schemas']['NewGoalRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
@@ -7957,6 +8201,273 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AiReviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  acceptFinding: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        finding_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AcceptedResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  dismissFinding: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        finding_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AiReviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reopenFinding: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        finding_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AiReviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getReviewDiff: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DiffResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listDrafts: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DraftsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  writeDraft: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewDraftRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DraftResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  discardDraft: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        draft_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editDraft: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        draft_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditDraftRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DraftResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

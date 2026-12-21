@@ -73,6 +73,25 @@ ai_reviews = Table(
     Column("started_at", DateTime(timezone=True), nullable=False),
     Column("finished_at", DateTime(timezone=True), nullable=True),
     Column("error", Text, nullable=True),
+    #: {finding id: {"state": "accepted" | "dismissed", "draft_id": ...}} (S5.4)
+    Column("outcomes", JSONB, nullable=False, server_default="{}"),
     Column("version", Integer, nullable=False),
     Index(None, "request_id", "started_at"),
+)
+
+#: Comments I'm writing on a PR (S5.4); posted only when I click Post review (S5.5).
+draft_comments = Table(
+    "draft_comments",
+    metadata,
+    Column("id", UUID(as_uuid=True), primary_key=True),
+    Column("request_id", UUID(as_uuid=True), nullable=False, index=True),
+    Column("file", String(1000), nullable=False),
+    Column("line", Integer, nullable=True),
+    Column("side", String(3), nullable=False),
+    Column("body", Text, nullable=False),
+    Column("finding_id", String(20), nullable=True),
+    Column("head_sha", String(64), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("version", Integer, nullable=False),
 )
