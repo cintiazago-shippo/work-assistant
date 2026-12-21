@@ -14,7 +14,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from tests.conftest import TEST_TOKEN
-from tests.support.git_repos import make_projects
+from tests.support.git_repos import git, make_projects
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
 from work_assistant.platform.agents.domain.profile import WorkspaceKind
@@ -610,14 +610,14 @@ async def test_s5_3_a_read_only_workspace_checks_out_a_given_commit(tmp_path: Pa
     root = make_projects(tmp_path / "projects")
     repo = root / "manifestService"
     # A PR head that is no branch here: reachable only from a ref the caller fetched
-    _git_out(repo, "checkout", "-q", "-b", "pr-head")
+    git(repo, "checkout", "-q", "-b", "pr-head")
     (repo / "pr.txt").write_text("from the PR\n")
-    _git_out(repo, "add", "pr.txt")
-    _git_out(repo, "commit", "-q", "-m", "pr change")
+    git(repo, "add", "pr.txt")
+    git(repo, "commit", "-q", "-m", "pr change")
     head = _git_out(repo, "rev-parse", "HEAD")
-    _git_out(repo, "checkout", "-q", "-")
-    _git_out(repo, "update-ref", "refs/wa/review/1", head)
-    _git_out(repo, "branch", "-q", "-D", "pr-head")
+    git(repo, "checkout", "-q", "-")
+    git(repo, "update-ref", "refs/wa/review/1", head)
+    git(repo, "branch", "-q", "-D", "pr-head")
     manager = LocalWorkspaceManager(tmp_path / "home")
     kind = WorkspaceKind.GIT_WORKTREE_READONLY
     pending = SimpleNamespace(
