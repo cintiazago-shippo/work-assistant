@@ -199,6 +199,10 @@ def _title_from(instructions: str) -> str:
 
 
 def _workspace(profile: AgentProfile, cmd: StartRun) -> Workspace:
+    if profile.repo_optional and not cmd.repo_path:
+        if cmd.branch or cmd.start_point or cmd.extra_repos:
+            raise InvalidValue("a run without a repository takes no branch or start point")
+        return Workspace(WorkspaceKind.NONE)
     if profile.workspace in (WorkspaceKind.GIT_WORKTREE, WorkspaceKind.GIT_WORKTREE_READONLY):
         if not cmd.repo_path:
             raise InvalidValue(f"the {profile.name} profile works in a repository: choose one")

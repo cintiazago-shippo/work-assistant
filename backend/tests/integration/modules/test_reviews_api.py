@@ -2,6 +2,8 @@
 Postgres → ``GET /reviews/queue``; snooze, move, a PR leaving, GitHub signed out
 (REV-FR-01, 02, M5-D1, P1, P2)."""
 
+import asyncio
+import subprocess
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,6 +17,7 @@ from sqlalchemy import text
 
 from tests.conftest import TEST_TOKEN
 from tests.support.fake_github import FakeGitHubState, fake_gh, running_fake_github
+from tests.support.git_repos import git, make_repo
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
 from work_assistant.shared_kernel.infrastructure.db import Database
@@ -45,6 +48,41 @@ def fake() -> Iterator[FakeGitHubState]:
         yield state
 
 
+#: Replaces the built-in pr-reviewer (same id wins): no model, a fixed review (S5.3).
+PR_REVIEWER = """
+id: pr-reviewer
+name: PR reviewer (scripted)
+runtime: scripted
+workspace: git_worktree_readonly
+repo_optional: true
+read_only: true
+prompt: "Review: {{ instructions }} {% for d in context %}{{ d.path }} {% endfor %}"
+script:
+  - delay: 0.05
+  - say: "Reading the diff"
+  - cost: 0.84
+  - summary: "Reviewed"
+  - output:
+      summary: "Verifies both signature headers."
+      risk: {level: medium, reason: "Touches request authentication."}
+      findings:
+        - file: webhooks/signing.py
+          line: 1
+          side: new
+          severity: major
+          category: security
+          message: "== on secrets can leak timing."
+          suggested_comment: "Could we use hmac.compare_digest here?"
+        - file: webhooks/signing.py
+          line: 90
+          side: new
+          severity: nit
+          category: style
+          message: "Long function."
+          suggested_comment: "Maybe split this?"
+"""
+
+
 @pytest.fixture
 async def app(
     db: Database,
@@ -54,13 +92,18 @@ async def app(
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[FastAPI]:
     monkeypatch.setenv("WA_GH_CLI", str(fake_gh(tmp_path)))
+    data = tmp_path / "data"
+    (data / "agents").mkdir(parents=True)
+    (data / "agents" / "pr-reviewer.yaml").write_text(PR_REVIEWER)
+    (tmp_path / "projects").mkdir()
     application = create_app(
         Settings(
             session_token=SecretStr(TEST_TOKEN),
             database_url=migrated,
             log_json=False,
             timezone="UTC",
-            data_dir=tmp_path / "data",
+            data_dir=data,
+            repos_root=tmp_path / "projects",
             github_api_url=fake.base_url,
             _env_file=None,
         )
@@ -128,14 +171,18 @@ async def test_rev_fr_01_02_the_queue_from_github_in_score_order(
         ["urgent"],
         1,
     )
+    # Waiting counts weekday hours only, so it depends on when the test runs
+    waited = int(refunds["waiting_hours"])
+    assert waited in (0, 1, 2)
     assert [r["label"] for r in refunds["reasons"]] == [
-        "Waiting 2 h",
+        f"Waiting {round(refunds['waiting_hours'])} h",
         "Label urgent",
         "1 open PR stacked on it",
         "CI passing",
         "Size +90 / \u22124",
     ]
-    assert refunds["score"] == 2 + 30 + 12 + 10 + 10
+    assert refunds["score"] == sum(r["points"] for r in refunds["reasons"])
+    assert refunds["score"] - refunds["reasons"][0]["points"] == 30 + 12 + 10 + 10
     assert q["items"][2]["ci"] == "failing"
     assert q["synced_at"] is not None
     assert q["sync"] == {"running": False, "error": None, "reset_at": None}
@@ -157,8 +204,10 @@ async def test_snooze_move_and_a_pr_leaving(
     client: httpx.AsyncClient, fake: FakeGitHubState
 ) -> None:
     fake.search = {"review": [found(1), found(2), found(3)]}
-    for n, h in ((1, 30), (2, 20), (3, 10)):
-        fake.pulls[n] = {"draft": False, "requested_at": hours_ago(h)}
+    # Same wait; sizes set the order (+10, +7, 0): waiting hours skip weekends, so hours
+    # alone would depend on the day the test runs.
+    for n, lines in ((1, 50), (2, 300), (3, 700)):
+        fake.pulls[n] = {"draft": False, "additions": lines, "requested_at": hours_ago(1)}
     q = await refresh(client)
     ids = {i["number"]: i["id"] for i in q["items"]}
     assert list(ids) == [1, 2, 3]
@@ -217,3 +266,92 @@ async def test_without_read_org_every_requested_team_is_shown(
     fake.pulls[8] = {"draft": False, "requested": [], "teams": ["platform", "payments"]}
     [item] = (await refresh(client))["items"]
     assert item["teams"] == ["goshippo/platform", "goshippo/payments"]
+
+
+def git_out(cwd: Path, *args: str) -> str:
+    done = subprocess.run(  # noqa: S603 - test helper
+        ["git", *args],  # noqa: S607
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+def clone_with_pr(projects: Path, origin: Path, number: int) -> str:
+    """``projects/webhooks``, whose origin looks like GitHub but is a local bare repo holding
+    ``refs/pull/<number>/head`` (as GitHub does). The PR head commit."""
+    clone = make_repo(projects / "webhooks", origin="https://github.com/goshippo/webhooks.git")
+    git(clone, "init", "-q", "--bare", str(origin))
+    git(clone, "config", f"url.{origin}.insteadOf", "https://github.com/goshippo/webhooks.git")
+    git(clone, "checkout", "-q", "-b", "pr")
+    (clone / "signing.py").write_text("if header == expected:\n")
+    git(clone, "add", "signing.py")
+    git(clone, "commit", "-q", "-m", "pr")
+    head = git_out(clone, "rev-parse", "HEAD")
+    git(clone, "push", "-q", "origin", f"HEAD:refs/pull/{number}/head")
+    git(clone, "checkout", "-q", "main")
+    git(clone, "branch", "-q", "-D", "pr")
+    return head
+
+
+async def wait_ai(client: httpx.AsyncClient, item_id: str, state: str) -> dict[str, Any]:
+    for _ in range(200):
+        answer = (await client.get(f"{API}/{item_id}/ai-review")).json()
+        if answer.get("state") == state:
+            review: dict[str, Any] = answer
+            return review
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"the AI review never got to {state}: {answer}")
+
+
+async def test_rev_fr_03_ai_review_reads_a_checkout_of_the_pr_and_keeps_its_findings(
+    client: httpx.AsyncClient, fake: FakeGitHubState, tmp_path: Path
+) -> None:
+    head = clone_with_pr(tmp_path / "projects", tmp_path / "origin.git", 418)
+    fake.search = {"review": [found(418)]}
+    fake.pulls[418] = {
+        "draft": False,
+        "files": ["webhooks/signing.py"],
+        "patches": {"webhooks/signing.py": "@@ -0,0 +1,3 @@\n+a\n+b\n+c"},
+    }
+    [item] = (await refresh(client))["items"]
+    assert item["ai"] is None
+    assert (await client.get(f"{API}/{item['id']}/ai-review")).status_code == 404
+
+    started = await client.post(f"{API}/{item['id']}/ai-review")
+    assert started.status_code == 201, started.text
+    again = await client.post(f"{API}/{item['id']}/ai-review")
+    assert again.status_code in (201, 409)  # 409 while the first one runs
+
+    review = await wait_ai(client, item["id"], "done")
+    assert review["checkout"] is True
+    assert review["checkout_note"] is None
+    assert (review["summary"], review["risk"], review["cost_usd"]) == (
+        "Verifies both signature headers.",
+        "medium",
+        0.84,
+    )
+    assert [(f["line"], f["on_diff"]) for f in review["findings"]] == [(1, True), (90, False)]
+    assert review["stale"] is False
+    queued = (await client.get(f"{API}/queue")).json()["items"][0]["ai"]
+    assert (queued["state"], queued["findings"], queued["risk"]) == ("done", 2, "medium")
+    # The PR head was fetched (objects only): no branch or ref of ours is left in the clone
+    clone = tmp_path / "projects" / "webhooks"
+    assert git_out(clone, "cat-file", "-t", head) == "commit"
+    assert git_out(clone, "for-each-ref", "--format=%(refname)", "refs/heads") == "refs/heads/main"
+
+
+async def test_without_a_clone_the_review_reads_the_diff_and_says_why(
+    client: httpx.AsyncClient, fake: FakeGitHubState
+) -> None:
+    fake.search = {"review": [found(9, "api")]}
+    fake.pulls[9] = {"draft": False, "files": ["webhooks/signing.py"]}
+    [item] = (await refresh(client))["items"]
+
+    assert (await client.post(f"{API}/{item['id']}/ai-review")).status_code == 201
+    review = await wait_ai(client, item["id"], "done")
+
+    assert review["checkout"] is False
+    assert review["checkout_note"].startswith("no clone of goshippo/api under ")

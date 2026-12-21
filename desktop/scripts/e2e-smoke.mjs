@@ -147,6 +147,37 @@ script:
 `,
 )
 
+// A scripted PR reviewer (S5.3): a fixed review, no AI; webhooks isn't cloned here, so it
+// reads the diff only.
+writeFileSync(
+  join(dataDir, 'agents', 'pr-reviewer.yaml'),
+  `id: pr-reviewer
+name: PR reviewer (scripted for e2e)
+runtime: scripted
+workspace: git_worktree_readonly
+repo_optional: true
+read_only: true
+prompt: "Review: {{ instructions }}"
+limits: {max_cost_usd: 2}
+script:
+  - delay: 0.5
+  - say: "Reading the diff"
+  - cost: 0.84
+  - summary: "Reviewed"
+  - output:
+      summary: "Verifies both signature headers before accepting a webhook."
+      risk: {level: medium, reason: "Touches request authentication."}
+      findings:
+        - file: webhooks/signing.py
+          line: 1
+          side: new
+          severity: major
+          category: security
+          message: "== on secrets can leak timing."
+          suggested_comment: "Could we use hmac.compare_digest here?"
+`,
+)
+
 // A scripted implementer (S3.5): really commits a line in its step's worktree, no AI.
 writeFileSync(
   join(dataDir, 'agents', 'implementer.yaml'),
@@ -1103,6 +1134,23 @@ try {
     await reviewTable
       .getByRole('row', { name: 'Webhook signature v2' })
       .waitFor({ timeout: 10_000 })
+    // S5.3: AI review → the live log in the panel → the result (diff only: not cloned here)
+    await window.getByRole('button', { name: 'AI review Webhook signature v2' }).click()
+    const aiPanel = window.getByRole('region', { name: 'AI review of Webhook signature v2' })
+    await aiPanel.waitFor({ timeout: 15_000 })
+    await aiPanel.getByText('Risk: medium').waitFor({ timeout: 60_000 })
+    await reviewTable
+      .getByRole('row', { name: 'Webhook signature v2' })
+      .getByRole('button', { name: /1 finding · risk medium/ })
+      .waitFor({ timeout: 15_000 })
+    const aiText = await aiPanel.textContent()
+    await screenshot(window, 'reviews-ai.png')
+    check(
+      aiText.includes('Could we use hmac.compare_digest here?') &&
+        aiText.includes('diff only (no clone of goshippo/webhooks under'),
+      'Reviews runs the AI review and shows its findings (diff only when the repo is not cloned)',
+    )
+    await aiPanel.getByRole('button', { name: 'Close the AI review' }).click()
     await window.keyboard.press(`${modifier}+1`)
     const reviewWidget = window.getByRole('list', { name: 'Review queue' })
     await reviewWidget.waitFor({ timeout: 10_000 })

@@ -49,6 +49,7 @@ def parse_profile(data: Mapping[str, Any], *, default_run_budget_usd: float) -> 
             script=tuple(script),
             output_schema=dict(schema) if schema is not None else None,
             read_only=bool(data.get("read_only", False)),
+            repo_optional=bool(data.get("repo_optional", False)),
         )
     except KeyError as missing:
         raise InvalidValue(f"profile is missing {missing}") from None

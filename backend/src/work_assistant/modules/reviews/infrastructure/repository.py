@@ -1,11 +1,17 @@
 """SQLAlchemy adapters for this module's ports."""
 
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import and_, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from work_assistant.modules.reviews.application.ports import ReviewRequestRepository
+from work_assistant.modules.reviews.application.ports import (
+    AiReviewRepository,
+    ReviewRequestRepository,
+)
+from work_assistant.modules.reviews.domain.ai_review import AiReview, AiReviewId, AiState, Finding
+from work_assistant.modules.reviews.domain.diff import DiffLines
 from work_assistant.modules.reviews.domain.review_request import (
     Ci,
     PrFacts,
@@ -14,6 +20,7 @@ from work_assistant.modules.reviews.domain.review_request import (
     ReviewRequestId,
     Snooze,
 )
+from work_assistant.modules.reviews.infrastructure.tables import ai_reviews as a
 from work_assistant.modules.reviews.infrastructure.tables import review_requests as t
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
 from work_assistant.shared_kernel.infrastructure.db import Database
@@ -145,6 +152,127 @@ def _to_domain(row: Any) -> ReviewRequest:
     )
 
 
+class SqlAiReviewRepository:
+    def __init__(self, session: AsyncSession, uow: SqlAlchemyUnitOfWork) -> None:
+        self._session = session
+        self._uow = uow
+
+    async def add(self, review: AiReview) -> None:
+        review.version = 1
+        await self._session.execute(
+            insert(a).values(id=review.id.value, **_ai_columns(review), version=1)
+        )
+        self._uow.track(review)
+
+    async def save(self, review: AiReview) -> None:
+        if not review.pending_events:
+            return
+        result = await self._session.execute(
+            update(a)
+            .where(a.c.id == review.id.value, a.c.version == review.version)
+            .values(**_ai_columns(review), version=review.version + 1)
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            raise ConcurrencyConflict(f"AI review {review.id} was changed concurrently")
+        review.version += 1
+
+    async def latest(self, request_id: str) -> AiReview | None:
+        return (await self.latest_for([request_id])).get(request_id)
+
+    async def latest_for(self, request_ids: list[str]) -> dict[str, AiReview]:
+        if not request_ids:
+            return {}
+        ids = [ReviewRequestId.parse(i).value for i in request_ids]
+        rows = (
+            await self._session.execute(
+                select(a)
+                .where(a.c.request_id.in_(ids))
+                .distinct(a.c.request_id)
+                .order_by(a.c.request_id, a.c.started_at.desc(), a.c.id.desc())
+            )
+        ).mappings()
+        found = [self._track(_ai_to_domain(r)) for r in rows]
+        return {r.request_id: r for r in found}
+
+    async def by_run(self, run_id: str) -> AiReview | None:
+        row = (
+            (await self._session.execute(select(a).where(a.c.run_id == run_id)))
+            .mappings()
+            .one_or_none()
+        )
+        return self._track(_ai_to_domain(row)) if row else None
+
+    def _track(self, review: AiReview) -> AiReview:
+        self._uow.track(review)
+        return review
+
+
+def _ai_columns(r: AiReview) -> dict[str, Any]:
+    return {
+        "request_id": ReviewRequestId.parse(r.request_id).value,
+        "run_id": r.run_id,
+        "head_sha": r.head_sha,
+        "state": r.state.value,
+        "checkout": r.checkout,
+        "checkout_note": (r.checkout_note or None) and r.checkout_note[:300],
+        "diff": {
+            path: {"new": [list(x) for x in d.new], "old": [list(x) for x in d.old]}
+            for path, d in r.diff.items()
+        },
+        "model": r.model,
+        "summary": r.summary,
+        "risk": r.risk,
+        "risk_reason": r.risk_reason,
+        "findings": [
+            {
+                "id": f.id,
+                "file": f.file,
+                "line": f.line,
+                "side": f.side,
+                "severity": f.severity,
+                "category": f.category,
+                "message": f.message,
+                "suggested_comment": f.suggested_comment,
+                "on_diff": f.on_diff,
+            }
+            for f in r.findings
+        ],
+        "cost_usd": r.cost_usd,
+        "started_at": r.started_at,
+        "finished_at": r.finished_at,
+        "error": r.error,
+    }
+
+
+def _ai_to_domain(row: Any) -> AiReview:
+    request: UUID = row["request_id"]
+    return AiReview(
+        AiReviewId(row["id"]),
+        request_id=str(ReviewRequestId(request)),
+        run_id=row["run_id"],
+        head_sha=row["head_sha"],
+        state=AiState(row["state"]),
+        checkout=row["checkout"],
+        checkout_note=row["checkout_note"],
+        diff={
+            path: DiffLines(
+                tuple((x[0], x[1]) for x in d["new"]), tuple((x[0], x[1]) for x in d["old"])
+            )
+            for path, d in row["diff"].items()
+        },
+        started_at=row["started_at"],
+        model=row["model"],
+        summary=row["summary"],
+        risk=row["risk"],
+        risk_reason=row["risk_reason"],
+        findings=tuple(Finding(**f) for f in row["findings"]),
+        cost_usd=row["cost_usd"],
+        finished_at=row["finished_at"],
+        error=row["error"],
+        version=row["version"],
+    )
+
+
 class SqlReviewsUnitOfWork(SqlAlchemyUnitOfWork):
     """Implements ``ReviewsUnitOfWork``: a transaction plus this module's repositories."""
 
@@ -154,3 +282,7 @@ class SqlReviewsUnitOfWork(SqlAlchemyUnitOfWork):
     @property
     def reviews(self) -> ReviewRequestRepository:
         return SqlReviewRequestRepository(self.session, self)
+
+    @property
+    def ai_reviews(self) -> AiReviewRepository:
+        return SqlAiReviewRepository(self.session, self)

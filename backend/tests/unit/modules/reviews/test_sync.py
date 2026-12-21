@@ -12,6 +12,7 @@ import pytest
 
 from work_assistant.modules.reviews.application.ports import (
     FoundPr,
+    PrForReview,
     ReviewsUnitOfWork,
     SourceUnavailable,
 )
@@ -73,9 +74,15 @@ class Repo:
         return [r for r in self.rows.values() if r.active]
 
 
+class NoAiReviews:
+    async def latest_for(self, request_ids: list[str]) -> dict[str, object]:
+        return {}
+
+
 class Uow:
     def __init__(self, repo: Repo) -> None:
         self.reviews = repo
+        self.ai_reviews = NoAiReviews()
         self.commits = 0
 
     async def __aenter__(self) -> "Uow":
@@ -128,6 +135,9 @@ class Source:
 
     async def details(self, pr: PrRef) -> FoundPr | None:
         return self.prs.get(pr)
+
+    async def for_review(self, pr: PrRef) -> PrForReview:
+        raise NotImplementedError  # the AI review has its own tests
 
 
 @dataclass

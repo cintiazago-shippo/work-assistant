@@ -142,8 +142,15 @@ Status: Draft
   order: F4 "The queue".
 - Invariants: snooze and move only while active; a snooze until a time is in the future; a
   snooze "until new commits" ends when `head_sha` changes; leaving clears snooze and order.
-- **AiReview** (VO): `summary, risk_level, findings[]{file, line, severity, category, message,
-  suggestion?}`, produced by an agent run.
+- **AiReview** (AR, S5.3): `id, request_id, run_id, head_sha, state(running|done|failed|
+  cancelled), checkout, checkout_note?, diff {file: commentable lines}, model, summary?,
+  risk(low|medium|high)?, risk_reason?, findings[]{id, file, line, side(new|old),
+  severity(blocker|major|minor|nit), category(bug|security|performance|test_gap|style),
+  message, suggested_comment, on_diff}, cost_usd?, started_at, finished_at?, error?`. One per
+  pr-reviewer run, the latest shown. Invariants: one running per request; *stale* when the
+  PR's head isn't `head_sha`; a finding off the diff is a file note (`on_diff` false);
+  malformed output fails it with the reason. Events: `Reviews.AiReviewStarted`,
+  `Reviews.AiReviewFinished`.
 - Invariant: draft comments are never posted without explicit user action.
 
 ### Study (F5)

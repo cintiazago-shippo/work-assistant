@@ -69,7 +69,7 @@ Profiles are data (YAML in `backend/agent_profiles/`, user-overridable in
 | `doc-writer` | Tasks | Write/update docs, ADR, Confluence page draft | fs, atlassian | Document |
 | `incident-investigator` | Incidents | Gather signals (logs, errors, deploys), form hypotheses | newrelic, github, slack, incident.io | Hypotheses + timeline |
 | `bug-reproducer` | Incidents | Write a failing test reproducing a bug | fs (worktree), bash | Test + report |
-| `pr-reviewer` | Reviews | Review a PR diff for correctness, security, style | github (read), fs | AiReview findings |
+| `pr-reviewer` | Reviews | Pre-review a PR: summary, risk, findings by line (S5.3: Opus, $2, 60 turns, 20 min; read-only; `repo_optional`) | none: the PR and its diff come as context files; a read-only checkout of the PR head when cloned | AiReview |
 | `researcher` | Study | Search the web, fetch & summarize sources | web search/fetch | Sources + summaries |
 | `synthesizer` | Study | Merge source summaries into a study guide | none | Subject summary |
 | `day-coach` | Performance | Turn the day's facts into 3–5 suggestions for tomorrow (S4.3: Sonnet, workspace none, no tools, $0.08 a run; F6 "The day coach") | none (data passed in) | Suggestions citing fact ids |
@@ -101,6 +101,10 @@ the runtime tracks the tree (`parent_run_id`).
   `repo_path` (≤ 5 in all). The prompt template gets `repos` (`name`, `path`, `repo_path`,
   `base_branch`). The worktrees are removed (and pruned) right after the run ends, however
   it ended; the run keeps the list of repos it read (`workspace.extra_repos`).
+  With one repo, `StartRun.start_point` checks out that commit instead of the base branch:
+  the caller fetched it into the clone first (the pr-reviewer reads a PR's head, S5.3). A
+  profile with `repo_optional: true` (read-only only) runs with workspace `none` when it is
+  given no repo, instead of being refused.
 - **Start point** (all git worktrees): `git fetch origin <base>`, then `origin/<base>` if
   that ref exists (also offline, the last fetched state), else the local branch — the base
   often exists only on the remote (fixed in S3.4).

@@ -4,7 +4,8 @@ import asyncio
 import subprocess
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -13,9 +14,13 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from tests.conftest import TEST_TOKEN
-from tests.support.git_repos import make_projects
+from tests.support.git_repos import git, make_projects
 from work_assistant.app.main import create_app
 from work_assistant.app.settings import Settings
+from work_assistant.platform.agents.domain.profile import WorkspaceKind
+from work_assistant.platform.agents.domain.run import AgentRun, RepoRef, Workspace
+from work_assistant.platform.agents.infrastructure.workspaces import LocalWorkspaceManager
+from work_assistant.shared_kernel.domain.errors import InvalidValue
 from work_assistant.shared_kernel.infrastructure.db import Database
 
 RUNS = "/api/v1/agents/runs"
@@ -62,6 +67,20 @@ script:
           acceptance_criteria: []
           repo: rating
           files: []
+""",
+    # S5.3: a read-only profile that also runs without a repository (diff only).
+    "peeker": """
+id: peeker
+name: Peeker
+runtime: scripted
+workspace: git_worktree_readonly
+read_only: true
+repo_optional: true
+prompt: "Look: {{ instructions }}"
+script:
+  - delay: 0
+  - say: "Reading"
+  - summary: "Looked"
 """,
     "pusher": """
 id: pusher
@@ -585,3 +604,50 @@ async def test_only_finished_runs_of_the_same_profile_can_be_taken_over(
         RUNS, json={"profile": "chatty", "instructions": "x", "resume": True}
     )
     assert no_reuse.status_code == 422, no_reuse.text
+
+
+async def test_s5_3_a_read_only_workspace_checks_out_a_given_commit(tmp_path: Path) -> None:
+    root = make_projects(tmp_path / "projects")
+    repo = root / "manifestService"
+    # A PR head that is no branch here: reachable only from a ref the caller fetched
+    git(repo, "checkout", "-q", "-b", "pr-head")
+    (repo / "pr.txt").write_text("from the PR\n")
+    git(repo, "add", "pr.txt")
+    git(repo, "commit", "-q", "-m", "pr change")
+    head = _git_out(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "-")
+    git(repo, "update-ref", "refs/wa/review/1", head)
+    git(repo, "branch", "-q", "-D", "pr-head")
+    manager = LocalWorkspaceManager(tmp_path / "home")
+    kind = WorkspaceKind.GIT_WORKTREE_READONLY
+    pending = SimpleNamespace(
+        id="run-1", workspace=Workspace(kind, repo_path=str(repo), start_point=head)
+    )
+
+    ready = await manager.prepare(cast("AgentRun", pending))
+
+    checkout = Path(ready.path or "", "manifestService")
+    assert _git_out(checkout, "rev-parse", "HEAD") == head
+    assert (checkout / "pr.txt").read_text() == "from the PR\n"
+    await manager.remove(ready)
+    assert not await asyncio.to_thread(checkout.exists)
+    with pytest.raises(InvalidValue):
+        Workspace(
+            kind,
+            repo_path=str(repo),
+            start_point=head,
+            extra_repos=(RepoRef(str(root / "rating")),),
+        )
+
+
+async def test_s5_3_a_repo_optional_profile_runs_without_a_repository(
+    client: httpx.AsyncClient,
+) -> None:
+    started = await client.post(RUNS, json={"profile": "peeker", "instructions": "Diff only"})
+    assert started.status_code == 201, started.text
+    done = await wait_status(client, started.json()["id"], "succeeded")
+    assert done["workspace"]["kind"] == "none"
+    refused = await client.post(
+        RUNS, json={"profile": "peeker", "instructions": "x", "start_point": "abc"}
+    )
+    assert refused.status_code == 422

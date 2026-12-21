@@ -318,6 +318,227 @@
         "title": "AgentsSectionResponse",
         "type": "object"
       },
+      "AiReviewResponse": {
+        "properties": {
+          "checkout": {
+            "title": "Checkout",
+            "type": "boolean"
+          },
+          "checkout_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkout Note"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingResponse"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "risk_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reason"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "run_id",
+          "state",
+          "head_sha",
+          "stale",
+          "checkout",
+          "checkout_note",
+          "summary",
+          "risk",
+          "risk_reason",
+          "findings",
+          "cost_usd",
+          "model",
+          "started_at",
+          "finished_at",
+          "error"
+        ],
+        "title": "AiReviewResponse",
+        "type": "object"
+      },
+      "AiSummaryResponse": {
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "findings": {
+            "title": "Findings",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "run_id",
+          "findings",
+          "risk",
+          "cost_usd",
+          "model",
+          "stale",
+          "error"
+        ],
+        "title": "AiSummaryResponse",
+        "type": "object"
+      },
       "AnswerApprovalRequest": {
         "properties": {
           "approved": {
@@ -1618,6 +1839,59 @@
         "enum": ["text", "pdf", "image"],
         "title": "FileType",
         "type": "string"
+      },
+      "FindingResponse": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "on_diff": {
+            "title": "On Diff",
+            "type": "boolean"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "suggested_comment": {
+            "title": "Suggested Comment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file",
+          "line",
+          "side",
+          "severity",
+          "category",
+          "message",
+          "suggested_comment",
+          "on_diff"
+        ],
+        "title": "FindingResponse",
+        "type": "object"
       },
       "FollowUpRequest": {
         "properties": {
@@ -5587,6 +5861,16 @@
             "title": "Additions",
             "type": "integer"
           },
+          "ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiSummaryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "author": {
             "title": "Author",
             "type": "string"
@@ -5720,7 +6004,8 @@
           "score",
           "reasons",
           "moved",
-          "snooze"
+          "snooze",
+          "ai"
         ],
         "title": "ReviewItemResponse",
         "type": "object"
@@ -11706,6 +11991,141 @@
           }
         },
         "summary": "Post Refresh",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/ai-review": {
+      "get": {
+        "description": "The latest AI review of this PR, with its findings.",
+        "operationId": "getAiReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Ai Review",
+        "tags": ["reviews"]
+      },
+      "post": {
+        "description": "Start the pr-reviewer on this PR (REV-FR-03; only when I click, M5-D2).",
+        "operationId": "startAiReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Ai Review",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/ai-review:cancel": {
+      "post": {
+        "operationId": "cancelAiReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Cancel Ai Review",
         "tags": ["reviews"]
       }
     },

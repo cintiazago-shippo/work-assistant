@@ -3,6 +3,7 @@ import { type KeyboardEvent, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '@/shared/ui/Button'
+import { DetailsPanel } from '@/shared/ui/DetailsPanel'
 import { cn } from '@/shared/ui/cn'
 import { Menu } from '@/shared/ui/Menu'
 import { Tabs } from '@/shared/ui/Tabs'
@@ -21,6 +22,7 @@ import {
   useUnsnooze,
 } from './api'
 import { ago, CI, clock, isUrgent, requestedFrom, size, waiting, wakes } from './format'
+import { AiCell, AiPanel } from './AiReview'
 import { ReviewNextButton } from './ReviewNextButton'
 
 type Filter = 'all' | 'me' | 'teams'
@@ -43,8 +45,10 @@ export function ReviewsPage() {
   const refresh = useRefresh()
   const [filter, setFilter] = useState<Filter>('all')
   const [showSnoozed, setShowSnoozed] = useState(false)
+  const [aiFor, setAiFor] = useState<string | null>(null)
 
   const data = queue.data
+  const aiItem = data ? [...data.items, ...data.drafts].find((i) => i.id === aiFor) : undefined
   const count = (f: Filter) => (data ? data.items.filter(FILTERS[f]).length : 0)
 
   return (
@@ -73,6 +77,11 @@ export function ReviewsPage() {
           </p>
         )}
         {data && <SyncProblem queue={data} />}
+        {aiItem && (
+          <DetailsPanel>
+            <AiPanel item={aiItem} onClose={() => setAiFor(null)} />
+          </DetailsPanel>
+        )}
         {data && (
           <Tabs<Filter>
             label="Requested from"
@@ -106,6 +115,7 @@ export function ReviewsPage() {
               <QueueTable
                 label="Waiting on your review"
                 items={data.items.filter(FILTERS[filter])}
+                onOpenAi={setAiFor}
                 empty={
                   data.items.length === 0
                     ? 'Nothing is waiting on your review.'
@@ -117,7 +127,11 @@ export function ReviewsPage() {
                   <h2 className="mt-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
                     Drafts · {data.drafts.filter(FILTERS[filter]).length}
                   </h2>
-                  <QueueTable label="Draft PRs" items={data.drafts.filter(FILTERS[filter])} />
+                  <QueueTable
+                    label="Draft PRs"
+                    items={data.drafts.filter(FILTERS[filter])}
+                    onOpenAi={setAiFor}
+                  />
                 </>
               )}
               <p className="text-xs text-zinc-500">
@@ -196,10 +210,12 @@ function QueueTable({
   label,
   items,
   empty,
+  onOpenAi,
 }: {
   label: string
   items: ReviewItem[]
   empty?: string
+  onOpenAi: (id: string) => void
 }) {
   const move = useMove()
   const rows = useRef<(HTMLTableRowElement | null)[]>([])
@@ -253,7 +269,7 @@ function QueueTable({
     <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
       <table
         aria-label={label}
-        className="w-full min-w-[640px] table-fixed border-collapse text-[13px]"
+        className="w-full min-w-[660px] table-fixed border-collapse text-[13px]"
       >
         <thead className="bg-zinc-50 dark:bg-zinc-900">
           <tr>
@@ -263,11 +279,8 @@ function QueueTable({
             <th scope="col" className={TH}>
               Pull request
             </th>
-            <th scope="col" className={cn(TH, 'w-36')}>
+            <th scope="col" className={cn(TH, 'w-28')}>
               Requested
-            </th>
-            <th scope="col" className={cn(TH, 'w-24')}>
-              Size
             </th>
             <th scope="col" className={cn(TH, 'w-16')}>
               Waiting
@@ -275,7 +288,10 @@ function QueueTable({
             <th scope="col" className={cn(TH, 'w-20')}>
               CI
             </th>
-            <th scope="col" className={cn(TH, 'w-24')}>
+            <th scope="col" className={cn(TH, 'w-32')}>
+              AI review
+            </th>
+            <th scope="col" className={cn(TH, 'w-20')}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -338,7 +354,8 @@ function QueueTable({
                   )}
                 </div>
                 <div className="text-xs font-normal text-zinc-500">
-                  <span className="font-mono">{item.repo}</span> #{item.number}
+                  <span className="font-mono">{item.repo}</span> #{item.number} ·{' '}
+                  <span className="font-mono whitespace-nowrap">{size(item)}</span>
                   {item.stacked > 0 && ` · ${item.stacked} stacked on it`}
                 </div>
               </th>
@@ -356,14 +373,6 @@ function QueueTable({
                   {requestedFrom(item)}
                 </div>
               </td>
-              <td className={TD}>
-                <div className="font-mono text-xs whitespace-nowrap">{size(item)}</div>
-                {item.changed_files > 0 && (
-                  <div className="text-xs text-zinc-500">
-                    {item.changed_files} {item.changed_files === 1 ? 'file' : 'files'}
-                  </div>
-                )}
-              </td>
               <td className={TD}>{waiting(item.waiting_hours)}</td>
               <td className={TD}>
                 <span
@@ -374,6 +383,9 @@ function QueueTable({
                 >
                   {CI[item.ci]?.label ?? item.ci}
                 </span>
+              </td>
+              <td className={TD}>
+                <AiCell item={item} onOpen={() => onOpenAi(item.id)} />
               </td>
               <td className={cn(TD, 'whitespace-nowrap')}>
                 <RowActions

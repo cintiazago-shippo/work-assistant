@@ -63,6 +63,9 @@ class AgentProfile:
     #: Only reads: anything the policy wouldn't allow alone is denied, never asked
     #: (planner, M3-D7). Edits, writes and non-read shell commands are refused.
     read_only: bool = False
+    #: Read-only profiles: a run without a repository gets no workspace instead of being
+    #: refused (pr-reviewer reviews the diff alone when the repo isn't cloned, S5.3).
+    repo_optional: bool = False
 
     def __post_init__(self) -> None:
         if not _PROFILE_ID.match(self.id):
@@ -71,6 +74,8 @@ class AgentProfile:
             raise InvalidValue(f"profile {self.id!r} needs a name and a prompt")
         if self.runtime is Runtime.SCRIPTED and not self.script:
             raise InvalidValue(f"scripted profile {self.id!r} needs a script")
+        if self.repo_optional and self.workspace is not WorkspaceKind.GIT_WORKTREE_READONLY:
+            raise InvalidValue(f"profile {self.id!r}: repo_optional is for read-only worktrees")
         if self.output_schema is not None and self.output_schema.get("type") != "object":
             raise InvalidValue(f"profile {self.id!r}: output_schema must be an object schema")
 

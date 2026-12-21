@@ -63,6 +63,9 @@ class LocalWorkspaceManager:
         root = self._home / "worktrees" / str(run.id)
         await asyncio.to_thread(root.mkdir, parents=True, exist_ok=True)
         points = [await self._start_point(r.path, r.base_branch) for r in workspace.repos]
+        if workspace.start_point:  # one repo, at a commit the caller fetched (S5.3)
+            top, _, base = points[0]
+            points[0] = (top, workspace.start_point, base)
         resolved = [RepoRef(top, base) for top, _, base in points]
         made: list[RepoRef] = []
         for (top, start, base), folder in zip(points, repo_folders(resolved), strict=True):

@@ -1,9 +1,11 @@
 """This module's dependency container: wires its adapters to its ports."""
 
 from datetime import time
+from pathlib import Path
 
 from dependency_injector import containers, providers
 
+from work_assistant.modules.reviews.application.ai_review import AiReviewHandler
 from work_assistant.modules.reviews.application.use_cases import (
     ActionsHandler,
     GetQueueHandler,
@@ -11,6 +13,8 @@ from work_assistant.modules.reviews.application.use_cases import (
     SyncReviewsHandler,
     SyncState,
 )
+from work_assistant.modules.reviews.infrastructure.agent import PlatformReviewAgent
+from work_assistant.modules.reviews.infrastructure.checkouts import GitCheckouts
 from work_assistant.modules.reviews.infrastructure.github_source import FacadeReviewSource
 from work_assistant.modules.reviews.infrastructure.repository import SqlReviewsUnitOfWork
 
@@ -49,4 +53,20 @@ class ReviewsContainer(containers.DeclarativeContainer):
         clock=core.clock,
         queue=queue,
         day_starts_at=providers.Callable(time.fromisoformat, core.config.provided["day_starts_at"]),
+    )
+    checkouts = providers.Singleton(
+        GitCheckouts, root=providers.Callable(Path, core.config.provided["repos_root"])
+    )
+    agent = providers.Singleton(
+        PlatformReviewAgent,
+        facades=core.facades,
+        data_dir=providers.Callable(Path, core.config.provided["data_dir"]),
+    )
+    ai = providers.Factory(
+        AiReviewHandler,
+        uow=unit_of_work.provider,
+        source=source,
+        checkouts=checkouts,
+        agent=agent,
+        clock=core.clock,
     )

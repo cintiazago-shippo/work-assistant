@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useConnection } from '@/shared/api/connection'
-import { fakeReviews, json, review } from '@/test/fakeReviews'
+import { aiReview, fakeReviews, json, review } from '@/test/fakeReviews'
 import { renderShell } from '@/test/render'
 
 import { featureModule } from '.'
@@ -197,5 +197,122 @@ describe('Reviews page (S5.2)', () => {
     expect(await screen.findByText(/Synced from GitHub 2 h ago/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Refresh' }))
     expect(await screen.findByText(/Synced from GitHub just now/)).toBeInTheDocument()
+  })
+})
+
+describe('AI review (S5.3)', () => {
+  const panel = () => screen.findByRole('region', { name: 'AI review of Webhook signature v2' })
+
+  it('REV-FR-03: AI review starts it; the panel shows the live log, then the result', async () => {
+    const user = userEvent.setup()
+    renderShell([featureModule], '/reviews')
+    await user.click(await screen.findByRole('button', { name: 'AI review Webhook signature v2' }))
+
+    expect(backend.state.calls.some((c) => c.path === '/api/v1/reviews/r418/ai-review')).toBe(true)
+    const running = await panel()
+    expect(running).toHaveTextContent('Reviewing…')
+    expect(await within(running).findByRole('list', { name: 'Live log' })).toHaveTextContent(
+      '› Read webhooks/signing.py',
+    )
+    expect(within(running).getByRole('link', { name: 'Open the run' })).toHaveAttribute(
+      'href',
+      '/agents?run=run-1',
+    )
+    const row = within(await table()).getByRole('row', { name: 'Webhook signature v2' })
+    expect(await within(row).findByRole('button', { name: /Running…/ })).toBeInTheDocument()
+  })
+
+  it('a finished review: findings by file, file notes, risk and cost', async () => {
+    setup([
+      review(418, 'Webhook signature v2', {
+        ai: {
+          id: 'ai1',
+          state: 'done',
+          run_id: 'run-1',
+          findings: 2,
+          risk: 'medium',
+          cost_usd: 0.84,
+          model: 'opus',
+          stale: false,
+          error: null,
+        },
+      }),
+    ])
+    backend.state.ai['r418'] = aiReview()
+    const user = userEvent.setup()
+    renderShell([featureModule], '/reviews')
+    const cell = await screen.findByRole('button', { name: /2 findings · risk medium/ })
+    expect(cell).toHaveTextContent('Opus · $0.84')
+    await user.click(cell)
+
+    const result = await panel()
+    expect(await within(result).findByText('Risk: medium')).toBeInTheDocument()
+    expect(result).toHaveTextContent('Verifies both signature headers.')
+    expect(result).toHaveTextContent('read the code in a read-only checkout')
+    const file = within(result).getByRole('region', { name: 'webhooks/signing.py' })
+    expect(file).toHaveTextContent('major · security')
+    expect(file).toHaveTextContent('line 46')
+    expect(file).toHaveTextContent('Suggested comment: “Could we use hmac.compare_digest here?”')
+    expect(file).toHaveTextContent("file note · line 90 isn't in the diff")
+    await user.click(within(result).getByRole('button', { name: 'Close the AI review' }))
+    expect(screen.queryByRole('region', { name: /AI review of/ })).toBeNull()
+  })
+
+  it('stale and failed reviews offer to run again', async () => {
+    const summary = {
+      id: 'ai1',
+      run_id: 'run-1',
+      findings: 0,
+      risk: null,
+      cost_usd: 0.4,
+      model: 'opus',
+      error: null,
+    }
+    setup([
+      review(418, 'Webhook signature v2', { ai: { ...summary, state: 'done', stale: true } }),
+      review(7, 'Refunds', {
+        ai: { ...summary, state: 'failed', stale: false, error: 'the run hit its $2 limit' },
+      }),
+    ])
+    const user = userEvent.setup()
+    renderShell([featureModule], '/reviews')
+    const stale = within(await table()).getByRole('row', { name: 'Webhook signature v2' })
+    expect(stale).toHaveTextContent('For an older commit')
+    await user.click(within(stale).getByRole('button', { name: 'Run again' }))
+    expect(backend.state.calls.some((c) => c.path === '/api/v1/reviews/r418/ai-review')).toBe(true)
+    const failed = within(await table()).getByRole('row', { name: 'Refunds' })
+    expect(within(failed).getByRole('button', { name: 'Failed' })).toHaveAttribute(
+      'title',
+      'the run hit its $2 limit',
+    )
+    expect(within(failed).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('diff only: the panel says why', async () => {
+    setup([
+      review(418, 'Webhook signature v2', {
+        ai: {
+          id: 'ai1',
+          state: 'done',
+          run_id: 'run-1',
+          findings: 2,
+          risk: 'medium',
+          cost_usd: 0.84,
+          model: 'opus',
+          stale: false,
+          error: null,
+        },
+      }),
+    ])
+    backend.state.ai['r418'] = aiReview({
+      checkout: false,
+      checkout_note: 'no clone of goshippo/webhooks under ~/dev/projects',
+    })
+    const user = userEvent.setup()
+    renderShell([featureModule], '/reviews')
+    await user.click(await screen.findByRole('button', { name: /2 findings/ }))
+    expect(await panel()).toHaveTextContent(
+      'diff only (no clone of goshippo/webhooks under ~/dev/projects)',
+    )
   })
 })
