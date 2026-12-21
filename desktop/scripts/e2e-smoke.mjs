@@ -1092,6 +1092,11 @@ try {
       additions: 412,
       deletions: 88,
       requested_at: hoursAgo(3),
+      files: ['webhooks/signing.py'],
+      patches: {
+        'webhooks/signing.py':
+          '@@ -1,2 +1,2 @@ def verify(request):\n-    return sig == expected\n+    return v2 == expected\n     # done',
+      },
     })
     await seed('pulls/702', {
       draft: false,
@@ -1151,6 +1156,40 @@ try {
       'Reviews runs the AI review and shows its findings (diff only when the repo is not cloned)',
     )
     await aiPanel.getByRole('button', { name: 'Close the AI review' }).click()
+
+    // S5.4: open the review page → accept the finding → my own comment on the file → back →
+    // the queue counts the drafts → open again: they're still there.
+    await reviewTable.getByRole('link', { name: 'Webhook signature v2' }).click()
+    const diffArea = window.getByRole('main', { name: 'Diff' })
+    const finding = diffArea.getByRole('article', { name: /leak timing/ })
+    await finding.waitFor({ timeout: 15_000 })
+    await finding.getByRole('button', { name: 'Accept as comment' }).click()
+    await diffArea
+      .getByRole('textbox', { name: /Your comment · line 1/ })
+      .waitFor({ timeout: 10_000 })
+    await diffArea.getByRole('button', { name: 'Comment on file' }).click()
+    const fileComment = diffArea.getByRole('textbox', {
+      name: 'Your comment on webhooks/signing.py',
+    })
+    await fileComment.fill('Could you add a test for the v1 header?')
+    await diffArea.getByText('Saved as a draft').nth(1).waitFor({ timeout: 10_000 })
+    await window.getByText('Draft comments · 2').waitFor({ timeout: 10_000 })
+    await screenshot(window, 'reviews-workspace.png')
+    await fileComment.press('Escape')
+    await window.keyboard.press('Escape')
+    const withDrafts = reviewTable.getByRole('row', { name: 'Webhook signature v2' })
+    await withDrafts.getByText(/2 draft comments/).waitFor({ timeout: 10_000 })
+    await withDrafts.getByRole('link', { name: 'Webhook signature v2' }).click()
+    await diffArea.locator('textarea').nth(1).waitFor({ timeout: 15_000 })
+    const kept = await diffArea
+      .locator('textarea')
+      .evaluateAll((boxes) => boxes.map((b) => b.value))
+    check(
+      kept.includes('Could we use hmac.compare_digest here?') &&
+        kept.includes('Could you add a test for the v1 header?'),
+      'Reviews: the review page turns a finding into a draft comment and keeps my own comments',
+    )
+    await window.keyboard.press('Escape')
     await window.keyboard.press(`${modifier}+1`)
     const reviewWidget = window.getByRole('list', { name: 'Review queue' })
     await reviewWidget.waitFor({ timeout: 10_000 })

@@ -9,7 +9,6 @@ import { renderShell } from '@/test/render'
 import { featureModule } from '.'
 
 let backend: ReturnType<typeof fakeReviews>
-const opened: string[] = []
 
 function setup(...args: Parameters<typeof fakeReviews>) {
   backend = fakeReviews(...args)
@@ -20,12 +19,7 @@ function setup(...args: Parameters<typeof fakeReviews>) {
 }
 
 beforeEach(() => {
-  opened.length = 0
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
-  vi.spyOn(window, 'open').mockImplementation((url) => {
-    opened.push(String(url))
-    return null
-  })
   setup(
     [
       review(418, 'Webhook signature v2', { score: 92 }),
@@ -69,7 +63,7 @@ describe('Reviews page (S5.2)', () => {
     expect(screen.getByText(/Synced from GitHub 3 min ago/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Webhook signature v2' })).toHaveAttribute(
       'href',
-      'https://github.com/goshippo/webhooks/pull/418',
+      '/reviews/r418',
     )
   })
 
@@ -122,14 +116,19 @@ describe('Reviews page (S5.2)', () => {
 
   it('keys: j/k move, ⌥↑ reorders, Enter opens, s snoozes; back to score order', async () => {
     const user = userEvent.setup()
-    renderShell([featureModule], '/reviews')
-    const first = within(await table()).getByRole('row', { name: 'Webhook signature v2' })
-    first.focus()
+    const { router } = renderShell([featureModule], '/reviews')
+    within(await table())
+      .getByRole('row', { name: 'Webhook signature v2' })
+      .focus()
     await user.keyboard('j')
     expect(within(await table()).getByRole('row', { name: /Refunds/ })).toHaveFocus()
     await user.keyboard('{Enter}')
-    expect(opened).toEqual(['https://github.com/goshippo/webhooks/pull/7'])
+    expect(router.state.location.pathname).toBe('/reviews/r7')
+    await router.navigate('/reviews')
 
+    within(await table())
+      .getByRole('row', { name: /Refunds/ })
+      .focus()
     await user.keyboard('j{Alt>}{ArrowUp}{/Alt}')
     await waitFor(async () =>
       expect(await rowTitles()).toEqual([
@@ -156,10 +155,10 @@ describe('Reviews page (S5.2)', () => {
 
   it('Review next PR opens the top one, and is off when nothing waits', async () => {
     const user = userEvent.setup()
-    renderShell([featureModule], '/reviews')
+    const { router } = renderShell([featureModule], '/reviews')
     await table()
     await user.click(screen.getByRole('button', { name: 'Review next PR' }))
-    expect(opened).toEqual(['https://github.com/goshippo/webhooks/pull/418'])
+    expect(router.state.location.pathname).toBe('/reviews/r418')
   })
 
   it('empty queue', async () => {

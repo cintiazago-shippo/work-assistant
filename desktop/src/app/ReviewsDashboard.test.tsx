@@ -13,7 +13,6 @@ import { featureModule as dashboard } from '@/modules/dashboard'
 import { featureModule as reviews } from '@/modules/reviews'
 
 let backend: ReturnType<typeof fakeReviews>
-const opened: string[] = []
 
 function setup(items: ReturnType<typeof review>[]) {
   backend = fakeReviews(items)
@@ -37,12 +36,7 @@ function setup(items: ReturnType<typeof review>[]) {
 }
 
 beforeEach(() => {
-  opened.length = 0
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
-  vi.spyOn(window, 'open').mockImplementation((url) => {
-    opened.push(String(url))
-    return null
-  })
   setup(
     Array.from({ length: 6 }, (_, n) =>
       review(n + 1, `PR number ${n + 1}`, { score: 90 - n, waiting_hours: 30 - n }),
@@ -63,7 +57,7 @@ it('the Review queue widget shows the top 5, then +N more', async () => {
     expect.stringContaining('PR number 4'),
     expect.stringContaining('PR number 5'),
   ])
-  expect(links[0]).toHaveAttribute('href', 'https://github.com/goshippo/webhooks/pull/1')
+  expect(links[0]).toHaveAttribute('href', '/reviews/r1')
   expect(within(widget).getByText('+1 more')).toBeInTheDocument()
 })
 
@@ -72,6 +66,7 @@ it('DSH-FR-02, S5.2-D3: the top 3 review requests wait for me, then +N more', as
   const waiting = await screen.findByRole('list', { name: 'Waiting for you' })
   const first = await within(waiting).findByRole('link', { name: /Review · PR number 1/ })
   expect(first).toHaveTextContent('waiting 30 h')
+  expect(first).toHaveAttribute('href', '/reviews/r1')
   expect(within(waiting).queryByRole('link', { name: /Review · PR number 4/ })).toBeNull()
   expect(within(waiting).getByRole('link', { name: '+3 more reviews' })).toHaveAttribute(
     'href',
@@ -80,11 +75,11 @@ it('DSH-FR-02, S5.2-D3: the top 3 review requests wait for me, then +N more', as
 })
 
 it('DSH-FR-03, S5.2-D1: Review next PR (no shortcut) opens the top PR', async () => {
-  renderShell([dashboard, reviews], '/dashboard')
+  const { router } = renderShell([dashboard, reviews], '/dashboard')
   const next = await screen.findByRole('button', { name: 'Review next PR' })
   await vi.waitFor(() => expect(next).toBeEnabled())
   await userEvent.click(next)
-  expect(opened).toEqual(['https://github.com/goshippo/webhooks/pull/1'])
+  expect(router.state.location.pathname).toBe('/reviews/r1')
 })
 
 it('with nothing waiting, the widget says so and Review next PR is off', async () => {

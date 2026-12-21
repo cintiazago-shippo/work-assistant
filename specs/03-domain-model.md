@@ -150,7 +150,14 @@ Status: Draft
   pr-reviewer run, the latest shown. Invariants: one running per request; *stale* when the
   PR's head isn't `head_sha`; a finding off the diff is a file note (`on_diff` false);
   malformed output fails it with the reason. Events: `Reviews.AiReviewStarted`,
-  `Reviews.AiReviewFinished`.
+  `Reviews.AiReviewFinished`. S5.4: `outcomes {finding_id: accepted(draft_id) | dismissed}`;
+  accept / dismiss only when done and the finding is open, reopen clears it. Event
+  `Reviews.AiFindingHandled`.
+- **DraftComment** (AR, S5.4, table `reviews.draft_comments`): `id, request_id, file,
+  line?, side(new|old), body (1–10,000 characters), finding_id?, head_sha, created_at,
+  updated_at`. `line` null = a comment on the file. `head_sha` is the commit it was written
+  on (S5.5 flags lines that moved). Kept when the request leaves; the request is
+  `in_progress` while it has drafts. Event `Reviews.DraftCommentSaved`.
 - Invariant: draft comments are never posted without explicit user action.
 
 ### Study (F5)
