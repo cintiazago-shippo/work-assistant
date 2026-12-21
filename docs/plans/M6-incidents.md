@@ -1,6 +1,6 @@
 # Plan — M6 Incidents
 
-Status: **Draft**, waiting for approval · Milestone: M6 (specs/12-roadmap.md)
+Status: **Approved** (2026-12-21, with proposals P1–P10) · Milestone: M6 (specs/12-roadmap.md)
 
 Goal: one place to investigate a production incident or a bug. The app pulls in what the
 ticket, New Relic, incident.io and Slack already know. An agent builds a timeline and ranks
