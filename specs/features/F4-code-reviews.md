@@ -1,6 +1,6 @@
 # F4 — Code Reviews
 
-Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard, S5.3 AI review built) · Module: `reviews` · Context prefix: `REV`
+Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard, S5.3 AI review, S5.4 review workspace built) · Module: `reviews` · Context prefix: `REV`
 
 ## Purpose
 Keep the review queue healthy and make each review faster and better: one queue for all
@@ -72,12 +72,13 @@ write comments that are posted only when I decide.
 - **Reviews (⌘5)**: *Synced from GitHub 3 min ago* · *Refresh* · *Review next PR*; tabs All ·
   Me · My teams with counts (filtered on the page); *Snoozed · n* opens the snoozed list
   (when each wakes, *Unsnooze*). Table: drag handle and **Score** (hover or focus shows each
-  reason with its points; "Moved by you") · **Pull request** (title → GitHub in the browser,
+  reason with its points; "Moved by you") · **Pull request** (title → the review page (S5.4),
   `urgent` and Draft chips, repo #, "n stacked on it") · **Requested** (author; "You" or the
   team) · **Size** · **Waiting** · **CI** · *Snooze* (For 1 hour · Until tomorrow · Until new
   commits) and, on a moved row, *Back to score order*. Drafts in their own table below. The
-  AI review column arrives with S5.3; until S5.4 a PR opens on GitHub (S5.2-D2).
-- **Keys**: `j`/`k` (or ↓/↑) row, `Enter` open, `s` snooze menu, `⌥↑`/`⌥↓` move (also drag).
+  AI review column arrives with S5.3; since S5.4 a PR opens on its review page, and the
+  subline says "· 2 draft comments" while it has drafts.
+- **Keys**: `j`/`k` (or ↓/↑) row, `Enter` open the review page, `s` snooze menu, `⌥↑`/`⌥↓` move (also drag).
 - **States**: loading; empty "Nothing is waiting on your review."; GitHub signed out → the
   reason, "Showing the queue from the last sync.", *Open Settings*; rate limited → "until
   15:42".
@@ -121,6 +122,51 @@ write comments that are posted only when I decide.
   title to make room.
 
 ![AI review, as built in S5.3](images/F4-ai-review-s5.3.png)
+
+## Review workspace (S5.4, docs/plans/M5-S5.4-review-workspace.md)
+- **Opens** from the queue (title, `Enter`), *Review next PR* and the dashboard (widget and
+  Waiting for you) at `/reviews/{id}`. A PR no longer in the queue (or snoozed list) says
+  "This PR is no longer waiting on your review." with *Back to the queue*.
+- **Header**: ← (back), title, repo #, author, requested from you / @team, size, *Open on
+  GitHub*, keys hint.
+- **Files** (left): file name, its count of open findings, +/−; "not shown to the AI" under
+  a file the AI didn't read (binary, too large, no patch).
+- **Diff** (middle): unified, per file, GitHub's hunks only (no expand context); a binary
+  file or one GitHub doesn't diff says "Binary or too large: no diff to show."; a file over
+  1,500 changed lines starts collapsed with *Show diff*. A finding sits under its line
+  (severity · category, line, message, suggested comment, *Dismiss* · *Edit* · *Accept as
+  comment*); a file note at the top of its file ("line 90 isn't in the diff"). A handled
+  finding shrinks to one line ("Accepted · major · security — …") with *Reopen*. Clicking a
+  line number (the new side, or the old side on a removed line) or *Comment on file* opens
+  my comment box there.
+- **Draft comments**: saved on the server as I type (half a second after I stop): the first
+  pause creates the draft, later ones edit it; a create still in flight sends what I typed
+  next as an edit once it has its id. "Saving…" / "Saved as a draft" / "Couldn't save: try
+  again". *Discard* deletes it. `Esc` in a box saves what's there and leaves the box.
+  *Accept as comment* copies the suggested comment into a draft (on its line, or on the file
+  for a file note); *Edit* does the same and puts the cursor in it. Discarding a draft that
+  came from a finding reopens the finding; reopening an accepted finding discards its draft.
+  Outcomes belong to that AI review (*Run again* starts fresh); drafts stay, and survive the
+  PR leaving the queue and coming back.
+- **Right panel**: description (collapsible), AI review (risk, summary, reason, commit ·
+  model · cost · checkout or diff only, "n findings · 1 accepted · 1 dismissed", *Run again*
+  or *AI review*), **Draft comments · n** (file:line, text; click scrolls to it; *Discard*),
+  "Nothing is posted to GitHub yet." (posting is S5.5).
+- **Keys**: `n` / `p` next / previous open finding (in file order, file notes first; the
+  selected one is outlined), `a` accept it, `c` comment where it is, `]` / `[` next /
+  previous file, `Esc` back to the queue. Keys do nothing while typing.
+- **Status**: a request with drafts is `in_progress`, back to `pending` when none are left.
+- **API**: `GET /reviews/{id}/diff` (`title, body, base, head, head_sha, files[]{path, status,
+  additions, deletions, binary, shown_to_ai, hunks[]{header, lines[]{kind add|del|ctx, old,
+  new, text}}}`, read from GitHub at the PR's head, not cached);
+  `GET|POST /reviews/{id}/drafts` (`{file, line|null, side new|old, body}`, 201; blank or over
+  10,000 characters → 422), `PATCH|DELETE /reviews/{id}/drafts/{draft_id}`;
+  `POST /reviews/{id}/ai-review/findings/{finding_id}:accept` (→ `{draft, review}`) /
+  `:dismiss` / `:reopen` (→ the review; 409 unless the review is done and, to accept or
+  dismiss, the finding is open). Findings carry `outcome` and `draft_id`; the queue item's
+  `ai` has `open_findings` and the item has `drafts`.
+
+![Review workspace, as built in S5.4](images/F4-review-workspace-s5.4.png)
 
 ## UI
 Queue (list) → Review workspace (split: files tree | diff with inline findings | right

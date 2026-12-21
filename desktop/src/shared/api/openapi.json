@@ -1,6 +1,19 @@
 {
   "components": {
     "schemas": {
+      "AcceptedResponse": {
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/DraftResponse"
+          },
+          "review": {
+            "$ref": "#/components/schemas/AiReviewResponse"
+          }
+        },
+        "required": ["draft", "review"],
+        "title": "AcceptedResponse",
+        "type": "object"
+      },
       "ActivityEntryResponse": {
         "properties": {
           "id": {
@@ -501,6 +514,10 @@
             "title": "Model",
             "type": "string"
           },
+          "open_findings": {
+            "title": "Open Findings",
+            "type": "integer"
+          },
           "risk": {
             "anyOf": [
               {
@@ -534,7 +551,8 @@
           "cost_usd",
           "model",
           "stale",
-          "error"
+          "error",
+          "open_findings"
         ],
         "title": "AiSummaryResponse",
         "type": "object"
@@ -1514,6 +1532,123 @@
         "title": "DaySummaryResponse",
         "type": "object"
       },
+      "DiffResponse": {
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileResponse"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "head": {
+            "title": "Head",
+            "type": "string"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["head_sha", "title", "body", "base", "head", "files"],
+        "title": "DiffResponse",
+        "type": "object"
+      },
+      "DraftResponse": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "finding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finding Id"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "file",
+          "line",
+          "side",
+          "body",
+          "finding_id",
+          "head_sha",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DraftResponse",
+        "type": "object"
+      },
+      "DraftsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DraftResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "DraftsResponse",
+        "type": "object"
+      },
       "EditDayRequest": {
         "description": "Only the fields present change; ``energy: null`` clears it.",
         "properties": {
@@ -1571,6 +1706,19 @@
           }
         },
         "title": "EditDayRequest",
+        "type": "object"
+      },
+      "EditDraftRequest": {
+        "properties": {
+          "body": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": ["body"],
+        "title": "EditDraftRequest",
         "type": "object"
       },
       "EditGoalRequest": {
@@ -1835,6 +1983,44 @@
         "title": "FailedRunResponse",
         "type": "object"
       },
+      "FileResponse": {
+        "properties": {
+          "additions": {
+            "title": "Additions",
+            "type": "integer"
+          },
+          "binary": {
+            "title": "Binary",
+            "type": "boolean"
+          },
+          "deletions": {
+            "title": "Deletions",
+            "type": "integer"
+          },
+          "hunks": {
+            "items": {
+              "$ref": "#/components/schemas/HunkResponse"
+            },
+            "title": "Hunks",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "shown_to_ai": {
+            "title": "Shown To Ai",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["path", "status", "additions", "deletions", "shown_to_ai", "binary", "hunks"],
+        "title": "FileResponse",
+        "type": "object"
+      },
       "FileType": {
         "enum": ["text", "pdf", "image"],
         "title": "FileType",
@@ -1845,6 +2031,17 @@
           "category": {
             "title": "Category",
             "type": "string"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id"
           },
           "file": {
             "title": "File",
@@ -1865,6 +2062,17 @@
           "on_diff": {
             "title": "On Diff",
             "type": "boolean"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
           },
           "severity": {
             "title": "Severity",
@@ -1888,7 +2096,9 @@
           "category",
           "message",
           "suggested_comment",
-          "on_diff"
+          "on_diff",
+          "outcome",
+          "draft_id"
         ],
         "title": "FindingResponse",
         "type": "object"
@@ -2392,6 +2602,24 @@
           "suggestions_shown"
         ],
         "title": "HistoryRowResponse",
+        "type": "object"
+      },
+      "HunkResponse": {
+        "properties": {
+          "header": {
+            "title": "Header",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": ["header", "lines"],
+        "title": "HunkResponse",
         "type": "object"
       },
       "ImpactAuthor": {
@@ -4508,6 +4736,43 @@
         "title": "LastReadResponse",
         "type": "object"
       },
+      "LineResponse": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": ["kind", "old", "new", "text"],
+        "title": "LineResponse",
+        "type": "object"
+      },
       "LinkResponse": {
         "properties": {
           "key": {
@@ -4833,6 +5098,44 @@
         },
         "required": ["moved"],
         "title": "MovedCount",
+        "type": "object"
+      },
+      "NewDraftRequest": {
+        "description": "On a line (``line`` and ``side``: new for added or unchanged lines, old for removed),\nor on the file (``line`` null).",
+        "properties": {
+          "body": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "file": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "side": {
+            "default": "new",
+            "enum": ["new", "old"],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": ["file", "body"],
+        "title": "NewDraftRequest",
         "type": "object"
       },
       "NewGoalRequest": {
@@ -5895,6 +6198,10 @@
             "title": "Draft",
             "type": "boolean"
           },
+          "drafts": {
+            "title": "Drafts",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -6005,7 +6312,8 @@
           "reasons",
           "moved",
           "snooze",
-          "ai"
+          "ai",
+          "drafts"
         ],
         "title": "ReviewItemResponse",
         "type": "object"
@@ -12084,6 +12392,170 @@
         "tags": ["reviews"]
       }
     },
+    "/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:accept": {
+      "post": {
+        "description": "The finding's suggested comment becomes a draft I can edit.",
+        "operationId": "acceptFinding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Accept",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:dismiss": {
+      "post": {
+        "operationId": "dismissFinding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Dismiss",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:reopen": {
+      "post": {
+        "description": "Undo accept or dismiss (an accepted finding's draft goes with it).",
+        "operationId": "reopenFinding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Reopen",
+        "tags": ["reviews"]
+      }
+    },
     "/api/v1/reviews/{item_id}/ai-review:cancel": {
       "post": {
         "operationId": "cancelAiReview",
@@ -12126,6 +12598,260 @@
           }
         },
         "summary": "Post Cancel Ai Review",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/diff": {
+      "get": {
+        "description": "The PR's description and diff at its head now, parsed into hunks (S5.4).",
+        "operationId": "getReviewDiff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Diff",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/drafts": {
+      "get": {
+        "operationId": "listDrafts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Drafts",
+        "tags": ["reviews"]
+      },
+      "post": {
+        "description": "A comment I'm writing; nothing is posted (S5.5 posts on my click).",
+        "operationId": "writeDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Draft",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/drafts/{draft_id}": {
+      "delete": {
+        "operationId": "discardDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Delete Draft",
+        "tags": ["reviews"]
+      },
+      "patch": {
+        "operationId": "editDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Patch Draft",
         "tags": ["reviews"]
       }
     },

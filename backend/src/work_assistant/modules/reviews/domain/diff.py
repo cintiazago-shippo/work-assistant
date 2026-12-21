@@ -56,3 +56,50 @@ def diff_lines(patch: str) -> DiffLines:
             new_at += 1
             old_at += 1
     return DiffLines(_ranges(new), _ranges(old))
+
+
+@dataclass(frozen=True, slots=True)
+class DiffLine:
+    """One line of a hunk: ``add`` (new side), ``del`` (old side) or ``ctx`` (both)."""
+
+    kind: str
+    old: int | None
+    new: int | None
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Hunk:
+    header: str
+    lines: tuple[DiffLine, ...]
+
+
+def hunks(patch: str) -> tuple[Hunk, ...]:
+    """The hunks of a file's patch, each line with its old and new numbers (S5.4)."""
+    out: list[Hunk] = []
+    header: str | None = None
+    lines: list[DiffLine] = []
+    old_at = new_at = 0
+    for raw in patch.splitlines():
+        match = _HUNK.match(raw)
+        if match:
+            if header is not None:
+                out.append(Hunk(header, tuple(lines)))
+            header, lines = raw, []
+            old_at, new_at = int(match[1]), int(match[2])
+            continue
+        if header is None or raw.startswith("\\"):
+            continue
+        if raw.startswith("+"):
+            lines.append(DiffLine("add", None, new_at, raw[1:]))
+            new_at += 1
+        elif raw.startswith("-"):
+            lines.append(DiffLine("del", old_at, None, raw[1:]))
+            old_at += 1
+        else:
+            lines.append(DiffLine("ctx", old_at, new_at, raw[1:]))
+            old_at += 1
+            new_at += 1
+    if header is not None:
+        out.append(Hunk(header, tuple(lines)))
+    return tuple(out)

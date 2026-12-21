@@ -1,5 +1,5 @@
 /** A small in-memory stand-in for the reviews API (S5.2 page and dashboard tests). */
-import type { AiReview, Queue, ReviewItem } from '@/modules/reviews/api'
+import type { AiReview, Diff, Draft, Queue, ReviewItem } from '@/modules/reviews/api'
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -38,6 +38,7 @@ export function review(n: number, title: string, over: Partial<ReviewItem> = {})
     moved: false,
     snooze: null,
     ai: null,
+    drafts: 0,
     ...over,
   }
 }
@@ -66,6 +67,8 @@ export function aiReview(over: Partial<AiReview> = {}): AiReview {
         message: '== on secrets can leak timing.',
         suggested_comment: 'Could we use hmac.compare_digest here?',
         on_diff: true,
+        outcome: null,
+        draft_id: null,
       },
       {
         id: 'f2',
@@ -77,6 +80,8 @@ export function aiReview(over: Partial<AiReview> = {}): AiReview {
         message: 'Long function.',
         suggested_comment: 'Maybe split this?',
         on_diff: false,
+        outcome: null,
+        draft_id: null,
       },
     ],
     cost_usd: 0.84,
@@ -84,6 +89,68 @@ export function aiReview(over: Partial<AiReview> = {}): AiReview {
     started_at: '2026-12-21T14:00:00Z',
     finished_at: '2026-12-21T14:03:00Z',
     error: null,
+    ...over,
+  }
+}
+
+export function draft(
+  id: string,
+  file: string,
+  line: number | null,
+  body: string,
+  side = 'new',
+): Draft {
+  return {
+    id,
+    file,
+    line,
+    side,
+    body,
+    finding_id: null,
+    head_sha: '3f9c2abdeadbeef',
+    created_at: '2026-12-21T14:05:00Z',
+    updated_at: '2026-12-21T14:05:00Z',
+  }
+}
+
+export function diff(over: Partial<Diff> = {}): Diff {
+  return {
+    title: 'Webhook signature v2',
+    body: 'Adds the v2 signature header.',
+    base: 'main',
+    head: 'sig-v2',
+    head_sha: '3f9c2abdeadbeef',
+    files: [
+      {
+        path: 'webhooks/signing.py',
+        status: 'modified',
+        additions: 2,
+        deletions: 1,
+        binary: false,
+        shown_to_ai: true,
+        hunks: [
+          {
+            header: '@@ -44,3 +44,4 @@ def verify(request):',
+            lines: [
+              { kind: 'ctx', old: 44, new: 44, text: '    secret = load_secret()' },
+              { kind: 'del', old: 45, new: null, text: '    return sig == expected' },
+              { kind: 'add', old: null, new: 45, text: '    v2 = request.headers.get("X-Sig-V2")' },
+              { kind: 'add', old: null, new: 46, text: '    return v2 == expected' },
+              { kind: 'ctx', old: 46, new: 47, text: '' },
+            ],
+          },
+        ],
+      },
+      {
+        path: 'docs/logo.png',
+        status: 'added',
+        additions: 0,
+        deletions: 0,
+        binary: true,
+        shown_to_ai: false,
+        hunks: [],
+      },
+    ],
     ...over,
   }
 }
@@ -104,6 +171,9 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     sync: { running: false, error: null as string | null, reset_at: null as string | null },
     calls: [] as Call[],
     ai: {} as Record<string, AiReview>,
+    drafts_by: {} as Record<string, Draft[]>,
+    diff: diff(),
+    seq: 0,
   }
   const queue = (): Queue => ({
     items: state.items,
@@ -122,7 +192,8 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     if (path === '/api/v1/health') return json({ status: 'ok', version: '0.1.0', database: 'ok' })
     if (!path.startsWith('/api/v1/reviews') && !path.startsWith('/api/v1/agents/runs/')) return null
     const body: unknown =
-      request.method === 'POST' && request.headers.get('content-type')?.includes('json')
+      ['POST', 'PATCH'].includes(request.method) &&
+      request.headers.get('content-type')?.includes('json')
         ? await request.clone().json()
         : undefined
     state.calls.push({ method: request.method, path, body })
@@ -155,6 +226,7 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
             model: review.model,
             stale: false,
             error: null,
+            open_findings: review.findings.length,
           }
         }
         return json(review, cancel ? 200 : 201)
@@ -183,6 +255,56 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     if (path === '/api/v1/reviews/queue:refresh') {
       state.synced_at = new Date().toISOString()
       return json(queue())
+    }
+    const diffMatch = /\/api\/v1\/reviews\/([^/:]+)\/diff$/.exec(path)
+    if (diffMatch) return json(state.diff)
+    const draftsMatch = /\/api\/v1\/reviews\/([^/:]+)\/drafts(?:\/([^/:]+))?$/.exec(path)
+    if (draftsMatch) {
+      const [, rid = '', did] = draftsMatch
+      const list = (state.drafts_by[rid] ??= [])
+      const item = state.items.find((i) => i.id === rid)
+      const recount = () => {
+        if (item) item.drafts = list.length
+      }
+      if (request.method === 'GET') return json({ items: list })
+      if (request.method === 'POST') {
+        const b = body as { file: string; line?: number | null; side?: string; body: string }
+        const d = draft(`d${++state.seq}`, b.file, b.line ?? null, b.body, b.side ?? 'new')
+        list.push(d)
+        recount()
+        return json(d, 201)
+      }
+      const d = list.find((x) => x.id === did)
+      if (!d) return json({ detail: 'no draft' }, 404)
+      if (request.method === 'PATCH') {
+        d.body = (body as { body: string }).body
+        return json(d)
+      }
+      state.drafts_by[rid] = list.filter((x) => x !== d)
+      if (item) item.drafts = list.length - 1
+      const f = state.ai[rid]?.findings.find((x) => x.draft_id === d.id)
+      if (f) Object.assign(f, { outcome: null, draft_id: null })
+      return new Response(null, { status: 204 })
+    }
+    const finding = /\/api\/v1\/reviews\/([^/:]+)\/ai-review\/findings\/([^/:]+):(\w+)$/.exec(path)
+    if (finding) {
+      const [, rid = '', fid, verb] = finding
+      const review = state.ai[rid]
+      const f = review?.findings.find((x) => x.id === fid)
+      if (!review || !f) return json({ detail: 'no finding' }, 404)
+      const list = (state.drafts_by[rid] ??= [])
+      if (verb === 'accept') {
+        const d = draft(`d${++state.seq}`, f.file, f.on_diff ? f.line : null, f.suggested_comment)
+        d.finding_id = f.id
+        list.push(d)
+        Object.assign(f, { outcome: 'accepted', draft_id: d.id })
+        return json({ draft: d, review })
+      }
+      if (verb === 'reopen' && f.draft_id) {
+        state.drafts_by[rid] = list.filter((x) => x.id !== f.draft_id)
+      }
+      Object.assign(f, { outcome: verb === 'dismiss' ? 'dismissed' : null, draft_id: null })
+      return json(review)
     }
     const [, id, action] = /\/api\/v1\/reviews\/([^/:]+):(\w+)$/.exec(path) ?? []
     if (!id || !action) return json({ detail: 'no route' }, 404)

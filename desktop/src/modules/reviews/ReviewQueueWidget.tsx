@@ -1,3 +1,5 @@
+import { Link } from 'react-router'
+
 import { cn } from '@/shared/ui/cn'
 
 import { useQueue } from './api'
@@ -18,7 +20,7 @@ export function ReviewQueueWidget() {
     <ul aria-label="Review queue" className="divide-y divide-zinc-100 dark:divide-zinc-900">
       {items.slice(0, SHOWN).map((item) => (
         <li key={item.id} className="py-1.5">
-          <a href={item.url} target="_blank" rel="noreferrer" className="group block">
+          <Link to={`/reviews/${item.id}`} className="group block">
             <span className="block truncate group-hover:underline">{item.title}</span>
             <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
               <span className="font-mono">{item.repo}</span>
@@ -34,7 +36,7 @@ export function ReviewQueueWidget() {
                 {CI[item.ci]?.label}
               </span>
             </span>
-          </a>
+          </Link>
         </li>
       ))}
       {items.length > SHOWN && (

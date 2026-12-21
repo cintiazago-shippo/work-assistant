@@ -7,7 +7,12 @@ from fastapi import APIRouter
 from sqlalchemy import MetaData
 
 from work_assistant.modules.reviews.container import ReviewsContainer
-from work_assistant.modules.reviews.domain.ai_review import AiReviewFinished, AiReviewStarted
+from work_assistant.modules.reviews.domain.ai_review import (
+    AiFindingHandled,
+    AiReviewFinished,
+    AiReviewStarted,
+)
+from work_assistant.modules.reviews.domain.draft import DraftCommentSaved
 from work_assistant.modules.reviews.domain.review_request import (
     ReviewRequestChanged,
     ReviewRequested,
@@ -42,6 +47,7 @@ class ReviewsModule(Module[ReviewsContainer]):
                 refresh=container.refresh(),
                 actions=container.actions(),
                 ai=container.ai(),
+                workspace=container.workspace(),
             )
         ]
 
@@ -52,6 +58,8 @@ class ReviewsModule(Module[ReviewsContainer]):
             ReviewRequestChanged,
             AiReviewStarted,
             AiReviewFinished,
+            AiFindingHandled,
+            DraftCommentSaved,
         ]
 
     def event_handlers(self, container: ReviewsContainer) -> Sequence[EventSubscription[Any]]:

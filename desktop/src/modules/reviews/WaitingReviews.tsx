@@ -17,12 +17,7 @@ export function WaitingReviews() {
           key={item.id}
           className="rounded-lg border border-sky-200 bg-sky-50/60 px-3 py-2 dark:border-sky-900 dark:bg-sky-950/30"
         >
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            className="group flex items-start gap-2"
-          >
+          <Link to={`/reviews/${item.id}`} className="group flex items-start gap-2">
             <GitPullRequest className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden />
             <span className="min-w-0">
               <span className="block font-medium group-hover:underline">Review · {item.title}</span>
@@ -30,7 +25,7 @@ export function WaitingReviews() {
                 {item.repo} · waiting {waiting(item.waiting_hours)}
               </span>
             </span>
-          </a>
+          </Link>
         </li>
       ))}
       {items.length > SHOWN && (

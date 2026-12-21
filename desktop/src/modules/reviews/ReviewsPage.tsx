@@ -1,6 +1,6 @@
 import { GitPullRequest, GripVertical, RefreshCw, RotateCcw } from 'lucide-react'
 import { type KeyboardEvent, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, Route, Routes, useNavigate } from 'react-router'
 
 import { Button } from '@/shared/ui/Button'
 import { DetailsPanel } from '@/shared/ui/DetailsPanel'
@@ -24,6 +24,7 @@ import {
 import { ago, CI, clock, isUrgent, requestedFrom, size, waiting, wakes } from './format'
 import { AiCell, AiPanel } from './AiReview'
 import { ReviewNextButton } from './ReviewNextButton'
+import { ReviewWorkspace } from './ReviewWorkspace'
 
 type Filter = 'all' | 'me' | 'teams'
 const FILTERS: Record<Filter, (i: ReviewItem) => boolean> = {
@@ -32,15 +33,20 @@ const FILTERS: Record<Filter, (i: ReviewItem) => boolean> = {
   teams: (i) => !i.to_me,
 }
 
-export function open(item: ReviewItem) {
-  window.open(item.url, '_blank', 'noopener')
-}
-
 /**
  * Reviews (F4, S5.2): the PRs waiting on my review in score order (REV-FR-01, 02). Keys:
  * j / k row, Enter open, s snooze, ⌥↑ / ⌥↓ move.
  */
 export function ReviewsPage() {
+  return (
+    <Routes>
+      <Route index element={<QueuePage />} />
+      <Route path=":itemId" element={<ReviewWorkspace />} />
+    </Routes>
+  )
+}
+
+function QueuePage() {
   const queue = useQueue()
   const refresh = useRefresh()
   const [filter, setFilter] = useState<Filter>('all')
@@ -218,6 +224,7 @@ function QueueTable({
   onOpenAi: (id: string) => void
 }) {
   const move = useMove()
+  const navigate = useNavigate()
   const rows = useRef<(HTMLTableRowElement | null)[]>([])
   const [active, setActive] = useState(0)
   const [snoozeOpen, setSnoozeOpen] = useState<string | null>(null)
@@ -258,7 +265,7 @@ function QueueTable({
       focus(n - 1)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      open(item)
+      void navigate(`/reviews/${item.id}`)
     } else if (event.key === 's') {
       event.preventDefault()
       setSnoozeOpen(item.id)
@@ -339,9 +346,9 @@ function QueueTable({
               </td>
               <th scope="row" className={cn(TD, 'text-left font-medium break-words')}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <a href={item.url} target="_blank" rel="noreferrer" className="hover:underline">
+                  <Link to={`/reviews/${item.id}`} className="hover:underline">
                     {item.title}
-                  </a>
+                  </Link>
                   {isUrgent(item) && (
                     <span className="rounded bg-red-100 px-1.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-300">
                       urgent
@@ -357,6 +364,8 @@ function QueueTable({
                   <span className="font-mono">{item.repo}</span> #{item.number} ·{' '}
                   <span className="font-mono whitespace-nowrap">{size(item)}</span>
                   {item.stacked > 0 && ` · ${item.stacked} stacked on it`}
+                  {item.drafts > 0 &&
+                    ` · ${item.drafts} draft ${item.drafts === 1 ? 'comment' : 'comments'}`}
                 </div>
               </th>
               <td className={TD}>

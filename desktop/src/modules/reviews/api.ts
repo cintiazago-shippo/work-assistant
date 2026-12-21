@@ -153,3 +153,124 @@ export function useRunLog(runId: string | null) {
     refetchInterval: 2_000,
   })
 }
+
+export type Diff = components['schemas']['DiffResponse']
+export type DiffFile = components['schemas']['FileResponse']
+export type DiffLine = components['schemas']['LineResponse']
+export type Draft = components['schemas']['DraftResponse']
+
+const itemKeys = (id: string) => ({
+  diff: [...reviewKeys.all, 'diff', id] as const,
+  drafts: [...reviewKeys.all, 'drafts', id] as const,
+  ai: [...reviewKeys.all, 'ai', id] as const,
+})
+
+export function useDiff(itemId: string) {
+  return useQuery({
+    queryKey: itemKeys(itemId).diff,
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/reviews/{item_id}/diff', { params: { path: { item_id: itemId } } }),
+      ),
+    staleTime: 60_000,
+  })
+}
+
+export function useDrafts(itemId: string) {
+  return useQuery({
+    queryKey: itemKeys(itemId).drafts,
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/reviews/{item_id}/drafts', { params: { path: { item_id: itemId } } }),
+      ),
+  })
+}
+
+/** After a draft or finding change: the drafts, the AI review and the queue's counts. */
+function useRefreshItem(itemId: string) {
+  const client = useQueryClient()
+  return () => {
+    void client.invalidateQueries({ queryKey: itemKeys(itemId).drafts })
+    void client.invalidateQueries({ queryKey: itemKeys(itemId).ai })
+    void client.invalidateQueries({ queryKey: reviewKeys.queue })
+  }
+}
+
+export interface NewDraft {
+  file: string
+  line: number | null
+  side: 'new' | 'old'
+  body: string
+}
+
+export function useWriteDraft(itemId: string) {
+  const refresh = useRefreshItem(itemId)
+  return useMutation({
+    mutationFn: (draft: NewDraft) =>
+      unwrap(
+        api().POST('/api/v1/reviews/{item_id}/drafts', {
+          params: { path: { item_id: itemId } },
+          body: draft,
+        }),
+      ),
+    onSuccess: refresh,
+  })
+}
+
+export function useEditDraft(itemId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) =>
+      unwrap(
+        api().PATCH('/api/v1/reviews/{item_id}/drafts/{draft_id}', {
+          params: { path: { item_id: itemId, draft_id: id } },
+          body: { body },
+        }),
+      ),
+    // Quietly: the editor already shows the text; the list refreshes behind it
+    onSuccess: () => void client.invalidateQueries({ queryKey: itemKeys(itemId).drafts }),
+  })
+}
+
+export function useDiscardDraft(itemId: string) {
+  const refresh = useRefreshItem(itemId)
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { response } = await api().DELETE('/api/v1/reviews/{item_id}/drafts/{draft_id}', {
+        params: { path: { item_id: itemId, draft_id: id } },
+      })
+      if (!response.ok) throw new Error(`Couldn't discard the comment (HTTP ${response.status})`)
+    },
+    onSuccess: refresh,
+  })
+}
+
+export function useFindingAction(itemId: string) {
+  const refresh = useRefreshItem(itemId)
+  return useMutation({
+    mutationFn: async ({
+      findingId,
+      action,
+    }: {
+      findingId: string
+      action: 'accept' | 'dismiss' | 'reopen'
+    }): Promise<Draft | null> => {
+      const params = { path: { item_id: itemId, finding_id: findingId } }
+      if (action === 'accept') {
+        const accepted = await unwrap(
+          api().POST('/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:accept', {
+            params,
+          }),
+        )
+        return accepted.draft
+      }
+      const url =
+        action === 'dismiss'
+          ? '/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:dismiss'
+          : '/api/v1/reviews/{item_id}/ai-review/findings/{finding_id}:reopen'
+      await unwrap(api().POST(url, { params }))
+      return null
+    },
+    onSuccess: refresh,
+  })
+}
