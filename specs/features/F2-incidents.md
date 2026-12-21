@@ -1,6 +1,6 @@
 # F2 — Incidents & Bugs
 
-Status: Draft · Module: `incidents` · Context prefix: `INC`
+Status: In progress (M6; S6.1 opening, list and overview built) · Module: `incidents` · Context prefix: `INC`
 
 ## Purpose
 Speed up analysis of production incidents and bugs: collect signals in one place, let
@@ -53,6 +53,43 @@ agents correlate them, track hypotheses and a timeline, and end with a root caus
 ## UI
 List (filters: kind, severity, status) → Detail page with tabs: **Overview** (summary,
 status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **Agents** · **Write-up**.
+
+## Opening, the list and the overview (S6.1, docs/plans/M6-S6.1-incidents-module.md)
+- **Sources** a link or key can be (parsed on this machine, no network):
+  | Paste | Source |
+  |-------|--------|
+  | `CET-123`, `…atlassian.net/browse/CET-123`, a board link with `selectedIssue=` | Jira · the key |
+  | `one.newrelic.com/…` with an entity guid (path or `entityGuid=`), an errors-inbox link, `…/issues/<id>`, `…/alerts/<id>` | New Relic · the guid or id (entity · error · issue · alert) |
+  | `app.incident.io/<org>/incidents/<id>` | incident.io · the id |
+  | `<team>.slack.com/archives/<C…>/p<ts>` | Slack · channel and thread ts |
+  Anything else: "Not a Jira key or a New Relic, incident.io or Slack link". The same source
+  twice on one investigation is kept once; at most 20 sources.
+- **Opening** (*New investigation*, `⌘N` on the page): link or key (what it recognised shows
+  under the field as I type), title (needed: the source's own title is read from S6.2), kind
+  (incident for a New Relic issue or alert and incident.io; bug otherwise), severity (SEV3).
+  Opens the new investigation. Each gets a running number (`#12`). Activity: "Opened
+  investigation #12 · <title>".
+- **List** (`⌘4`): severity, title with `#n · kind · sources`, status, root cause (first line,
+  "Unknown", or —), updated (time today, else the date); newest updated first; filters Kind ·
+  Severity · Status (default **Not closed**), kept while the app is open. Empty: "No
+  investigations yet".
+- **Detail** `/incidents/{id}`: header (severity, title, status menu, `#n · kind · opened`,
+  links to the sources); tabs Overview · Signals · Hypotheses · Timeline · Agents. Overview:
+  title (saved on leaving the field), kind, severity, notes (saved as I type), sources (add a
+  link, remove). The other tabs are empty until their slices.
+- **Status**: open, investigating and mitigated move freely; resolving needs the root cause or
+  "unknown" (S6.4's dialog; the API refuses `resolved` by PATCH with 409); closed only after
+  resolved; a resolved or closed investigation reopens as investigating. The menu offers
+  Open · Investigating · Mitigated (Reopen for a resolved one).
+- **API**: `POST /incidents/sources:parse` `{link}` → `{source{system, key, url, label,
+  detail}, kind}`; `POST /incidents` `{source?, title?, kind?, severity?}` (201; a title or a
+  link; without a title, the source's label); `GET /incidents?kind=&severity=&status=`
+  (`not_closed` default, `all`) → `{items}`; `GET /incidents/{id}`; `PATCH /incidents/{id}`
+  `{title?, kind?, severity?, notes_md?, status?}` with `If-Match` (412 stale);
+  `POST /incidents/{id}/sources` `{link}`; `DELETE /incidents/{id}/sources/{index}`.
+
+![Incidents list, as built in S6.1](images/F2-list-s6.1.png)
+![Investigation overview, as built in S6.1](images/F2-overview-s6.1.png)
 
 ## Design preview (M6)
 Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan

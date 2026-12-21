@@ -34,7 +34,7 @@ appears there. First user: the task's Progress tab (a step's live log, approvals
 | `⌘⇧P` | On the Impact page: present the period (S3.5.5, IMP-FR-20) — → / Space / PageDown next, ← / PageUp back, Home / End, Esc leaves. *Export .pptx* next to *Present* saves the same slides (S3.5.6, IMP-FR-21) |
 | `⌘,` | Settings |
 | `⌘⇧T` (global) | Quick-add todo from anywhere (even app in background) |
-| `⌘N` | New item in current section (Tasks and the dashboard: New task, M3-D13) |
+| `⌘N` | New item in current section (Tasks and the dashboard: New task, M3-D13; Incidents: New investigation, S6.1) |
 | `⌘⇧A` | Open "Waiting for you" (approvals) |
 | `⌘⇧E` | End-of-day review |
 | `j` / `k`, `Enter`, `s`, `⌥↑` / `⌥↓` | Reviews: next / previous row, open the review page, snooze, move it up / down (S5.2, S5.4) |

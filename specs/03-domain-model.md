@@ -123,9 +123,14 @@ Status: Draft
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)
-- **Investigation** (AR): `id, kind(incident|bug), title, severity(SEV1..SEV4 | P1..P4),
-  source: ExternalRef?, status(open|investigating|mitigated|resolved|closed), signals: [Signal],
-  timeline: [TimelineEntry], hypotheses: [Hypothesis], root_cause_md?, outcomes`.
+- **Investigation** (AR, S6.1, table `incidents.investigations`): `id, number (#1, #2… unique),
+  kind(incident|bug), title (1–200), severity(SEV1..SEV4), status(open|investigating|mitigated|
+  resolved|closed), sources: [SourceRef], notes_md, root_cause_md?, root_cause_unknown,
+  opened_at, updated_at, resolved_at?, closed_at?`; signals, timeline and hypotheses from
+  S6.2–S6.3. Events `Incidents.InvestigationOpened` (activity), `InvestigationChanged`,
+  `InvestigationResolved` (activity).
+- **SourceRef** (VO): `system(jira|newrelic|incidentio|slack), key, url, label, detail`
+  (New Relic: entity · error · issue · alert); parsed from a pasted link or key.
 - **Signal** (VO): evidence like stack trace, log query, metric link, Slack thread.
 - **Hypothesis** (Entity): `statement, confidence(0-1), evidence_refs, status(open|confirmed|rejected)`.
 - Invariant: `resolved` requires a `root_cause_md` or explicit "unknown" flag.

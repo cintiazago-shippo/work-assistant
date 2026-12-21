@@ -610,6 +610,96 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/incidents': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Items */
+    get: operations['listInvestigations']
+    put?: never
+    /** Open Item */
+    post: operations['openInvestigation']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Item */
+    get: operations['getInvestigation']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Edit Item */
+    patch: operations['editInvestigation']
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/sources': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Add Source */
+    post: operations['addInvestigationSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/sources/{index}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Source */
+    delete: operations['removeInvestigationSource']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/sources:parse': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Parse Source
+     * @description What a pasted link or key is (Jira, New Relic, incident.io, Slack). No network.
+     */
+    post: operations['parseIncidentSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/integrations/atlassian': {
     parameters: {
       query?: never
@@ -2945,6 +3035,19 @@ export interface components {
       /** Title */
       title?: string | null
     }
+    /** EditInvestigationRequest */
+    EditInvestigationRequest: {
+      /** Kind */
+      kind?: ('incident' | 'bug') | null
+      /** Notes Md */
+      notes_md?: string | null
+      /** Severity */
+      severity?: ('SEV1' | 'SEV2' | 'SEV3' | 'SEV4') | null
+      /** Status */
+      status?: ('open' | 'investigating' | 'mitigated' | 'resolved' | 'closed') | null
+      /** Title */
+      title?: string | null
+    }
     /**
      * EditPlanRequest
      * @description The whole plan as I want it; steps are numbered in this order.
@@ -3928,6 +4031,64 @@ export interface components {
       /** Repo */
       repo?: string | null
     }
+    /** InvestigationListResponse */
+    InvestigationListResponse: {
+      /** Items */
+      items: components['schemas']['InvestigationResponse'][]
+    }
+    /** InvestigationResponse */
+    InvestigationResponse: {
+      /** Closed At */
+      closed_at: string | null
+      /** Id */
+      id: string
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'incident' | 'bug'
+      /** Notes Md */
+      notes_md: string
+      /** Number */
+      number: number
+      /**
+       * Opened At
+       * Format: date-time
+       */
+      opened_at: string
+      /** Resolved At */
+      resolved_at: string | null
+      /**
+       * Root Cause
+       * @description First line of the root cause, "Unknown" or null
+       */
+      root_cause: string | null
+      /** Root Cause Md */
+      root_cause_md: string | null
+      /** Root Cause Unknown */
+      root_cause_unknown: boolean
+      /**
+       * Severity
+       * @enum {string}
+       */
+      severity: 'SEV1' | 'SEV2' | 'SEV3' | 'SEV4'
+      /** Sources */
+      sources: components['schemas']['SourceResponse'][]
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'open' | 'investigating' | 'mitigated' | 'resolved' | 'closed'
+      /** Title */
+      title: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** Version */
+      version: number
+    }
     /** JiraResponse */
     JiraResponse: {
       /** Components */
@@ -3969,6 +4130,11 @@ export interface components {
       old: number | null
       /** Text */
       text: string
+    }
+    /** LinkRequest */
+    LinkRequest: {
+      /** Link */
+      link: string
     }
     /** LinkResponse */
     LinkResponse: {
@@ -4107,6 +4273,20 @@ export interface components {
       /** Title */
       title: string
     }
+    /** OpenInvestigationRequest */
+    OpenInvestigationRequest: {
+      /** Kind */
+      kind?: ('incident' | 'bug') | null
+      /** Severity */
+      severity?: ('SEV1' | 'SEV2' | 'SEV3' | 'SEV4') | null
+      /**
+       * Source
+       * @description A link or Jira key
+       */
+      source?: string | null
+      /** Title */
+      title?: string | null
+    }
     /** OpenPullRequestRequest */
     OpenPullRequestRequest: {
       /**
@@ -4164,6 +4344,15 @@ export interface components {
       ticked: boolean
       /** Title */
       title: string
+    }
+    /** ParsedSourceResponse */
+    ParsedSourceResponse: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'incident' | 'bug'
+      source: components['schemas']['SourceResponse']
     }
     /** ParsedTodoResponse */
     ParsedTodoResponse: {
@@ -4845,6 +5034,22 @@ export interface components {
      * @enum {string}
      */
     SourceKind: 'manual' | 'claude_code_user' | 'claude_code_local' | 'mcp_json'
+    /** SourceResponse */
+    SourceResponse: {
+      /** Detail */
+      detail: string
+      /** Key */
+      key: string
+      /** Label */
+      label: string
+      /**
+       * System
+       * @enum {string}
+       */
+      system: 'jira' | 'newrelic' | 'incidentio' | 'slack'
+      /** Url */
+      url: string
+    }
     /** StartDayRequest */
     StartDayRequest: {
       /** Add Goals */
@@ -5430,6 +5635,7 @@ export type SchemaDraftsResponse = components['schemas']['DraftsResponse']
 export type SchemaEditDayRequest = components['schemas']['EditDayRequest']
 export type SchemaEditDraftRequest = components['schemas']['EditDraftRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
+export type SchemaEditInvestigationRequest = components['schemas']['EditInvestigationRequest']
 export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
@@ -5490,9 +5696,12 @@ export type SchemaImpactWhatsNext = components['schemas']['ImpactWhatsNext']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
+export type SchemaInvestigationListResponse = components['schemas']['InvestigationListResponse']
+export type SchemaInvestigationResponse = components['schemas']['InvestigationResponse']
 export type SchemaJiraResponse = components['schemas']['JiraResponse']
 export type SchemaLastReadResponse = components['schemas']['LastReadResponse']
 export type SchemaLineResponse = components['schemas']['LineResponse']
+export type SchemaLinkRequest = components['schemas']['LinkRequest']
 export type SchemaLinkResponse = components['schemas']['LinkResponse']
 export type SchemaMcpServerResponse = components['schemas']['McpServerResponse']
 export type SchemaMessageRequest = components['schemas']['MessageRequest']
@@ -5501,11 +5710,13 @@ export type SchemaMoveRequest = components['schemas']['MoveRequest']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
 export type SchemaNewDraftRequest = components['schemas']['NewDraftRequest']
 export type SchemaNewGoalRequest = components['schemas']['NewGoalRequest']
+export type SchemaOpenInvestigationRequest = components['schemas']['OpenInvestigationRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
 export type SchemaOutcomeResponse = components['schemas']['OutcomeResponse']
 export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
 export type SchemaOverdueTodoResponse = components['schemas']['OverdueTodoResponse']
+export type SchemaParsedSourceResponse = components['schemas']['ParsedSourceResponse']
 export type SchemaParsedTodoResponse = components['schemas']['ParsedTodoResponse']
 export type SchemaPeriodKind = components['schemas']['PeriodKind']
 export type SchemaPeriodResponse = components['schemas']['PeriodResponse']
@@ -5553,6 +5764,7 @@ export type SchemaSnoozedResponse = components['schemas']['SnoozedResponse']
 export type SchemaSnoozeRequest = components['schemas']['SnoozeRequest']
 export type SchemaSnoozeResponse = components['schemas']['SnoozeResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
+export type SchemaSourceResponse = components['schemas']['SourceResponse']
 export type SchemaStartDayRequest = components['schemas']['StartDayRequest']
 export type SchemaStartPanelResponse = components['schemas']['StartPanelResponse']
 export type SchemaStartRunRequest = components['schemas']['StartRunRequest']
@@ -6762,6 +6974,249 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ImpactWhatsNext']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listInvestigations: {
+    parameters: {
+      query?: {
+        kind?: ('incident' | 'bug') | null
+        severity?: ('SEV1' | 'SEV2' | 'SEV3' | 'SEV4') | null
+        status?:
+          'open' | 'investigating' | 'mitigated' | 'resolved' | 'closed' | 'not_closed' | 'all'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationListResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  openInvestigation: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpenInvestigationRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getInvestigation: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editInvestigation: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditInvestigationRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addInvestigationSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeInvestigationSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        index: number
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  parseIncidentSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ParsedSourceResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
