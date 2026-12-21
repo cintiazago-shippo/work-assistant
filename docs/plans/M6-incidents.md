@@ -84,7 +84,7 @@ Design preview: F2 "Design preview (M6)".
 ## Slices (one PR each)
 | Slice | What | Requirements | Done when |
 |-------|------|--------------|-----------|
-| S6.0 | **Design**: update the Investigation board and add *New investigation*, the Signals tab with per-source collection states, the investigator run, the reproducer result and the dashboard widget; images in F2. Reviewed with you before code | F2 | You approve the design |
+| S6.0 ✅ | **Design**: update the Investigation board and add *New investigation*, the Signals tab with per-source collection states, the investigator run, the reproducer result and the dashboard widget; images in F2. Reviewed with you before code | F2 | You approve the design |
 | S6.1 | **Module + opening**: `incidents` module (generator), `Investigation` aggregate (kind, title, severity, status, sources), link parsing, create / edit / list; the Incidents page (`⌘4`) list and the detail Overview; `Incidents.InvestigationOpened` and activity | INC-FR-01 | I open an investigation from a link or blank and see it in the list |
 | S6.2 | **Signals**: a read-only MCP reader in integrations; collection per source (Jira, New Relic, incident.io, Slack) with states and *Collect again*; manual signals; the Signals tab | INC-FR-02, 11 | A New Relic link brings in the stack trace, the error trend and recent deploys within 10 s |
 | S6.3 | **Investigator + hypotheses + timeline**: `incident-investigator` profile (Opus, $3, structured output), read-only checkout of the affected repo, live log; Hypotheses tab (confirm / reject / edit / add, one root cause); Timeline tab with notes | INC-FR-03, 04, 05 | *Investigate* gives ranked hypotheses with evidence, and I mark the root cause |
@@ -94,6 +94,20 @@ Design preview: F2 "Design preview (M6)".
 
 Out of M6: the RCA / postmortem write-up (INC-FR-08), incident.io sync with on-call status
 (INC-FR-09), similar investigations (INC-FR-10) and PII redaction (SEC-NFR-07's option).
+
+## Design (S6.0, 2026-12-21)
+Boards on the design canvas (row "M6 · Incidents"), previews in
+[F2](../../specs/features/F2-incidents.md#design-preview-m6): Investigation (Hypotheses, updated),
+Signals, Agents, Incidents list, New investigation, Resolve, Dashboard widget. Approved by you
+on 2026-12-21. Details the plan didn't fix, shown in the design:
+- *New investigation* shows the recognised source and what each source will be read for,
+  with whether it's connected.
+- The Signals tab has a *Sources* panel (collected · failed: why · not connected) and the
+  *Investigate with* repo picker (at the deployed commit when a deploy names one).
+- Each hypothesis says which run it came from and a *Next check*.
+- The list's default filter is "Not closed"; a resolved investigation without a root cause
+  shows "Unknown".
+- The F2 *Write-up* tab is left out (INC-FR-08 isn't in M6).
 
 ## Specs to update along the way
 F2 (decisions, API, as-built screenshots per slice), 03 (Investigation, Signal, Hypothesis,
