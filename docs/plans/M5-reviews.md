@@ -1,6 +1,6 @@
 # Plan — M5 Reviews
 
-Status: **Approved** (2026-12-18, with proposals P1–P6) · Milestone: M5 (specs/12-roadmap.md)
+Status: **Done** (2026-12-21, PRs #72–#78; approved 2026-12-18 with proposals P1–P6) · Milestone: M5 (specs/12-roadmap.md)
 
 Goal: one queue for every PR waiting on my review, an AI pre-review that points at the risky
 parts, and a comfortable place to write comments that reach GitHub only when I click *Post*.
@@ -62,12 +62,12 @@ preview (M5)".
 | Slice | What | Requirements | Done when |
 |-------|------|--------------|-----------|
 | S5.0 ✅ | **Design**: update the Review queue and Review workspace boards (team requests, score reasons, snooze, the AI review states, the post preview), images in F4 — reviewed with you before code | F4 | You approve the design |
-| S5.1 | **Module + sync**: `reviews` module (generator), `ReviewRequest` aggregate, sync job every 5 min and *Refresh*, me vs team, size, age, CI, draft flag; leaves / returns with the request; priority score, snooze, manual order; API; `Reviews.ReviewRequested` | REV-FR-01, 02 | `GET /reviews/queue` returns my requests in score order |
-| S5.2 | **Queue page + dashboard**: Reviews (⌘5) list with score reasons, snooze, reorder, Refresh, drafts group; the dashboard widget, Waiting for you, *Review next PR* | REV-FR-01, 02, DSH-FR-02, 03 | The queue shows my requests and the dashboard counts them |
-| S5.3 | **AI review**: `pr-reviewer` profile (Opus, $2, structured output), read-only worktree of the PR head (or diff only), findings stored per head commit, live log in the right panel, *Run again* | REV-FR-03 | *AI review* on a PR gives a summary, risk and findings by file and line |
-| S5.4 | **Review workspace**: files tree, diff viewer with inline findings, accept / edit / dismiss, my own line comments, draft comments panel, keyboard | REV-FR-04 | I turn findings into draft comments in the diff |
-| S5.5 | **Submit**: Comment / Approve / Request changes with the ticked drafts, the post preview, `gh api` review with inline comments, moved-line check, status and `Reviews.ReviewSubmitted`, activity; SEC-NFR-16 | REV-FR-05 | Exactly the comments I ticked are posted, only on my click |
-| — | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m5`) |
+| S5.1 ✅ | **Module + sync**: `reviews` module (generator), `ReviewRequest` aggregate, sync job every 5 min and *Refresh*, me vs team, size, age, CI, draft flag; leaves / returns with the request; priority score, snooze, manual order; API; `Reviews.ReviewRequested` | REV-FR-01, 02 | `GET /reviews/queue` returns my requests in score order |
+| S5.2 ✅ | **Queue page + dashboard**: Reviews (⌘5) list with score reasons, snooze, reorder, Refresh, drafts group; the dashboard widget, Waiting for you, *Review next PR* | REV-FR-01, 02, DSH-FR-02, 03 | The queue shows my requests and the dashboard counts them |
+| S5.3 ✅ | **AI review**: `pr-reviewer` profile (Opus, $2, structured output), read-only worktree of the PR head (or diff only), findings stored per head commit, live log in the right panel, *Run again* | REV-FR-03 | *AI review* on a PR gives a summary, risk and findings by file and line |
+| S5.4 ✅ | **Review workspace**: files tree, diff viewer with inline findings, accept / edit / dismiss, my own line comments, draft comments panel, keyboard | REV-FR-04 | I turn findings into draft comments in the diff |
+| S5.5 ✅ | **Submit**: Comment / Approve / Request changes with the ticked drafts, the post preview, `gh api` review with inline comments, moved-line check, status and `Reviews.ReviewSubmitted`, activity; SEC-NFR-16 | REV-FR-05 | Exactly the comments I ticked are posted, only on my click |
+| — ✅ | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m5`) |
 
 P1 items (checkout to run tests, My PRs tab, per-repo checklists) and P2 stats stay out of M5.
 

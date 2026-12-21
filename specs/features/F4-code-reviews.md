@@ -1,6 +1,6 @@
 # F4 — Code Reviews
 
-Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard, S5.3 AI review, S5.4 review workspace, S5.5 posting built) · Module: `reviews` · Context prefix: `REV`
+Status: P0 done (M5, 2026-12-21: queue, AI review, review page, posting); P1/P2 planned · Module: `reviews` · Context prefix: `REV`
 
 ## Purpose
 Keep the review queue healthy and make each review faster and better: one queue for all

@@ -26,10 +26,11 @@ src/work_assistant/
   platform/       always-on contexts, used by modules through their api.py
     activity/       the activity log (fed by ActivityEvents)
     agents/         agent runs, approvals + policy, profiles, Claude Agent SDK runner
-    integrations/   MCP connections, OAuth sign-in, Keychain secrets, GitHub / Jira gateways
+    integrations/   MCP connections, OAuth sign-in, Keychain secrets, GitHub / Jira gateways,
+                    the one GitHub write (a review I posted, SEC-NFR-16)
     mcp_server/     the app's own MCP server (HTTP + stdio bridge)
   modules/        one bounded context each (own schema, routes at /api/v1/<name>)
-    todos/  performance/  tasks/  impact/
+    todos/  performance/  tasks/  impact/  reviews/
 tests/            unit/, integration/ (Postgres), architecture/, support/ (fakes: MCP, OAuth, GitHub, Atlassian)
 ```
 Each module and context has `domain/` (pure Python), `application/` (use cases + ports),
@@ -39,9 +40,13 @@ Built-in agent profiles (`platform/agents/profiles/`): `general`, `demo` (script
 `planner` (Opus, read-only worktrees, structured plan), `implementer` (Opus, $10, one plan
 step on its branch; returns the PR title and body), `day-coach` (Sonnet, no workspace or
 tools, $0.08 a run; suggestions citing the day's facts), `complexity-rater` (Sonnet, no
-workspace or tools, $0.25 an item; Impact's Low → Very high level with a reason). A YAML with the same id in
+workspace or tools, $0.25 an item; Impact's Low → Very high level with a reason), `pr-reviewer`
+(Opus, $2, 60 turns, 20 min, read-only; no MCP; the PR's description and diff as context
+files and, when the repo is cloned, a read-only checkout of the PR head; summary, risk and
+findings). A YAML with the same id in
 `<WA_DATA_DIR>/agents/` replaces one. Background jobs include `tasks.sync_prs` (every 5 min:
-the PRs of tasks in review), `impact.import` (daily at 07:10: my merged PRs and reviews from
+the PRs of tasks in review), `reviews.sync` (every 5 min: PRs waiting on my review in my
+orgs, sent to me or my teams), `impact.import` (daily at 07:10: my merged PRs and reviews from
 GitHub and my Done Jira tickets; the first run starts a minute after startup), `impact.rate`
 (every 30 min: rates new deliveries within `WA_IMPACT_RATING_DAILY_USD`) and `performance.open_day` (at the day start: the day's record and
 its planned snapshot). The reminder to close the day is timed by the desktop's main process
@@ -63,9 +68,9 @@ The Impact deck is also written as a PowerPoint file on this machine with **pyth
 | `WA_AGENTS_MAX_PARALLEL` | 3 | Agent runs at once |
 | `WA_AGENTS_DAILY_BUDGET_USD` / `WA_AGENTS_RUN_BUDGET_USD` | 80 / 5 | Budgets (runs pause / fail) |
 | `WA_CLAUDE_CLI` | `claude` on PATH | Claude Code CLI used by agents |
-| `WA_REPOS_ROOT` | `~/dev/projects` | Where Tasks finds git repositories |
-| `WA_DAY_STARTS_AT` | `04:00` | When a work day starts (daily review); work before it counts for the day before |
-| `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review and Impact read (comma-separated) |
+| `WA_REPOS_ROOT` | `~/dev/projects` | Where Tasks finds git repositories, and the AI review a PR's clone |
+| `WA_DAY_STARTS_AT` | `04:00` | When a work day starts (daily review; a review snoozed "until tomorrow" wakes then); work before it counts for the day before |
+| `WA_GITHUB_ORGS` | `goshippo` | GitHub organizations the daily review, Impact and Reviews read (comma-separated) |
 | `WA_IMPACT_BACKFILL_MONTHS` | 6 | How many months back Impact's first GitHub import reads (1–24) |
 | `WA_IMPACT_RATING_DAILY_USD` | 5 | What Impact's automatic complexity ratings may spend a day, USD (*Rate* / *Re-rate* not counted) |
 | `WA_ENV` | `prod` | `prod`, `dev` or `test`; only `test` turns on test-only settings |
