@@ -24,6 +24,7 @@ def test_built_in_profiles_load() -> None:
         "general",
         "implementer",
         "planner",
+        "pr-reviewer",
     ]
     general = profiles.get("general")
     assert (general.runtime, general.workspace) == (Runtime.CLAUDE, WorkspaceKind.GIT_WORKTREE)
@@ -162,6 +163,7 @@ def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> 
         "implementer",
         "general",
         "planner",
+        "pr-reviewer",
     ]
     with pytest.raises(NotFound):
         profiles.get("broken")
@@ -179,3 +181,14 @@ def test_prompts_are_rendered_strictly() -> None:
     assert prompt.rstrip().endswith("Fix CET-1")
     with pytest.raises(InvalidValue, match="template"):
         profiles.render(general, {"instructions": "x"})  # title and workspace missing
+
+
+def test_s5_3_the_pr_reviewer_reads_only_on_opus_within_2_dollars() -> None:
+    reviewer = catalog(BUILT_IN).get("pr-reviewer")
+    assert (reviewer.model, reviewer.limits.max_cost_usd) == ("opus", 2.0)
+    assert reviewer.read_only
+    assert reviewer.repo_optional
+    assert reviewer.workspace is WorkspaceKind.GIT_WORKTREE_READONLY
+    assert reviewer.mcp_servers == ()
+    assert reviewer.output_schema is not None
+    assert reviewer.output_schema["required"] == ["summary", "risk", "findings"]

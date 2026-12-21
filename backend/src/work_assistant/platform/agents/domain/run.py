@@ -91,7 +91,8 @@ class Workspace:
     #: Read-only workspaces: the repositories after the first (``repo_path``).
     extra_repos: tuple[RepoRef, ...] = ()
     #: What a new ``branch`` starts from (another local branch, S3.5 / M3-D2); ``None``:
-    #: the base branch.
+    #: the base branch. Read-only (one repo): the commit to check out instead of the base
+    #: branch, already in the local clone (a PR's head, S5.3).
     start_point: str | None = None
 
     def __post_init__(self) -> None:
@@ -102,8 +103,13 @@ class Workspace:
             raise InvalidValue("only a read-only workspace reads several repositories")
         if 1 + len(self.extra_repos) > MAX_RUN_REPOS:
             raise InvalidValue(f"at most {MAX_RUN_REPOS} repositories per run")
-        if (self.branch or self.start_point) and self.kind is not WorkspaceKind.GIT_WORKTREE:
+        if self.branch and self.kind is not WorkspaceKind.GIT_WORKTREE:
             raise InvalidValue("only a git worktree run takes a branch")
+        if self.start_point and not (
+            self.kind is WorkspaceKind.GIT_WORKTREE
+            or (self.kind is WorkspaceKind.GIT_WORKTREE_READONLY and not self.extra_repos)
+        ):
+            raise InvalidValue("a start point is for a git worktree or one read-only repository")
 
     @property
     def repos(self) -> tuple[RepoRef, ...]:

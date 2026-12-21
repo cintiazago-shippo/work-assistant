@@ -7,7 +7,12 @@ timeline, PRs on its branch), well within GitHub's 5,000 calls an hour.
 import time
 from collections.abc import Awaitable, Callable, Sequence
 
-from work_assistant.modules.reviews.application.ports import FoundPr, SourceUnavailable
+from work_assistant.modules.reviews.application.ports import (
+    FoundPr,
+    PrForReview,
+    ReviewFile,
+    SourceUnavailable,
+)
 from work_assistant.modules.reviews.domain.review_request import Ci, PrFacts, PrRef
 from work_assistant.platform.integrations.api import (
     GITHUB,
@@ -80,6 +85,24 @@ class FacadeReviewSource:
             teams=teams,
         )
         return FoundPr(pr, facts, requested_at or data.created_at or data.updated_at)
+
+    async def for_review(self, pr: PrRef) -> PrForReview:
+        gh, o, r, n = self._github, pr.owner, pr.repo, pr.number
+        data = await _guard(lambda: gh.pull_request(o, r, n))
+        files = await _guard(lambda: gh.pull_request_files(o, r, n))
+        return PrForReview(
+            title=data.title,
+            author=data.author,
+            url=data.url,
+            body=data.body,
+            base=data.base,
+            head=data.head,
+            head_sha=data.head_sha,
+            labels=data.labels,
+            files=tuple(
+                ReviewFile(f.path, f.status, f.additions, f.deletions, f.patch) for f in files
+            ),
+        )
 
     async def _my_teams(self) -> frozenset[str] | None:
         """``org/slug`` in lower case; None when the token can't read them (no read:org):

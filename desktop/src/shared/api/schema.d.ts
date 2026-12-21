@@ -1346,6 +1346,47 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/reviews/{item_id}/ai-review': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Ai Review
+     * @description The latest AI review of this PR, with its findings.
+     */
+    get: operations['getAiReview']
+    put?: never
+    /**
+     * Post Ai Review
+     * @description Start the pr-reviewer on this PR (REV-FR-03; only when I click, M5-D2).
+     */
+    post: operations['startAiReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/reviews/{item_id}/ai-review:cancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Cancel Ai Review */
+    post: operations['cancelAiReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/reviews/queue': {
     parameters: {
       query?: never
@@ -2251,6 +2292,67 @@ export interface components {
       /** Runs */
       runs: number
     }
+    /** AiReviewResponse */
+    AiReviewResponse: {
+      /** Checkout */
+      checkout: boolean
+      /** Checkout Note */
+      checkout_note: string | null
+      /** Cost Usd */
+      cost_usd: number | null
+      /** Error */
+      error: string | null
+      /** Findings */
+      findings: components['schemas']['FindingResponse'][]
+      /** Finished At */
+      finished_at: string | null
+      /** Head Sha */
+      head_sha: string
+      /** Id */
+      id: string
+      /** Model */
+      model: string
+      /** Request Id */
+      request_id: string
+      /** Risk */
+      risk: string | null
+      /** Risk Reason */
+      risk_reason: string | null
+      /** Run Id */
+      run_id: string
+      /** Stale */
+      stale: boolean
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string
+      /** State */
+      state: string
+      /** Summary */
+      summary: string | null
+    }
+    /** AiSummaryResponse */
+    AiSummaryResponse: {
+      /** Cost Usd */
+      cost_usd: number | null
+      /** Error */
+      error: string | null
+      /** Findings */
+      findings: number
+      /** Id */
+      id: string
+      /** Model */
+      model: string
+      /** Risk */
+      risk: string | null
+      /** Run Id */
+      run_id: string
+      /** Stale */
+      stale: boolean
+      /** State */
+      state: string
+    }
     /** AnswerApprovalRequest */
     AnswerApprovalRequest: {
       /** Approved */
@@ -2711,6 +2813,27 @@ export interface components {
      * @enum {string}
      */
     FileType: 'text' | 'pdf' | 'image'
+    /** FindingResponse */
+    FindingResponse: {
+      /** Category */
+      category: string
+      /** File */
+      file: string
+      /** Id */
+      id: string
+      /** Line */
+      line: number
+      /** Message */
+      message: string
+      /** On Diff */
+      on_diff: boolean
+      /** Severity */
+      severity: string
+      /** Side */
+      side: string
+      /** Suggested Comment */
+      suggested_comment: string
+    }
     /** FollowUpRequest */
     FollowUpRequest: {
       /** Context Ids */
@@ -4128,6 +4251,7 @@ export interface components {
     ReviewItemResponse: {
       /** Additions */
       additions: number
+      ai: components['schemas']['AiSummaryResponse'] | null
       /** Author */
       author: string
       /** Author Is Bot */
@@ -4906,6 +5030,8 @@ export type SchemaAddOutcomeRequest = components['schemas']['AddOutcomeRequest']
 export type SchemaAddServerRequest = components['schemas']['AddServerRequest']
 export type SchemaAfterCloseResponse = components['schemas']['AfterCloseResponse']
 export type SchemaAgentsSectionResponse = components['schemas']['AgentsSectionResponse']
+export type SchemaAiReviewResponse = components['schemas']['AiReviewResponse']
+export type SchemaAiSummaryResponse = components['schemas']['AiSummaryResponse']
 export type SchemaAnswerApprovalRequest = components['schemas']['AnswerApprovalRequest']
 export type SchemaAppliedResponse = components['schemas']['AppliedResponse']
 export type SchemaAppMcpServerResponse = components['schemas']['AppMcpServerResponse']
@@ -4944,6 +5070,7 @@ export type SchemaExternalSystem = components['schemas']['ExternalSystem']
 export type SchemaFactResponse = components['schemas']['FactResponse']
 export type SchemaFailedRunResponse = components['schemas']['FailedRunResponse']
 export type SchemaFileType = components['schemas']['FileType']
+export type SchemaFindingResponse = components['schemas']['FindingResponse']
 export type SchemaFollowUpRequest = components['schemas']['FollowUpRequest']
 export type SchemaGitHubSectionResponse = components['schemas']['GitHubSectionResponse']
 export type SchemaGitHubStatusResponse = components['schemas']['GitHubStatusResponse']
@@ -7734,6 +7861,102 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  getAiReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AiReviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  startAiReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AiReviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  cancelAiReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AiReviewResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

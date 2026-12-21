@@ -1,6 +1,6 @@
 # F4 — Code Reviews
 
-Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard built) · Module: `reviews` · Context prefix: `REV`
+Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard, S5.3 AI review built) · Module: `reviews` · Context prefix: `REV`
 
 ## Purpose
 Keep the review queue healthy and make each review faster and better: one queue for all
@@ -89,6 +89,38 @@ write comments that are posted only when I decide.
   (`QuickAction.component`) for that.
 
 ![Reviews page, as built in S5.2](images/F4-reviews-page-s5.2.png)
+
+## AI review (S5.3, docs/plans/M5-S5.3-ai-review.md)
+- **When**: only on *AI review* (M5-D2); one running per PR; *Run again* when the last one is
+  done, failed, cancelled or for an older head commit. `pr-reviewer` on Opus, $2, 60 turns,
+  20 min; counts toward the daily agent budget.
+- **What it reads**: `pr.md` (title, author, branches, head commit, labels, description, files
+  not shown) and `diff.patch` (each file's patch; a binary file, one GitHub doesn't diff or
+  one over 2,000 changed lines is left out and named in `pr.md`), as context files deleted
+  when the run ends. **Checkout** (M5-D3): the clone under `WA_REPOS_ROOT` (up to two levels
+  deep, by `remote.origin.url`, kept a day) gets `git fetch --no-tags origin pull/<n>/head`
+  (objects only: no branch or ref is left) and the run reads a detached read-only worktree
+  at that commit. No clone or a failed fetch → diff only, with the reason ("no clone of
+  goshippo/api under ~/dev/projects", "couldn't fetch the PR into api"). No MCP servers: no
+  network.
+- **Result**: summary, risk and reason, up to 30 findings (severity · category, file, line,
+  side, message, suggested comment). Lines an inline comment can go on are worked out from
+  the patches; a finding elsewhere is a **file note**. Settled from `Agents.RunFinished` and
+  once right after starting (a quick run); paused by the daily budget → the run is cancelled
+  and the review fails "paused because the daily agent budget is spent"; malformed output →
+  failed with the reason.
+- **API**: `POST /reviews/{id}/ai-review` (201; 409 while one runs or if the PR left, or with
+  agents off), `GET /reviews/{id}/ai-review` (latest, 404 if none),
+  `POST /reviews/{id}/ai-review:cancel`; queue items have `ai: {id, state, run_id, findings,
+  risk, cost_usd, model, stale, error}`.
+- **UI**: the queue's AI review column (*AI review* · *Running…* · "2 findings · risk
+  medium" / "Opus · $0.84" · "For an older commit · Run again" · "Failed · Retry" with the
+  reason on hover); opening one shows the details panel: the live log, *Open the run* and
+  *Cancel* while it runs, then risk, summary, reason, commit, model, cost, checkout or diff
+  only, findings grouped by file, *Run again*, *Open on GitHub*. The size moved under the PR
+  title to make room.
+
+![AI review, as built in S5.3](images/F4-ai-review-s5.3.png)
 
 ## UI
 Queue (list) → Review workspace (split: files tree | diff with inline findings | right

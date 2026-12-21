@@ -1,5 +1,5 @@
 /** A small in-memory stand-in for the reviews API (S5.2 page and dashboard tests). */
-import type { Queue, ReviewItem } from '@/modules/reviews/api'
+import type { AiReview, Queue, ReviewItem } from '@/modules/reviews/api'
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -37,6 +37,53 @@ export function review(n: number, title: string, over: Partial<ReviewItem> = {})
     ],
     moved: false,
     snooze: null,
+    ai: null,
+    ...over,
+  }
+}
+
+export function aiReview(over: Partial<AiReview> = {}): AiReview {
+  return {
+    id: 'ai1',
+    request_id: 'r418',
+    run_id: 'run-1',
+    state: 'done',
+    head_sha: '3f9c2abdeadbeef',
+    stale: false,
+    checkout: true,
+    checkout_note: null,
+    summary: 'Verifies both signature headers.',
+    risk: 'medium',
+    risk_reason: 'Touches request authentication.',
+    findings: [
+      {
+        id: 'f1',
+        file: 'webhooks/signing.py',
+        line: 46,
+        side: 'new',
+        severity: 'major',
+        category: 'security',
+        message: '== on secrets can leak timing.',
+        suggested_comment: 'Could we use hmac.compare_digest here?',
+        on_diff: true,
+      },
+      {
+        id: 'f2',
+        file: 'webhooks/signing.py',
+        line: 90,
+        side: 'new',
+        severity: 'nit',
+        category: 'style',
+        message: 'Long function.',
+        suggested_comment: 'Maybe split this?',
+        on_diff: false,
+      },
+    ],
+    cost_usd: 0.84,
+    model: 'opus',
+    started_at: '2026-12-21T14:00:00Z',
+    finished_at: '2026-12-21T14:03:00Z',
+    error: null,
     ...over,
   }
 }
@@ -56,6 +103,7 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     synced_at: new Date(Date.now() - 3 * 60_000).toISOString() as string | null,
     sync: { running: false, error: null as string | null, reset_at: null as string | null },
     calls: [] as Call[],
+    ai: {} as Record<string, AiReview>,
   }
   const queue = (): Queue => ({
     items: state.items,
@@ -72,7 +120,7 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
   async function fetch(request: Request): Promise<Response | null> {
     const path = new URL(request.url).pathname
     if (path === '/api/v1/health') return json({ status: 'ok', version: '0.1.0', database: 'ok' })
-    if (!path.startsWith('/api/v1/reviews')) return null
+    if (!path.startsWith('/api/v1/reviews') && !path.startsWith('/api/v1/agents/runs/')) return null
     const body: unknown =
       request.method === 'POST' && request.headers.get('content-type')?.includes('json')
         ? await request.clone().json()
@@ -80,6 +128,58 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     state.calls.push({ method: request.method, path, body })
     if (path === '/api/v1/reviews/queue') return json(queue())
     if (path === '/api/v1/reviews/queue/snoozed') return json({ items: state.snoozed })
+    const ai = /\/api\/v1\/reviews\/([^/:]+)\/ai-review(:cancel)?$/.exec(path)
+    if (ai) {
+      const [, id = '', cancel] = ai
+      const item = [...state.items, ...state.drafts].find((i) => i.id === id)
+      if (request.method === 'POST') {
+        const review = cancel
+          ? { ...(state.ai[id] ?? aiReview()), state: 'cancelled' }
+          : aiReview({
+              request_id: id,
+              state: 'running',
+              findings: [],
+              summary: null,
+              risk: null,
+              cost_usd: null,
+            })
+        state.ai[id] = review
+        if (item) {
+          item.ai = {
+            id: review.id,
+            state: review.state,
+            run_id: review.run_id,
+            findings: review.findings.length,
+            risk: review.risk,
+            cost_usd: review.cost_usd,
+            model: review.model,
+            stale: false,
+            error: null,
+          }
+        }
+        return json(review, cancel ? 200 : 201)
+      }
+      return state.ai[id] ? json(state.ai[id]) : json({ detail: 'no AI review yet' }, 404)
+    }
+    if (path.startsWith('/api/v1/agents/runs/') && path.endsWith('/log')) {
+      return json({
+        items: [
+          {
+            seq: 1,
+            kind: 'message',
+            payload: { text: 'Reading the diff' },
+            at: '2026-12-21T14:00:01Z',
+          },
+          {
+            seq: 2,
+            kind: 'tool_call',
+            payload: { tool: 'Read', input: { file_path: 'webhooks/signing.py' } },
+            at: '2026-12-21T14:00:02Z',
+          },
+        ],
+        next_cursor: null,
+      })
+    }
     if (path === '/api/v1/reviews/queue:refresh') {
       state.synced_at = new Date().toISOString()
       return json(queue())

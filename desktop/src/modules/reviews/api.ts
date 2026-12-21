@@ -82,3 +82,74 @@ export function useUnmove() {
     unwrap(api().POST('/api/v1/reviews/{item_id}:unmove', { params: { path: { item_id: id } } })),
   )
 }
+
+export type AiReview = components['schemas']['AiReviewResponse']
+export type Finding = components['schemas']['FindingResponse']
+
+export function useAiReview(itemId: string | null) {
+  const client = useQueryClient()
+  const key = [...reviewKeys.all, 'ai', itemId ?? ''] as const
+  return useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const { data, response } = await api().GET('/api/v1/reviews/{item_id}/ai-review', {
+        params: { path: { item_id: itemId ?? '' } },
+      })
+      if (response.status === 404) return null
+      if (!data) throw new Error(`AI review: HTTP ${response.status}`)
+      // Seen finishing here (e.g. a missed live event): the queue's AI column follows
+      const before = client.getQueryData<AiReview | null>(key)
+      if (before?.state === 'running' && data.state !== 'running') {
+        void client.invalidateQueries({ queryKey: reviewKeys.queue })
+      }
+      return data
+    },
+    enabled: itemId !== null,
+    // Live events refresh it too; this catches a finish while the panel is open.
+    refetchInterval: (q) => (q.state.data?.state === 'running' ? 3_000 : false),
+  })
+}
+
+function useAiMutation(run: (id: string) => Promise<AiReview>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: run,
+    onSuccess: (review, id) => {
+      client.setQueryData([...reviewKeys.all, 'ai', id], review)
+      void client.invalidateQueries({ queryKey: reviewKeys.queue })
+    },
+  })
+}
+
+export function useStartAiReview() {
+  return useAiMutation((id) =>
+    unwrap(
+      api().POST('/api/v1/reviews/{item_id}/ai-review', { params: { path: { item_id: id } } }),
+    ),
+  )
+}
+
+export function useCancelAiReview() {
+  return useAiMutation((id) =>
+    unwrap(
+      api().POST('/api/v1/reviews/{item_id}/ai-review:cancel', {
+        params: { path: { item_id: id } },
+      }),
+    ),
+  )
+}
+
+/** The last lines of a run's log (the agents platform's API), while it runs. */
+export function useRunLog(runId: string | null) {
+  return useQuery({
+    queryKey: [...reviewKeys.all, 'run-log', runId ?? ''] as const,
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/agents/runs/{run_id}/log', {
+          params: { path: { run_id: runId ?? '' }, query: { limit: 200 } },
+        }),
+      ),
+    enabled: runId !== null,
+    refetchInterval: 2_000,
+  })
+}

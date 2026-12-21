@@ -8,12 +8,14 @@ from typing import Literal
 
 import structlog
 
+from work_assistant.modules.reviews.application.ai_review import AiSummaryView, summary_view
 from work_assistant.modules.reviews.application.ports import (
     FoundPr,
     ReviewSource,
     ReviewsUnitOfWork,
     SourceUnavailable,
 )
+from work_assistant.modules.reviews.domain.ai_review import AiReview
 from work_assistant.modules.reviews.domain.queue import (
     Queue,
     QueueItem,
@@ -86,6 +88,8 @@ class ReviewItemView:
     reasons: tuple[ReasonView, ...]
     moved: bool
     snooze: SnoozeView | None
+    #: The latest AI review (S5.3), or None.
+    ai: AiSummaryView | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +113,7 @@ class SnoozedView:
     items: tuple[ReviewItemView, ...]
 
 
-def _view(item: QueueItem) -> ReviewItemView:
+def _view(item: QueueItem, ai: AiReview | None = None) -> ReviewItemView:
     r, f = item.request, item.request.facts
     return ReviewItemView(
         id=str(r.id),
@@ -136,6 +140,7 @@ def _view(item: QueueItem) -> ReviewItemView:
         reasons=tuple(ReasonView(x.label, x.points) for x in item.score.reasons),
         moved=r.order_key is not None,
         snooze=SnoozeView(r.snooze.until, r.snooze.until is None) if r.snooze else None,
+        ai=summary_view(ai, f.head_sha) if ai else None,
     )
 
 
@@ -224,23 +229,29 @@ class GetQueueHandler:
         self._state = state
 
     async def __call__(self) -> QueueView:
-        q = await self._queue()
+        q, ai = await self._queue()
         s = self._state
+
+        def view(i: QueueItem) -> ReviewItemView:
+            return _view(i, ai.get(str(i.request.id)))
+
         return QueueView(
-            items=tuple(_view(i) for i in q.items),
-            drafts=tuple(_view(i) for i in q.drafts),
+            items=tuple(view(i) for i in q.items),
+            drafts=tuple(view(i) for i in q.drafts),
             snoozed=len(q.snoozed),
             synced_at=s.synced_at,
             sync=SyncView(s.running, s.error, s.reset_at),
         )
 
     async def snoozed(self) -> SnoozedView:
-        return SnoozedView(tuple(_view(i) for i in (await self._queue()).snoozed))
+        q, ai = await self._queue()
+        return SnoozedView(tuple(_view(i, ai.get(str(i.request.id))) for i in q.snoozed))
 
-    async def _queue(self) -> Queue:
+    async def _queue(self) -> tuple[Queue, dict[str, AiReview]]:
         async with self._uow() as uow:
             active = await uow.reviews.active()
-        return order(active, self._clock.now(), self._clock.user_timezone())
+            ai = await uow.ai_reviews.latest_for([str(r.id) for r in active])
+        return order(active, self._clock.now(), self._clock.user_timezone()), ai
 
 
 class RefreshHandler:
