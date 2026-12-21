@@ -121,6 +121,7 @@ def _columns(item: ReviewRequest) -> dict[str, Any]:
         "order_key": item.order_key,
         "synced_at": item.synced_at,
         "created_at": item.created_at,
+        "submitted_at": item.submitted_at,
     }
 
 
@@ -157,6 +158,7 @@ def _to_domain(row: Any) -> ReviewRequest:
         order_key=row["order_key"],
         synced_at=row["synced_at"],
         created_at=row["created_at"],
+        submitted_at=row["submitted_at"],
         version=row["version"],
     )
 
@@ -363,6 +365,7 @@ def _draft_columns(x: DraftComment) -> dict[str, Any]:
         "body": x.body,
         "finding_id": x.finding_id,
         "head_sha": x.head_sha,
+        "line_text": x.line_text,
         "created_at": x.created_at,
         "updated_at": x.updated_at,
     }
@@ -378,6 +381,7 @@ def _draft_to_domain(row: Any) -> DraftComment:
         body=row["body"],
         finding_id=row["finding_id"],
         head_sha=row["head_sha"],
+        line_text=row["line_text"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         version=row["version"],

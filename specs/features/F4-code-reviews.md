@@ -1,6 +1,6 @@
 # F4 — Code Reviews
 
-Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard, S5.3 AI review, S5.4 review workspace built) · Module: `reviews` · Context prefix: `REV`
+Status: In progress (M5; S5.1 queue backend, S5.2 page and dashboard, S5.3 AI review, S5.4 review workspace, S5.5 posting built) · Module: `reviews` · Context prefix: `REV`
 
 ## Purpose
 Keep the review queue healthy and make each review faster and better: one queue for all
@@ -14,7 +14,7 @@ write comments that are posted only when I decide.
 | REV-FR-02 | P0 | Queue sorted by priority score (age, size, author is blocked, label `urgent`, team requested) with manual reorder/snooze. |
 | REV-FR-03 | P0 | Start `pr-reviewer` agent on a PR → AiReview: summary of change, risk level, findings by file/line (bug, security, perf, test gap, style), suggested comments. |
 | REV-FR-04 | P0 | Review workspace: PR description + AI summary, file diff viewer with findings inline; accept a finding as a draft comment, edit, or dismiss. |
-| REV-FR-05 | P0 | Submit review (comment / approve / request changes) with selected draft comments — requires explicit click; posted via GitHub MCP. |
+| REV-FR-05 | P0 | Submit review (comment / approve / request changes) with selected draft comments — requires explicit click; posted with gh's token through the app's one GitHub write facade (S5.5; the GitHub MCP stays read-only, SEC-NFR-16). |
 | REV-FR-06 | P1 | Checkout PR in a temp worktree to run tests or let the agent run them. |
 | REV-FR-07 | P1 | "My PRs" tab: my open PRs, review status, unresolved comments; button to start an agent that addresses comments (handled in F3 task context). |
 | REV-FR-08 | P1 | Custom review checklists per repo (e.g. migrations, feature flags) fed to the agent. |
@@ -151,7 +151,7 @@ write comments that are posted only when I decide.
 - **Right panel**: description (collapsible), AI review (risk, summary, reason, commit ·
   model · cost · checkout or diff only, "n findings · 1 accepted · 1 dismissed", *Run again*
   or *AI review*), **Draft comments · n** (file:line, text; click scrolls to it; *Discard*),
-  "Nothing is posted to GitHub yet." (posting is S5.5).
+  then the submit box (S5.5, below).
 - **Keys**: `n` / `p` next / previous open finding (in file order, file notes first; the
   selected one is outlined), `a` accept it, `c` comment where it is, `]` / `[` next /
   previous file, `Esc` back to the queue. Keys do nothing while typing.
@@ -167,6 +167,44 @@ write comments that are posted only when I decide.
   `ai` has `open_findings` and the item has `drafts`.
 
 ![Review workspace, as built in S5.4](images/F4-review-workspace-s5.4.png)
+
+## Posting the review (S5.5, docs/plans/M5-S5.5-submit-review.md, SEC-NFR-16)
+- **Ticks**: each draft comment has a tick, **none ticked** to start; ticks aren't saved (kept
+  while the page is open). "Tick the comments to post; the rest stay drafts."
+- **Submit box** (right panel, under the drafts): Comment · Approve · Request changes (Comment
+  first), *Summary*, *Post review…* (`⌘Enter`). Off, with why: "Requesting changes needs a
+  summary", "Write a summary or tick a comment".
+- **Preview** (dialog *Post review*): "{Event} on {repo} #{n} · posted as @{login} · commit
+  {sha}", the summary (or "No summary."), each ticked comment with `file:line` ("(removed)" on
+  the old side) or "on the file", and "n drafts stay drafts". *Back* posts nothing; only its
+  *Post review* button posts (no shortcut inside it).
+- **Changed lines**: a comment written on an older commit is flagged when its line is gone
+  from the diff ("the line is no longer in the diff") or the line's text changed ("the line
+  changed since you wrote this"); a draft without its line's text (written before S5.5) is
+  flagged whenever the head moved ("written on an older commit"); a file comment only when the
+  file left the PR. Each flag offers *Show the line* (closes the preview and scrolls to it),
+  *It still fits* (posted on the same line) and *Remove from this review* (stays a draft).
+  *Post review* waits ("Check n comments on a changed line first").
+- **Posting**: one GitHub review (`POST /repos/{o}/{r}/pulls/{n}/reviews`: `commit_id` = the
+  preview's head, `event`, `body`, the line comments with `side` RIGHT / LEFT), then each file
+  comment (`POST …/pulls/{n}/comments`, `subject_type: file`), on the same click, with gh's
+  token (REST, like the reads). Posted drafts are deleted. The review refused → nothing is
+  posted or deleted and the dialog shows GitHub's reason ("GitHub didn't take the review: …").
+  A file comment refused after the review → the review stays, that comment stays a draft, and
+  the banner says so.
+- **After**: the PR leaves the queue at once (status commented / approved / changes
+  requested); the queue shows "Review posted on {repo} #{n} with n comments. *View on GitHub*
+  · n drafts stay for later" (*Dismiss*). A sync that still lists the answered request doesn't
+  bring it back; a newer request (re-request) does. The activity log says "Reviewed
+  goshippo/webhooks#701 · Approved · 3 comments".
+- **API**: `POST /reviews/{id}/submission:preview` `{event, body, draft_ids}` →
+  `{login, head_sha, event, body, comments[]{draft_id, file, line, side, body, flagged,
+  reason}, kept}` (posts nothing); `POST /reviews/{id}/submission` `{event, body, draft_ids,
+  head_sha, checked_ids}` → `{url, posted, kept, failed[]}`; 409 `HEAD_MOVED`,
+  `UNCHECKED_COMMENTS`, `POST_FAILED`, or the PR left; 422 for the summary rules or a draft
+  that's gone. `POST /reviews/{id}/drafts` takes `line_text`.
+
+![Post review, as built in S5.5](images/F4-post-review-s5.5.png)
 
 ## UI
 Queue (list) → Review workspace (split: files tree | diff with inline findings | right

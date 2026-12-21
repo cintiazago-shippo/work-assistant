@@ -17,6 +17,7 @@ from work_assistant.modules.reviews.domain.review_request import (
     ReviewRequestChanged,
     ReviewRequested,
     ReviewRequestLeft,
+    ReviewSubmitted,
 )
 from work_assistant.modules.reviews.infrastructure.tables import metadata
 from work_assistant.modules.reviews.interface.router import build_router
@@ -48,6 +49,7 @@ class ReviewsModule(Module[ReviewsContainer]):
                 actions=container.actions(),
                 ai=container.ai(),
                 workspace=container.workspace(),
+                submission=container.submission(),
             )
         ]
 
@@ -60,6 +62,7 @@ class ReviewsModule(Module[ReviewsContainer]):
             AiReviewFinished,
             AiFindingHandled,
             DraftCommentSaved,
+            ReviewSubmitted,
         ]
 
     def event_handlers(self, container: ReviewsContainer) -> Sequence[EventSubscription[Any]]:

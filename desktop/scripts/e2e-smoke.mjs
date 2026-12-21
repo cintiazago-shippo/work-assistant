@@ -1189,7 +1189,41 @@ try {
         kept.includes('Could you add a test for the v1 header?'),
       'Reviews: the review page turns a finding into a draft comment and keeps my own comments',
     )
-    await window.keyboard.press('Escape')
+
+    // S5.5: tick one of the two drafts → summary → the preview → Post review → GitHub got
+    // exactly that comment, the PR left the queue, the other draft stays.
+    const draftsPanel = window.getByRole('region', { name: 'Draft comments' })
+    await draftsPanel
+      .getByRole('checkbox', { name: 'Post: Could we use hmac.compare_digest here?' })
+      .check()
+    const submitBox = window.getByRole('region', { name: 'Submit review' })
+    await submitBox.getByRole('textbox', { name: 'Summary' }).fill('One thing before merging.')
+    await submitBox.getByRole('button', { name: 'Post review…' }).click()
+    const postDialog = window.getByRole('dialog', { name: 'Post review' })
+    await postDialog.waitFor({ timeout: 15_000 })
+    await screenshot(window, 'reviews-post.png')
+    const previewText = await postDialog.textContent()
+    const postedBefore = await (await fetch(`${fakeGitHubUrl}/_test/posted`)).json()
+    await postDialog.getByRole('button', { name: 'Post review' }).click()
+    await window.getByText(/Review posted on webhooks #701 with 1 comment/).waitFor({
+      timeout: 15_000,
+    })
+    const posted = await (await fetch(`${fakeGitHubUrl}/_test/posted`)).json()
+    const review = posted[0]?.body ?? {}
+    await reviewTable
+      .getByRole('row', { name: 'Webhook signature v2' })
+      .waitFor({ state: 'detached', timeout: 15_000 })
+    check(
+      postedBefore.length === 0 &&
+        previewText.includes('1 draft stays a draft.') &&
+        posted.length === 1 &&
+        review.event === 'COMMENT' &&
+        review.body === 'One thing before merging.' &&
+        review.comments?.length === 1 &&
+        review.comments[0].body === 'Could we use hmac.compare_digest here?' &&
+        (await reviewTable.getByRole('row', { name: 'Webhook signature v2' }).count()) === 0,
+      'Reviews posts exactly the ticked comment, only from the preview, and the PR leaves',
+    )
     await window.keyboard.press(`${modifier}+1`)
     const reviewWidget = window.getByRole('list', { name: 'Review queue' })
     await reviewWidget.waitFor({ timeout: 10_000 })
@@ -1198,7 +1232,7 @@ try {
       .getByRole('link', { name: /Review · Refunds: idempotency key/ })
     await waitingReview.waitFor({ timeout: 10_000 })
     check(
-      (await reviewWidget.textContent()).includes('Webhook signature v2') &&
+      (await reviewWidget.textContent()).includes('Refunds: idempotency key') &&
         (await window.getByRole('button', { name: 'Review next PR' }).isEnabled()),
       'The dashboard shows the review queue, the requests waiting for me and Review next PR',
     )

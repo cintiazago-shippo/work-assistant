@@ -11,6 +11,7 @@ from sqlalchemy import MetaData
 from work_assistant.platform.integrations.api import (
     CONFLUENCE,
     GITHUB,
+    GITHUB_REVIEW_WRITER,
     JIRA,
     MCP_SERVERS,
     WEB,
@@ -73,6 +74,7 @@ class IntegrationsModule(Module[IntegrationsContainer]):
         return {
             MCP_SERVERS: container.mcp_servers(),
             GITHUB: container.github(),
+            GITHUB_REVIEW_WRITER: container.github_review_writer(),
             JIRA: container.jira(),
             CONFLUENCE: container.jira(),  # the same Atlassian service reads pages
             WEB: container.web_pages(),

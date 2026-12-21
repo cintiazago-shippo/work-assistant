@@ -47,6 +47,7 @@ review_requests = Table(
     Column("order_key", Float, nullable=True),
     Column("synced_at", DateTime(timezone=True), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("submitted_at", DateTime(timezone=True), nullable=True),
     Column("version", Integer, nullable=False),
     UniqueConstraint("owner", "repo", "number"),
 )
@@ -91,6 +92,7 @@ draft_comments = Table(
     Column("body", Text, nullable=False),
     Column("finding_id", String(20), nullable=True),
     Column("head_sha", String(64), nullable=False),
+    Column("line_text", Text, nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

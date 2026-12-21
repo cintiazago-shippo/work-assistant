@@ -6,6 +6,7 @@ from pathlib import Path
 from dependency_injector import containers, providers
 
 from work_assistant.modules.reviews.application.ai_review import AiReviewHandler
+from work_assistant.modules.reviews.application.submission import SubmissionHandler
 from work_assistant.modules.reviews.application.use_cases import (
     ActionsHandler,
     GetQueueHandler,
@@ -18,6 +19,7 @@ from work_assistant.modules.reviews.infrastructure.agent import PlatformReviewAg
 from work_assistant.modules.reviews.infrastructure.checkouts import GitCheckouts
 from work_assistant.modules.reviews.infrastructure.github_source import FacadeReviewSource
 from work_assistant.modules.reviews.infrastructure.repository import SqlReviewsUnitOfWork
+from work_assistant.modules.reviews.infrastructure.review_writer import FacadeReviewWriter
 
 
 class ReviewsContainer(containers.DeclarativeContainer):
@@ -73,4 +75,12 @@ class ReviewsContainer(containers.DeclarativeContainer):
     )
     workspace = providers.Factory(
         WorkspaceHandler, uow=unit_of_work.provider, source=source, clock=core.clock
+    )
+    writer = providers.Singleton(FacadeReviewWriter, facades=core.facades)
+    submission = providers.Factory(
+        SubmissionHandler,
+        uow=unit_of_work.provider,
+        source=source,
+        writer=writer,
+        clock=core.clock,
     )

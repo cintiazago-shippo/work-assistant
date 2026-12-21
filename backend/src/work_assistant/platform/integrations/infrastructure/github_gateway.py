@@ -17,11 +17,13 @@ from work_assistant.platform.integrations.application.ports import (
     GitHubNotConnected,
     GitHubRateLimited,
     GitHubUser,
+    PostedReview,
     PullRequest,
     PullRequestComment,
     PullRequestCommit,
     PullRequestSummary,
     Review,
+    ReviewLineComment,
 )
 from work_assistant.platform.integrations.infrastructure.github_cli import GhTokenAuth
 from work_assistant.shared_kernel.domain.errors import InvalidValue, NotFound
@@ -299,6 +301,15 @@ class RestGitHubGateway:
         return found
 
     async def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        return await self._call("GET", path, params=params)
+
+    async def _call(
+        self,
+        method: str,
+        path: str,
+        params: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
+    ) -> Any:
         async with httpx2.AsyncClient(
             base_url=self._api_url,
             auth=GhTokenAuth(self._gh),
@@ -307,7 +318,7 @@ class RestGitHubGateway:
             headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": API_VERSION},
         ) as client:
             try:
-                response = await client.get(path, params=params)
+                response = await client.request(method, path, params=params, json=json)
             except httpx2.HTTPError as error:
                 raise GitHubNotConnected(f"couldn't reach GitHub: {type(error).__name__}") from None
         if response.status_code == 401:
@@ -369,3 +380,47 @@ def _message(response: httpx2.Response) -> str:
         return str(response.json().get("message", ""))[:200]
     except ValueError:
         return response.text[:200]
+
+
+class RestGitHubReviewWriter:
+    """Implements ``GitHubReviewWriter`` with the same ``gh`` token and API as the reads
+    (S5.5, SEC-NFR-16)."""
+
+    def __init__(self, gateway: RestGitHubGateway) -> None:
+        self._gateway = gateway
+
+    async def submit_review(
+        self,
+        owner: str,
+        repo: str,
+        number: int,
+        *,
+        commit_id: str,
+        event: str,
+        body: str,
+        comments: Sequence[ReviewLineComment],
+    ) -> PostedReview:
+        if event not in ("COMMENT", "APPROVE", "REQUEST_CHANGES"):
+            raise InvalidValue(f"unknown review event {event}")
+        payload: dict[str, Any] = {
+            "commit_id": commit_id,
+            "event": event,
+            "comments": [
+                {"path": c.path, "line": c.line, "side": c.side, "body": c.body} for c in comments
+            ],
+        }
+        if body:
+            payload["body"] = body
+        data = await self._gateway._call(
+            "POST", f"/repos/{owner}/{repo}/pulls/{int(number)}/reviews", json=payload
+        )
+        return PostedReview(int(data.get("id", 0)), str(data.get("html_url", "")))
+
+    async def file_comment(
+        self, owner: str, repo: str, number: int, *, commit_id: str, path: str, body: str
+    ) -> None:
+        await self._gateway._call(
+            "POST",
+            f"/repos/{owner}/{repo}/pulls/{int(number)}/comments",
+            json={"commit_id": commit_id, "path": path, "body": body, "subject_type": "file"},
+        )

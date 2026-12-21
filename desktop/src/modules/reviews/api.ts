@@ -201,6 +201,8 @@ export interface NewDraft {
   line: number | null
   side: 'new' | 'old'
   body: string
+  /** The line's text as shown (S5.5 flags the comment if it changes). */
+  line_text?: string | null
 }
 
 export function useWriteDraft(itemId: string) {
@@ -271,6 +273,46 @@ export function useFindingAction(itemId: string) {
       await unwrap(api().POST(url, { params }))
       return null
     },
+    onSuccess: refresh,
+  })
+}
+
+// --- posting the review (S5.5, SEC-NFR-16) ----------------------------------------------
+
+export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES'
+export type Preview = components['schemas']['PreviewResponse']
+export type Posted = components['schemas']['PostedResponse']
+
+export interface SubmissionInput {
+  event: ReviewEvent
+  body: string
+  draft_ids: string[]
+}
+
+/** What *Post review* would post, with changed lines flagged. Posts nothing. */
+export function usePreviewReview(itemId: string) {
+  return useMutation({
+    mutationFn: (input: SubmissionInput) =>
+      unwrap(
+        api().POST('/api/v1/reviews/{item_id}/submission:preview', {
+          params: { path: { item_id: itemId } },
+          body: input,
+        }),
+      ),
+  })
+}
+
+/** The only call that posts to GitHub: from the preview's *Post review* button. */
+export function usePostReview(itemId: string) {
+  const refresh = useRefreshItem(itemId)
+  return useMutation({
+    mutationFn: (input: SubmissionInput & { head_sha: string; checked_ids: string[] }) =>
+      unwrap(
+        api().POST('/api/v1/reviews/{item_id}/submission', {
+          params: { path: { item_id: itemId } },
+          body: input,
+        }),
+      ),
     onSuccess: refresh,
   })
 }

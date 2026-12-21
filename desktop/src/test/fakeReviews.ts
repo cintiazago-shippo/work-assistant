@@ -174,6 +174,10 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     drafts_by: {} as Record<string, Draft[]>,
     diff: diff(),
     seq: 0,
+    /** Draft ids the preview flags as on a changed line (S5.5). */
+    flagged: [] as string[],
+    /** Set to make *Post review* fail with this message. */
+    refuse: null as string | null,
   }
   const queue = (): Queue => ({
     items: state.items,
@@ -255,6 +259,49 @@ export function fakeReviews(items: ReviewItem[], drafts: ReviewItem[] = []) {
     if (path === '/api/v1/reviews/queue:refresh') {
       state.synced_at = new Date().toISOString()
       return json(queue())
+    }
+    const submission = /\/api\/v1\/reviews\/([^/:]+)\/submission(:preview)?$/.exec(path)
+    if (submission) {
+      const [, rid = '', isPreview] = submission
+      const b = body as {
+        event: string
+        body: string
+        draft_ids: string[]
+        head_sha?: string
+        checked_ids?: string[]
+      }
+      const list = state.drafts_by[rid] ?? []
+      const ticked = list.filter((d) => b.draft_ids.includes(d.id))
+      if (isPreview) {
+        return json({
+          login: 'cintia',
+          head_sha: state.diff.head_sha,
+          event: b.event,
+          body: b.body.trim(),
+          comments: ticked.map((d) => ({
+            draft_id: d.id,
+            file: d.file,
+            line: d.line,
+            side: d.side,
+            body: d.body,
+            flagged: state.flagged.includes(d.id),
+            reason: state.flagged.includes(d.id) ? 'the line changed since you wrote this' : null,
+          })),
+          kept: list.length - ticked.length,
+        })
+      }
+      if (state.refuse) {
+        const problem = { type: 'about:blank', title: 'Conflict', status: 409, code: 'POST_FAILED' }
+        return json({ ...problem, detail: state.refuse }, 409)
+      }
+      state.drafts_by[rid] = list.filter((d) => !b.draft_ids.includes(d.id))
+      state.items = state.items.filter((i) => i.id !== rid)
+      return json({
+        url: 'https://github.com/goshippo/webhooks/pull/418#pullrequestreview-1',
+        posted: ticked.length,
+        kept: list.length - ticked.length,
+        failed: [],
+      })
     }
     const diffMatch = /\/api\/v1\/reviews\/([^/:]+)\/diff$/.exec(path)
     if (diffMatch) return json(state.diff)

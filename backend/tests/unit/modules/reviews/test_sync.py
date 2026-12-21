@@ -142,6 +142,9 @@ class Source:
     async def details(self, pr: PrRef) -> FoundPr | None:
         return self.prs.get(pr)
 
+    async def login(self) -> str:
+        return "cintia"
+
     async def for_review(self, pr: PrRef) -> PrForReview:
         raise NotImplementedError  # the AI review has its own tests
 

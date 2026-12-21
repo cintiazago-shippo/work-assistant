@@ -46,7 +46,7 @@ preview (M5)".
   review with inline comments, through `gh api` (the GitHub MCP stays read-only, as in Tasks).
   No automatic posting, no "post all" from anywhere else. If the PR moved since I wrote a
   comment, comments on lines that changed are flagged and posting asks me to check them first.
-  Recorded as `Reviews.ReviewSubmitted` and in the activity log. → new **SEC-NFR-15**, the
+  Recorded as `Reviews.ReviewSubmitted` and in the activity log. → new **SEC-NFR-16** (15 was taken by S3.4b), the
   GitHub-write rule, like the Jira one.
 - **P5 — The workspace** (REV-FR-04): a page per PR: files tree (with finding counts) | diff
   (unified, hunks expand) with findings inline | right panel: AI summary and risk, draft
@@ -66,7 +66,7 @@ preview (M5)".
 | S5.2 | **Queue page + dashboard**: Reviews (⌘5) list with score reasons, snooze, reorder, Refresh, drafts group; the dashboard widget, Waiting for you, *Review next PR* | REV-FR-01, 02, DSH-FR-02, 03 | The queue shows my requests and the dashboard counts them |
 | S5.3 | **AI review**: `pr-reviewer` profile (Opus, $2, structured output), read-only worktree of the PR head (or diff only), findings stored per head commit, live log in the right panel, *Run again* | REV-FR-03 | *AI review* on a PR gives a summary, risk and findings by file and line |
 | S5.4 | **Review workspace**: files tree, diff viewer with inline findings, accept / edit / dismiss, my own line comments, draft comments panel, keyboard | REV-FR-04 | I turn findings into draft comments in the diff |
-| S5.5 | **Submit**: Comment / Approve / Request changes with the ticked drafts, the post preview, `gh api` review with inline comments, moved-line check, status and `Reviews.ReviewSubmitted`, activity; SEC-NFR-15 | REV-FR-05 | Exactly the comments I ticked are posted, only on my click |
+| S5.5 | **Submit**: Comment / Approve / Request changes with the ticked drafts, the post preview, `gh api` review with inline comments, moved-line check, status and `Reviews.ReviewSubmitted`, activity; SEC-NFR-16 | REV-FR-05 | Exactly the comments I ticked are posted, only on my click |
 | — | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m5`) |
 
 P1 items (checkout to run tests, My PRs tab, per-repo checklists) and P2 stats stay out of M5.
@@ -83,7 +83,7 @@ above didn't fix, shown in the design:
 
 ## Specs to update along the way
 F4 (decisions, API, as-built screenshots per slice), 03 (ReviewRequest fields, DraftComment,
-events), 04 (`pr-reviewer` profile and its tools), 07 (SEC-NFR-15), 08 (Reviews keys),
+events), 04 (`pr-reviewer` profile and its tools), 07 (SEC-NFR-16), 08 (Reviews keys),
 F1 (widget, Waiting for you, quick action), backend and desktop READMEs at the close.
 
 ## Decisions not in the spec

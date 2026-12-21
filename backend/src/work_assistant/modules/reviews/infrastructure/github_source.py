@@ -104,6 +104,9 @@ class FacadeReviewSource:
             ),
         )
 
+    async def login(self) -> str:
+        return (await _guard(self._github.whoami)).login
+
     async def _my_teams(self) -> frozenset[str] | None:
         """``org/slug`` in lower case; None when the token can't read them (no read:org):
         then every requested team is shown."""

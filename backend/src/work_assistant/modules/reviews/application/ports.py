@@ -133,6 +133,36 @@ class ReviewSource(Protocol):
         ``SourceUnavailable`` or ``NotFound``."""
         ...
 
+    async def login(self) -> str:
+        """Who gh is logged in as (who a review is posted as). Raises ``SourceUnavailable``."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class LineComment:
+    file: str
+    line: int
+    side: str
+    body: str
+
+
+class ReviewPostFailed(Exception):
+    """GitHub refused or couldn't be reached; the message says why."""
+
+
+class ReviewWriter(Protocol):
+    """Posts my review on GitHub (S5.5, SEC-NFR-16): only from *Post review* in the preview."""
+
+    async def submit(
+        self, pr: PrRef, *, commit_id: str, event: str, body: str, comments: list[LineComment]
+    ) -> str:
+        """The review's URL. Raises ``ReviewPostFailed``."""
+        ...
+
+    async def file_comment(self, pr: PrRef, *, commit_id: str, file: str, body: str) -> None:
+        """Raises ``ReviewPostFailed``."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class Checkout:

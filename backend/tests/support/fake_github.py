@@ -51,6 +51,10 @@ class FakeGitHubState:
     queries: list[str] = field(default_factory=list)
     #: ``/user/teams`` (S5.1), as ``org/slug``; None answers 403 (a token without read:org).
     teams: list[str] | None = field(default_factory=lambda: ["goshippo/payments"])
+    #: What was posted (S5.5): ``{"kind": "review" | "file_comment", "number", "body": <the
+    #: request's JSON>}``; ``GET /_test/posted`` answers it. A PR with ``refuse_review``
+    #: answers 422 with that message.
+    posted: list[dict[str, Any]] = field(default_factory=list)
 
 
 def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per endpoint
@@ -288,6 +292,31 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
         state.pulls[number] = {**state.pulls.get(number, {}), **(await request.json())}
         return JSONResponse(pull(number))
 
+    async def post_review(request: Request) -> Response:
+        number = int(request.path_params["number"])
+        body = await request.json()
+        refused = state.pulls.get(number, {}).get("refuse_review")
+        if refused or body.get("event") not in ("COMMENT", "APPROVE", "REQUEST_CHANGES"):
+            return JSONResponse({"message": refused or "bad event"}, status_code=422)
+        state.posted.append({"kind": "review", "number": number, "body": body})
+        owner, repo = request.path_params["owner"], request.path_params["repo"]
+        return JSONResponse({
+            "id": len(state.posted),
+            "html_url": f"https://github.com/{owner}/{repo}/pull/{number}"
+            f"#pullrequestreview-{len(state.posted)}",
+        })  # fmt: skip
+
+    async def post_file_comment(request: Request) -> Response:
+        number = int(request.path_params["number"])
+        body = await request.json()
+        if body.get("subject_type") != "file":
+            return JSONResponse({"message": "only file comments here"}, status_code=422)
+        state.posted.append({"kind": "file_comment", "number": number, "body": body})
+        return JSONResponse({"id": len(state.posted)}, status_code=201)
+
+    async def get_posted(request: Request) -> Response:
+        return JSONResponse(state.posted)
+
     class RequireToken(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next: Any) -> Response:
             if request.url.path.startswith("/mcp"):
@@ -298,6 +327,13 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
                 return JSONResponse({"message": "Bad credentials"}, status_code=401)
             return await call_next(request)  # type: ignore[no-any-return]
 
+    app.router.routes.append(
+        Route("/repos/{owner}/{repo}/pulls/{number}/reviews", post_review, methods=["POST"])
+    )
+    app.router.routes.append(
+        Route("/repos/{owner}/{repo}/pulls/{number}/comments", post_file_comment, methods=["POST"])
+    )
+    app.router.routes.append(Route("/_test/posted", get_posted))
     app.router.routes.append(Route("/user", user))
     app.router.routes.append(Route("/user/teams", my_teams))
     app.router.routes.append(Route("/repos/{owner}/{repo}/pulls", pulls_on_base))

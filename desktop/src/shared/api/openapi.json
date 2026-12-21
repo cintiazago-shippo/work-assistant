@@ -5127,6 +5127,18 @@
             ],
             "title": "Line"
           },
+          "line_text": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Text"
+          },
           "side": {
             "default": "new",
             "enum": ["new", "old"],
@@ -5562,6 +5574,74 @@
         "title": "PlannedTodoResponse",
         "type": "object"
       },
+      "PostRequest": {
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Body",
+            "type": "string"
+          },
+          "checked_ids": {
+            "description": "Flagged comments I checked",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Checked Ids",
+            "type": "array"
+          },
+          "draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Draft Ids",
+            "type": "array"
+          },
+          "event": {
+            "enum": ["COMMENT", "APPROVE", "REQUEST_CHANGES"],
+            "title": "Event",
+            "type": "string"
+          },
+          "head_sha": {
+            "description": "The preview's head commit",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Head Sha",
+            "type": "string"
+          }
+        },
+        "required": ["event", "head_sha"],
+        "title": "PostRequest",
+        "type": "object"
+      },
+      "PostedResponse": {
+        "properties": {
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "posted": {
+            "title": "Posted",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["url", "posted", "kept", "failed"],
+        "title": "PostedResponse",
+        "type": "object"
+      },
       "PrState": {
         "enum": ["open", "merged", "closed"],
         "title": "PrState",
@@ -5607,6 +5687,89 @@
         },
         "required": ["state", "ci", "review", "base", "synced_at", "merged_at"],
         "title": "PrSyncResponse",
+        "type": "object"
+      },
+      "PreviewCommentResponse": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "boolean"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": ["draft_id", "file", "line", "side", "body", "flagged", "reason"],
+        "title": "PreviewCommentResponse",
+        "type": "object"
+      },
+      "PreviewResponse": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewCommentResponse"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "login": {
+            "title": "Login",
+            "type": "string"
+          }
+        },
+        "required": ["login", "head_sha", "event", "body", "comments", "kept"],
+        "title": "PreviewResponse",
         "type": "object"
       },
       "Priority": {
@@ -7182,6 +7345,32 @@
         "enum": ["not_started", "queued", "running", "waiting", "done", "failed", "cancelled"],
         "title": "StepStatus",
         "type": "string"
+      },
+      "SubmissionRequest": {
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Body",
+            "type": "string"
+          },
+          "draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Draft Ids",
+            "type": "array"
+          },
+          "event": {
+            "enum": ["COMMENT", "APPROVE", "REQUEST_CHANGES"],
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": ["event"],
+        "title": "SubmissionRequest",
+        "type": "object"
       },
       "SuggestionActionResponse": {
         "properties": {
@@ -12852,6 +13041,118 @@
           }
         },
         "summary": "Patch Draft",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/submission": {
+      "post": {
+        "description": "Post my review on GitHub (REV-FR-05, SEC-NFR-16): only from the preview's *Post\nreview* click, with its head commit and the flagged comments I checked.",
+        "operationId": "postReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Submission",
+        "tags": ["reviews"]
+      }
+    },
+    "/api/v1/reviews/{item_id}/submission:preview": {
+      "post": {
+        "description": "Exactly what *Post review* would post, with comments on changed lines flagged.\nPosts nothing.",
+        "operationId": "previewReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Post Preview",
         "tags": ["reviews"]
       }
     },

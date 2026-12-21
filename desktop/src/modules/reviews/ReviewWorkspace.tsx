@@ -27,13 +27,16 @@ import {
   useDiscardDraft,
   useDrafts,
   useEditDraft,
+  type Preview,
   useFindingAction,
+  usePreviewReview,
   useQueue,
   useSnoozed,
   useStartAiReview,
   useWriteDraft,
 } from './api'
 import { requestedFrom, size } from './format'
+import { blocked, PostPreview, SubmitBox, type SubmitState, toInput } from './SubmitReview'
 
 /** Files with more changed lines start collapsed (S5.4). */
 export const COLLAPSE_LINES = 1500
@@ -106,6 +109,9 @@ function Workspace({ item }: { item: ReviewItem }) {
   const [focusDraft, setFocusDraft] = useState<string | null>(null)
   const [selected, setSelected] = useState(0)
   const [fileAt, setFileAt] = useState(0)
+  const [submit, setSubmit] = useState<SubmitState>({ event: 'COMMENT', body: '', ticked: [] })
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const previewing = usePreviewReview(item.id)
 
   const files = useMemo(() => diff.data?.files ?? [], [diff.data])
   const review = ai.data?.state === 'done' ? ai.data : null
@@ -124,6 +130,16 @@ function Workspace({ item }: { item: ReviewItem }) {
   }, [review, files])
   const current = open[Math.min(selected, Math.max(open.length - 1, 0))]
 
+  const draftList = drafts.data?.items ?? []
+  const openPreview = () => {
+    if (blocked(submit) || previewing.isPending) return
+    previewing.mutate(toInput(submit, draftList), { onSuccess: setPreview })
+  }
+  const showDraft = (id: string) =>
+    document
+      .getElementById(`draft-${id}`)
+      ?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+
   const accept = (f: Finding, thenEdit = false) =>
     act.mutate(
       { findingId: f.id, action: 'accept' },
@@ -135,6 +151,12 @@ function Workspace({ item }: { item: ReviewItem }) {
   useEffect(() => {
     keys.current = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
+      if (target?.closest('[role="dialog"]')) return
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault()
+        openPreview() // never posts: the preview's button does
+        return
+      }
       if (target?.closest('input, textarea, [contenteditable="true"], [role="menu"]')) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const scrollTo = (id: string) =>
@@ -172,7 +194,7 @@ function Workspace({ item }: { item: ReviewItem }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  const allDrafts = drafts.data?.items ?? []
+  const allDrafts = draftList
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-4 py-2.5 dark:border-zinc-800">
@@ -275,13 +297,39 @@ function Workspace({ item }: { item: ReviewItem }) {
           description={diff.data?.body ?? null}
           ai={ai.data ?? null}
           drafts={allDrafts}
-          onShowDraft={(id) =>
-            document
-              .getElementById(`draft-${id}`)
-              ?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+          onShowDraft={showDraft}
+          submit={submit}
+          onSubmitChange={setSubmit}
+          onPreview={openPreview}
+          previewing={previewing.isPending}
+          previewError={
+            previewing.isError
+              ? previewing.error instanceof Error
+                ? previewing.error.message
+                : String(previewing.error)
+              : null
           }
         />
       </DetailsPanel>
+      {preview && (
+        <PostPreview
+          item={item}
+          preview={preview}
+          onClose={() => setPreview(null)}
+          onShow={(id) => {
+            setPreview(null)
+            window.setTimeout(() => showDraft(id), 0)
+          }}
+          onRemove={(id) => {
+            setSubmit({ ...submit, ticked: submit.ticked.filter((t) => t !== id) })
+            setPreview({
+              ...preview,
+              comments: preview.comments.filter((c) => c.draft_id !== id),
+              kept: preview.kept + 1,
+            })
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -478,6 +526,7 @@ function HunkRows({
                       autoFocus
                       onClose={() => onCompose(null)}
                       onCreated={(id) => onCompose({ ...anchor, draftId: id })}
+                      lineText={l.text}
                     />
                   )}
                 </td>
@@ -593,6 +642,7 @@ function DraftEditor({
   autoFocus = false,
   onClose,
   onCreated,
+  lineText,
 }: {
   item: ReviewItem
   draft?: Draft
@@ -600,6 +650,8 @@ function DraftEditor({
   autoFocus?: boolean
   onClose?: () => void
   onCreated?: (id: string) => void
+  /** The line's text as shown, kept with the draft (S5.5's moved-line check). */
+  lineText?: string
 }) {
   const write = useWriteDraft(item.id)
   const edit = useEditDraft(item.id)
@@ -633,7 +685,13 @@ function DraftEditor({
     } else if (anchor) {
       creating.current = true
       write.mutate(
-        { file: anchor.file, line: anchor.line, side: anchor.side, body },
+        {
+          file: anchor.file,
+          line: anchor.line,
+          side: anchor.side,
+          body,
+          line_text: anchor.line === null ? null : (lineText ?? null),
+        },
         {
           onSuccess: (created) => {
             creating.current = false
@@ -717,12 +775,22 @@ function SidePanel({
   ai,
   drafts,
   onShowDraft,
+  submit,
+  onSubmitChange,
+  onPreview,
+  previewing,
+  previewError,
 }: {
   item: ReviewItem
   description: string | null
   ai: AiReview | null
   drafts: Draft[]
   onShowDraft: (id: string) => void
+  submit: SubmitState
+  onSubmitChange: (s: SubmitState) => void
+  onPreview: () => void
+  previewing: boolean
+  previewError: string | null
 }) {
   const start = useStartAiReview()
   const discard = useDiscardDraft(item.id)
@@ -782,30 +850,58 @@ function SidePanel({
         )}
         <ul className="space-y-1.5">
           {drafts.map((d) => (
-            <li key={d.id} className="rounded-lg border border-zinc-200 p-2 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => onShowDraft(d.id)}
-                className="block w-full text-left"
-              >
-                <span className="block font-mono text-[11px] text-zinc-500">
-                  {d.file}
-                  {d.line !== null && `:${d.line}`}
-                </span>
-                <span className="line-clamp-3">{d.body}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => discard.mutate(d.id)}
-                className="mt-1 text-xs text-zinc-500 hover:underline"
-              >
-                Discard
-              </button>
+            <li
+              key={d.id}
+              className="flex gap-2 rounded-lg border border-zinc-200 p-2 dark:border-zinc-800"
+            >
+              <input
+                type="checkbox"
+                aria-label={`Post: ${d.body}`}
+                checked={submit.ticked.includes(d.id)}
+                onChange={(e) =>
+                  onSubmitChange({
+                    ...submit,
+                    ticked: e.target.checked
+                      ? [...submit.ticked, d.id]
+                      : submit.ticked.filter((t) => t !== d.id),
+                  })
+                }
+                className="mt-0.5 size-4 shrink-0 accent-indigo-600"
+              />
+              <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => onShowDraft(d.id)}
+                  className="block w-full text-left"
+                >
+                  <span className="block font-mono text-[11px] text-zinc-500">
+                    {d.file}
+                    {d.line !== null && `:${d.line}`}
+                  </span>
+                  <span className="line-clamp-3">{d.body}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => discard.mutate(d.id)}
+                  className="mt-1 text-xs text-zinc-500 hover:underline"
+                >
+                  Discard
+                </button>
+              </div>
             </li>
           ))}
         </ul>
-        <p className="text-xs text-zinc-500">Nothing is posted to GitHub yet.</p>
+        {drafts.length > 0 && (
+          <p className="text-xs text-zinc-500">Tick the comments to post; the rest stay drafts.</p>
+        )}
       </section>
+      <SubmitBox
+        state={submit}
+        onChange={onSubmitChange}
+        onPreview={onPreview}
+        previewing={previewing}
+        error={previewError}
+      />
     </div>
   )
 }
