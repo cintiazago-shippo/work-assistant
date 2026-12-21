@@ -181,7 +181,7 @@ def build_app(state: FakeGitHubState) -> Any:  # noqa: PLR0915 - one route per e
         return JSONResponse(
             {
                 "number": number,
-                "title": f"PR {number}",
+                "title": p.get("title", f"PR {number}"),
                 "state": "closed" if merged else p["state"],
                 "merged_at": p.get("merged_at", "2026-12-16T12:00:00Z") if merged else None,
                 "created_at": p.get("created_at", "2026-12-14T12:00:00Z"),

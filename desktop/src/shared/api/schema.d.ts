@@ -1309,6 +1309,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/reviews/{item_id}:unmove': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Unmove
+     * @description Back to score order.
+     */
+    post: operations['unmoveReview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/reviews/{item_id}:unsnooze': {
     parameters: {
       query?: never
@@ -4325,7 +4345,8 @@ export interface components {
     }
     /**
      * SnoozeRequest
-     * @description Until a time, or until new commits are pushed (one of the two).
+     * @description Until a time, until tomorrow (the next ``WA_DAY_STARTS_AT``) or until new commits are
+     *     pushed: one of the three.
      */
     SnoozeRequest: {
       /** Until */
@@ -4335,6 +4356,11 @@ export interface components {
        * @default false
        */
       until_new_commits: boolean
+      /**
+       * Until Tomorrow
+       * @default false
+       */
+      until_tomorrow: boolean
     }
     /** SnoozeResponse */
     SnoozeResponse: {
@@ -7636,6 +7662,38 @@ export interface operations {
         'application/json': components['schemas']['SnoozeRequest']
       }
     }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['QueueResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  unmoveReview: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
     responses: {
       /** @description Successful Response */
       200: {

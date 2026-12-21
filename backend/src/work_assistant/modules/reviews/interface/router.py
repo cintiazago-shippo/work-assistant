@@ -101,9 +101,11 @@ class SnoozedResponse(BaseModel):
 
 
 class SnoozeRequest(BaseModel):
-    """Until a time, or until new commits are pushed (one of the two)."""
+    """Until a time, until tomorrow (the next ``WA_DAY_STARTS_AT``) or until new commits are
+    pushed: one of the three."""
 
     until: AwareDatetime | None = None
+    until_tomorrow: bool = False
     until_new_commits: bool = False
 
 
@@ -137,12 +139,22 @@ def build_router(
 
     @router.post("/{item_id}:snooze", response_model=QueueResponse, operation_id="snoozeReview")
     async def post_snooze(item_id: str, body: SnoozeRequest) -> QueueResponse:
-        cmd = Snooze(item_id, until=body.until, until_new_commits=body.until_new_commits)
+        cmd = Snooze(
+            item_id,
+            until=body.until,
+            until_tomorrow=body.until_tomorrow,
+            until_new_commits=body.until_new_commits,
+        )
         return QueueResponse.of(await actions.snooze(cmd))
 
     @router.post("/{item_id}:unsnooze", response_model=QueueResponse, operation_id="unsnoozeReview")
     async def post_unsnooze(item_id: str) -> QueueResponse:
         return QueueResponse.of(await actions.unsnooze(item_id))
+
+    @router.post("/{item_id}:unmove", response_model=QueueResponse, operation_id="unmoveReview")
+    async def post_unmove(item_id: str) -> QueueResponse:
+        """Back to score order."""
+        return QueueResponse.of(await actions.unmove(item_id))
 
     @router.post("/{item_id}:move", response_model=QueueResponse, operation_id="moveReview")
     async def post_move(item_id: str, body: MoveRequest) -> QueueResponse:

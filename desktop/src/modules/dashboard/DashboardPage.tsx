@@ -14,6 +14,10 @@ export function greeting(now: Date = new Date()): string {
 }
 
 function QuickActionButton({ action }: { action: QuickAction }) {
+  if (action.component) {
+    const Own = action.component
+    return <Own />
+  }
   const Icon = action.icon
   const content = (
     <>

@@ -1031,6 +1031,92 @@ try {
     await saved.getByRole('button', { name: 'Dismiss' }).click()
   }
 
+  // Reviews (S5.2): a review request to me and one to my team → ⌘5 → score order → snooze one
+  // until tomorrow → it leaves → unsnooze → the dashboard widget and Waiting for you.
+  if (fakeGitHubUrl) {
+    const seed = (path, body) =>
+      fetch(`${fakeGitHubUrl}/_test/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const asked = (number, title) => ({
+      repository_url: 'https://api.github.com/repos/goshippo/webhooks',
+      number,
+      title,
+      user: { login: 'ana', type: 'User' },
+      html_url: `https://github.com/goshippo/webhooks/pull/${number}`,
+      updated_at: new Date().toISOString(),
+      draft: false,
+    })
+    const hoursAgo = (h) => new Date(Date.now() - h * 3600_000).toISOString()
+    await seed('search/review', [
+      asked(701, 'Webhook signature v2'),
+      asked(702, 'Refunds: idempotency key'),
+    ])
+    await seed('pulls/701', {
+      draft: false,
+      author: 'ana',
+      title: 'Webhook signature v2',
+      additions: 412,
+      deletions: 88,
+      requested_at: hoursAgo(3),
+    })
+    await seed('pulls/702', {
+      draft: false,
+      author: 'lia',
+      title: 'Refunds: idempotency key',
+      requested: [],
+      teams: ['payments'],
+      labels: ['urgent'],
+      additions: 90,
+      deletions: 4,
+      requested_at: hoursAgo(2),
+    })
+    await window.keyboard.press(`${modifier}+5`)
+    await window.getByRole('button', { name: 'Refresh' }).click()
+    const reviewTable = window.getByRole('table', { name: 'Waiting on your review' })
+    const refunds = reviewTable.getByRole('row', { name: 'Refunds: idempotency key' })
+    await refunds.waitFor({ timeout: 30_000 })
+    const reviewRows = await reviewTable
+      .getByRole('row')
+      .evaluateAll((rows) => rows.slice(1).map((r) => r.getAttribute('aria-label')))
+    check(
+      reviewRows.join(' | ') === 'Refunds: idempotency key | Webhook signature v2' &&
+        (await refunds.textContent()).includes('@goshippo/payments') &&
+        (await refunds.textContent()).includes('urgent'),
+      'Reviews lists my review requests in score order, a team request named by its team',
+    )
+    await screenshot(window, 'reviews-queue.png')
+    await window.getByRole('button', { name: 'Snooze Webhook signature v2' }).click()
+    await window.getByRole('menuitem', { name: 'Until tomorrow' }).click()
+    await window.getByRole('button', { name: 'Snoozed · 1' }).waitFor({ timeout: 10_000 })
+    check(
+      (await reviewTable.getByRole('row', { name: 'Webhook signature v2' }).count()) === 0,
+      'Reviews snoozes a PR until tomorrow',
+    )
+    await window.getByRole('button', { name: 'Snoozed · 1' }).click()
+    await window
+      .getByRole('list', { name: 'Snoozed reviews' })
+      .getByRole('button', { name: 'Unsnooze' })
+      .click()
+    await reviewTable
+      .getByRole('row', { name: 'Webhook signature v2' })
+      .waitFor({ timeout: 10_000 })
+    await window.keyboard.press(`${modifier}+1`)
+    const reviewWidget = window.getByRole('list', { name: 'Review queue' })
+    await reviewWidget.waitFor({ timeout: 10_000 })
+    const waitingReview = window
+      .getByRole('list', { name: 'Waiting for you' })
+      .getByRole('link', { name: /Review · Refunds: idempotency key/ })
+    await waitingReview.waitFor({ timeout: 10_000 })
+    check(
+      (await reviewWidget.textContent()).includes('Webhook signature v2') &&
+        (await window.getByRole('button', { name: 'Review next PR' }).isEnabled()),
+      'The dashboard shows the review queue, the requests waiting for me and Review next PR',
+    )
+  }
+
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
   await window.keyboard.press(`${modifier}+2`)
   const keepTodo = `Move me ${Date.now()}`

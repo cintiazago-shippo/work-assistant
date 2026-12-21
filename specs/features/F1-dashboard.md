@@ -28,7 +28,7 @@ away.
 |----|---|-------------|
 | DSH-FR-01 | P0 | Show widgets contributed by modules (`WidgetProvider`) in a responsive grid. |
 | DSH-FR-02 | P0 | "Waiting for you" aggregates: pending agent approvals, review requests assigned to me, agent runs finished and not yet reviewed. Count also shown in status bar & tray. |
-| DSH-FR-03 | P0 | Quick actions bar: New todo, New task (from Jira key), New investigation, Review next PR, New study subject, End day. Each has a shortcut. |
+| DSH-FR-03 | P0 | Quick actions bar: New todo, New task (from Jira key), New investigation, Review next PR, New study subject, End day. Each has a shortcut, except *Review next PR* (S5.2-D1: a button only). |
 | DSH-FR-04 | P0 | Widgets update live via SSE events (no manual refresh). |
 | DSH-FR-05 | P1 | User can reorder, hide/show and resize widgets; layout persisted. |
 | DSH-FR-06 | P1 | "Most used" ranking: the app tracks navigation/actions (locally) and promotes the user's top 5 items/actions into a "Pinned & frequent" strip. Users can pin manually. |
@@ -71,6 +71,10 @@ away.
   working), linking to the task. "Nothing is waiting for you" shows only when no approval
   and no module item is listed. Active tasks uses the task's line ("Planning · Plan ready:
   approve").
+
+- M5 (S5.2): **Review queue** widget (order 30, top 5 by score) and *Review next PR* (no
+  shortcut; disabled when nothing waits). **Waiting for you** gains the top 3 review requests
+  and "+N more reviews". See F4 "Reviews page and dashboard".
 
 ## Start of day (DSH-FR-07, S4.4, docs/plans/M4-S4.4-start-of-day.md)
 - **When** (M4-D2, D11): a dialog over whatever page is open, on launch and the first time the

@@ -75,4 +75,6 @@ export interface QuickAction {
   order: number
   to?: string
   run?: () => void
+  /** Renders its own button instead (it can read data, e.g. to disable itself; S5.2). */
+  component?: ComponentType
 }

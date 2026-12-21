@@ -5,7 +5,7 @@ Snoozed ones are set aside; drafts are listed after the others; within each list
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from work_assistant.modules.reviews.domain.review_request import ReviewRequest
@@ -55,3 +55,12 @@ def key_between(above: float | None, below: float | None) -> float:
     if above is not None:
         return above - 1
     return 0.0
+
+
+def next_day_start(now: datetime, starts_at: time, tz: ZoneInfo) -> datetime:
+    """When the next work day starts (``WA_DAY_STARTS_AT``): snooze "until tomorrow".
+    Before today's start (say 02:00 with days starting 04:00) that is today's start."""
+    local = now.astimezone(tz)
+    today = datetime.combine(local.date(), starts_at, tzinfo=tz)
+    start = today if local < today else today + timedelta(days=1)
+    return datetime.combine(start.date(), starts_at, tzinfo=tz)

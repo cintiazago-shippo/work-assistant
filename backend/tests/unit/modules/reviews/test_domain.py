@@ -1,11 +1,11 @@
 """S5.1 domain: the review request, its score and the queue order (REV-FR-01, 02)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from work_assistant.modules.reviews.domain.queue import key_between, order
+from work_assistant.modules.reviews.domain.queue import key_between, next_day_start, order
 from work_assistant.modules.reviews.domain.review_request import (
     Ci,
     PrFacts,
@@ -195,3 +195,14 @@ def test_key_between() -> None:
     assert key_between(None, 6.0) == 7.0
     assert key_between(10.0, None) == 9.0
     assert key_between(None, None) == 0.0
+
+
+def test_next_day_start() -> None:
+    four = time(4, 0)
+    afternoon = datetime(2026, 12, 18, 15, 0, tzinfo=SP)
+    assert next_day_start(afternoon, four, SP) == datetime(2026, 12, 19, 4, 0, tzinfo=SP)
+    small_hours = datetime(2026, 12, 19, 2, 0, tzinfo=SP)  # still Friday's work day
+    assert next_day_start(small_hours, four, SP) == datetime(2026, 12, 19, 4, 0, tzinfo=SP)
+    ny = ZoneInfo("America/New_York")
+    before_dst = datetime(2027, 3, 13, 20, 0, tzinfo=ny)
+    assert next_day_start(before_dst, four, ny) == datetime(2027, 3, 14, 4, 0, tzinfo=ny)

@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time
 from typing import Literal
 
 import structlog
@@ -14,7 +14,13 @@ from work_assistant.modules.reviews.application.ports import (
     ReviewsUnitOfWork,
     SourceUnavailable,
 )
-from work_assistant.modules.reviews.domain.queue import Queue, QueueItem, key_between, order
+from work_assistant.modules.reviews.domain.queue import (
+    Queue,
+    QueueItem,
+    key_between,
+    next_day_start,
+    order,
+)
 from work_assistant.modules.reviews.domain.review_request import (
     PrRef,
     ReviewRequest,
@@ -254,8 +260,11 @@ class RefreshHandler:
 
 @dataclass(frozen=True, slots=True)
 class Snooze:
+    """One of: until a time, until tomorrow (the next work day's start), until new commits."""
+
     id: str
     until: datetime | None = None
+    until_tomorrow: bool = False
     until_new_commits: bool = False
 
 
@@ -275,21 +284,28 @@ class ActionsHandler:
         uow: Callable[[], ReviewsUnitOfWork],
         clock: Clock,
         queue: GetQueueHandler,
+        day_starts_at: time,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._queue = queue
+        self._day_starts_at = day_starts_at
 
     async def snooze(self, cmd: Snooze) -> QueueView:
-        if (cmd.until is None) == (not cmd.until_new_commits):
-            raise InvariantViolation("snooze until a time or until new commits, not both")
+        if [cmd.until is not None, cmd.until_tomorrow, cmd.until_new_commits].count(True) != 1:
+            raise InvariantViolation(
+                "snooze until a time, until tomorrow or until new commits: one of them"
+            )
         now = self._clock.now()
         async with self._uow() as uow:
             item = await uow.reviews.get(ReviewRequestId.parse(cmd.id))
-            if cmd.until is not None:
-                item.snooze_until(cmd.until, at=now)
-            else:
+            if cmd.until_new_commits:
                 item.snooze_until_new_commits(at=now)
+            else:
+                until = cmd.until or next_day_start(
+                    now, self._day_starts_at, self._clock.user_timezone()
+                )
+                item.snooze_until(until, at=now)
             await uow.reviews.save(item)
             await uow.commit()
         return await self._queue()
@@ -298,6 +314,14 @@ class ActionsHandler:
         async with self._uow() as uow:
             item = await uow.reviews.get(ReviewRequestId.parse(item_id))
             item.unsnooze(at=self._clock.now())
+            await uow.reviews.save(item)
+            await uow.commit()
+        return await self._queue()
+
+    async def unmove(self, item_id: str) -> QueueView:
+        async with self._uow() as uow:
+            item = await uow.reviews.get(ReviewRequestId.parse(item_id))
+            item.unmove(at=self._clock.now())
             await uow.reviews.save(item)
             await uow.commit()
         return await self._queue()
