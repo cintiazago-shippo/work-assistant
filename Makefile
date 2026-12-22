@@ -161,9 +161,15 @@ backend-binary: ## Freeze the backend into backend/dist/work-assistant-server (P
 		--distpath ../dist --workpath ../build work-assistant-server.spec
 package: check-node backend-binary ## Build the desktop app for this machine (macOS: a .dmg in desktop/release/)
 	cd $(DESKTOP) && npm run build && npx electron-builder --publish never
+# Known vulnerabilities with no fix yet, each with why and when to remove (specs/07 SEC-NFR-09).
+# CVE-2026-137940: Pillow ImageMath integer overflow (medium, local); Pillow only comes in
+# through python-pptx and the app never uses ImageMath; remove once Pillow ships a fix.
+AUDIT_IGNORE := --ignore-vuln CVE-2026-137940
+
 audit: ## Check backend and desktop dependencies for known vulnerabilities
 	cd $(BACKEND) && uv export -q --no-dev --no-emit-project --format requirements-txt > ../build-requirements.txt \
-		&& uv run pip-audit -r ../build-requirements.txt --disable-pip --progress-spinner off; \
+		&& uv run pip-audit -r ../build-requirements.txt --disable-pip --progress-spinner off \
+			$(AUDIT_IGNORE); \
 		status=$$?; rm -f ../build-requirements.txt; exit $$status
 	cd $(DESKTOP) && npm audit --omit=dev --audit-level=high
 

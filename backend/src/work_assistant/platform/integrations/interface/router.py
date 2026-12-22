@@ -205,6 +205,7 @@ class IncidentSourceResponse(BaseModel):
     url: str
     note: str
     needs_client: bool = Field(description="Slack: your app's client ID and secret are needed")
+    auth: Literal["oauth", "api_key"] = Field(description="Signs in, or uses an API key")
     tools: list[IncidentToolResponse] = Field(description="The tools Incidents calls")
     server: McpServerResponse | None
     redirect_uri: str | None = Field(description="Slack: the redirect URL to add to the app")
@@ -217,6 +218,7 @@ class IncidentSourceResponse(BaseModel):
             url=view.url,
             note=view.note,
             needs_client=view.needs_client,
+            auth="api_key" if view.auth == "api_key" else "oauth",
             tools=[IncidentToolResponse(name=n, available=a) for n, a in view.tools],
             server=McpServerResponse.of(view.server) if view.server else None,
             redirect_uri=view.redirect_uri,
@@ -226,6 +228,9 @@ class IncidentSourceResponse(BaseModel):
 class ConnectIncidentSourceRequest(BaseModel):
     client_id: str | None = Field(default=None, max_length=200)
     client_secret: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(
+        default=None, max_length=500, description="incident.io: kept in the Keychain (S6.2b)"
+    )
 
 
 class SignInResponse(BaseModel):
@@ -435,10 +440,14 @@ def build_router(
         system: Literal["newrelic", "incidentio", "slack"], body: ConnectIncidentSourceRequest
     ) -> IncidentSourceResponse:
         """Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.
-        Slack takes your app's client ID and secret (the secret goes to the Keychain)."""
+        Slack takes your app's client ID and secret, incident.io an API key; secrets go to
+        the Keychain."""
         return IncidentSourceResponse.of(
             await incident_sources.connect(
-                system, client_id=body.client_id, client_secret=body.client_secret
+                system,
+                client_id=body.client_id,
+                client_secret=body.client_secret,
+                api_key=body.api_key,
             )
         )
 

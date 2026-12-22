@@ -344,7 +344,8 @@ user can import existing config.
 - **Incident sources (S6.2)**: New Relic (`https://mcp.newrelic.com/mcp/`), incident.io
   (`https://mcp.incident.io/mcp`) and Slack (`https://mcp.slack.com/mcp`) — settings
   `newrelic_mcp_url`, `incidentio_mcp_url`, `slack_mcp_url`. *Connect* adds the server
-  (`newrelic`, `incident-io`, `slack`: OAuth, read-only) or adopts one at that exact URL or on
+  (`newrelic`, `slack`: OAuth, read-only; `incident-io`: an API key, S6.2b) or adopts one at
+  that exact URL or on
   the source's host (`newrelic.com`, `incident.io`, `slack.com`); another server with the
   name isn't taken over (409). Slack has no dynamic client registration: the card takes the
   Slack app's client ID (stored on the server) and secret (Keychain, used with
@@ -354,8 +355,13 @@ user can import existing config.
   them: it refuses a source that isn't connected or needs sign-in, a tool the server doesn't
   list, and a tool that isn't read-only (marked `readOnlyHint`, a read name, or on the
   source's list: New Relic `get_entity`, `execute_nrql_query`, `list_entity_error_groups`,
-  `search_errors`, `list_change_events`, `list_recent_issues`, `search_incident`) —
-  INC-NFR-02. Arguments are renamed to the tool's schema (aliases such as `guid` →
+  `search_errors`, `list_change_events`, `list_recent_issues`, `search_incident`; incident.io
+  `incident_show`, `incident_update_list`, `incident_timeline_list`; Slack
+  `slack_read_thread` — checked against the live lists on 2026-12-22) — INC-NFR-02.
+  **incident.io's API key** (S6.2b): the connection has the secret header `Authorization`
+  (`Bearer …`, Keychain) and no OAuth; the tool caller then calls with that header instead of
+  a sign-in, and a 401/403 reads "incident.io refused the key". An adopted OAuth connection
+  keeps signing in until a key is given. Arguments are renamed to the tool's schema (aliases such as `guid` →
   `entityGuid`); a text answer comes back as `{"text": …}`, at most 200 KB. The `JIRA`
   facade gains `comments(key)` (`listJiraIssueComments`, latest 20, markdown). API: `GET
   /integrations/incident-sources`, `POST /integrations/incident-sources/{system}:connect`.

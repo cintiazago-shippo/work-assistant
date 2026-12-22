@@ -480,10 +480,12 @@ class McpToolCaller(Protocol):
         service: str = "Atlassian",
         aliases: Mapping[str, Sequence[str]] | None = None,
         text_ok: bool = False,
+        headers: Mapping[str, str] | None = None,
     ) -> object:
         """Call a tool with the stored sign-in and return its JSON result (or, with
         ``text_ok``, ``{"text": …}`` when it answers plain text). ``aliases`` renames an
         argument to the first of its other names that the tool's input schema has (S6.2).
+        With ``headers`` (an API key from the Keychain, S6.2b) no OAuth sign-in is used.
         Raises ``McpToolError`` (tool error or no such tool), ``JiraNotConnected`` (needs
         sign-in / unreachable; the message names ``service``)."""
         ...

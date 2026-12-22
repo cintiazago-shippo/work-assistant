@@ -6,6 +6,7 @@ chart, deployments, a note of mine. The app makes some from the sources (``added
 re-reading a source replaces those, never mine.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, ClassVar
@@ -18,7 +19,7 @@ from work_assistant.shared_kernel.domain.ids import EntityId
 #: Made by the app from a source.
 APP_KINDS = (
     "ticket", "comments", "pull_requests", "entity", "error_rate", "errors", "deployments",
-    "issue", "incident", "slack_thread",
+    "issue", "incident", "slack_thread", "updates", "timeline", "ai_investigation",
 )  # fmt: skip
 #: Added by me (P7).
 MY_KINDS = ("note", "stack_trace", "log_query", "metric", "slack_thread", "link")
@@ -46,6 +47,25 @@ def new_relic_severity(priority: str | None) -> str | None:
     if not priority:
         return None
     return NEW_RELIC_SEVERITY.get(priority.strip().lower(), "SEV4")
+
+
+_SEV_WORDS = {"critical": "SEV1", "major": "SEV2", "minor": "SEV3", "low": "SEV4"}
+
+
+def incident_io_severity(name: str | None) -> str | None:
+    """incident.io severities are named per organisation (your answer, 2026-12-22): a digit
+    in the name maps to that number (``SEV 0``/``P1`` → SEV1, 4+ → SEV4); otherwise the usual
+    words (Critical, Major, Minor, Low). ``incident_show`` doesn't give the organisation's
+    full list, so an unknown name gives none and the severity stays mine to set."""
+    if not name:
+        return None
+    digit = re.search(r"\d", name)
+    if digit:
+        return f"SEV{min(max(int(digit.group()), 1), 4)}"
+    for word, severity in _SEV_WORDS.items():
+        if word in name.lower():
+            return severity
+    return None
 
 
 def error_rate_nrql(entity_type: str | None, guid: str) -> str:

@@ -4,6 +4,7 @@ the read-only reader for incident sources)."""
 import asyncio
 import json
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 import httpx2
 from mcp import Client
@@ -40,39 +41,37 @@ class OAuthMcpToolCaller:
         service: str = "Atlassian",
         aliases: Mapping[str, Sequence[str]] | None = None,
         text_ok: bool = False,
+        headers: Mapping[str, str] | None = None,
     ) -> object:
+        timeout = httpx2.Timeout(self._timeout_s)
+        refused: list[int] = []  # 401 / 403 answers: the MCP client hides the status
+
+        async def note(response: httpx2.Response) -> None:
+            if response.status_code in (401, 403):
+                refused.append(response.status_code)
+
         try:
             async with asyncio.timeout(self._timeout_s):
-                async with (
-                    oauth_http_client(target, timeout=httpx2.Timeout(self._timeout_s)) as (
-                        http,
-                        provider,
-                    ),
-                ):
-                    if provider is None:
-                        raise JiraNotConnected(f"sign in to {service} in Settings → Integrations")
-                    async with Client(streamable_http_client(target.url, http_client=http)) as c:
-                        args = dict(arguments)
-                        if aliases is not None:
-                            args = await _fit(c, tool, args, aliases)
-                        result = await c.call_tool(tool, args)
+                if headers is not None:  # an API key (S6.2b): no sign-in
+                    async with httpx2.AsyncClient(
+                        headers=dict(headers), timeout=timeout, event_hooks={"response": [note]}
+                    ) as http:
+                        result = await _call(http, target.url, tool, arguments, aliases)
+                else:
+                    async with oauth_http_client(target, timeout=timeout) as (http, provider):
+                        if provider is None:
+                            raise JiraNotConnected(
+                                f"sign in to {service} in Settings → Integrations"
+                            )
+                        result = await _call(http, target.url, tool, arguments, aliases)
         except (JiraNotConnected, McpToolError):
             raise
         except Exception as error:
-            leaf: BaseException = error
-            while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
-                leaf = leaf.exceptions[0]
-            if isinstance(leaf, McpToolError):
-                raise leaf from None
-            if isinstance(leaf, NeedsSignIn):
+            if headers is not None and refused:
                 raise JiraNotConnected(
-                    f"sign in to {service} again in Settings → Integrations"
+                    f"{service} refused the key — change it in Settings → Integrations"
                 ) from None
-            if isinstance(leaf, TimeoutError):
-                raise JiraNotConnected(
-                    f"{service} didn't answer within {self._timeout_s:.0f} s"
-                ) from None
-            raise JiraNotConnected(f"couldn't reach {service}: {type(leaf).__name__}") from None
+            raise self._failure(error, service) from None
         text = "".join(getattr(part, "text", "") for part in result.content)
         if result.is_error:
             raise McpToolError(text[:500] or "the tool failed")
@@ -86,6 +85,33 @@ class OAuthMcpToolCaller:
         if text_ok:
             return {"text": text[:MAX_TEXT]}
         raise McpToolError(f"{tool} didn't answer JSON")
+
+    def _failure(self, error: Exception, service: str) -> Exception:
+        """What a failed call means, in the user's words."""
+        leaf: BaseException = error
+        while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
+            leaf = leaf.exceptions[0]
+        if isinstance(leaf, McpToolError):
+            return leaf
+        if isinstance(leaf, NeedsSignIn):
+            return JiraNotConnected(f"sign in to {service} again in Settings → Integrations")
+        if isinstance(leaf, TimeoutError):
+            return JiraNotConnected(f"{service} didn't answer within {self._timeout_s:.0f} s")
+        return JiraNotConnected(f"couldn't reach {service}: {type(leaf).__name__}")
+
+
+async def _call(
+    http: httpx2.AsyncClient,
+    url: str,
+    tool: str,
+    arguments: Mapping[str, object],
+    aliases: Mapping[str, Sequence[str]] | None,
+) -> Any:
+    async with Client(streamable_http_client(url, http_client=http)) as client:
+        args = dict(arguments)
+        if aliases is not None:
+            args = await _fit(client, tool, args, aliases)
+        return await client.call_tool(tool, args)
 
 
 async def _fit(

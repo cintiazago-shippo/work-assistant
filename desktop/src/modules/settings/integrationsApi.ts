@@ -197,15 +197,21 @@ export function useConnectIncidentSource() {
       system,
       client_id,
       client_secret,
+      api_key,
     }: {
       system: IncidentSource['system']
       client_id?: string
       client_secret?: string
+      api_key?: string
     }) =>
       unwrap(
         api().POST('/api/v1/integrations/incident-sources/{system}:connect', {
           params: { path: { system } },
-          body: { client_id: client_id ?? null, client_secret: client_secret ?? null },
+          body: {
+            client_id: client_id ?? null,
+            client_secret: client_secret ?? null,
+            api_key: api_key ?? null,
+          },
         }),
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),

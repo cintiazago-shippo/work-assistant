@@ -152,10 +152,15 @@ class IntegrationsContainer(containers.DeclarativeContainer):
         clock=core.clock,
         checks=checks,
         tokens=tokens,
+        secrets=secrets,
         urls=incident_source_urls,
     )
     mcp_reader = providers.Singleton(
-        McpReaderService, uow=unit_of_work.provider, caller=tool_caller, urls=incident_source_urls
+        McpReaderService,
+        uow=unit_of_work.provider,
+        caller=tool_caller,
+        secrets=secrets,
+        urls=incident_source_urls,
     )
     github_status = providers.Factory(GitHubStatusHandler, **_github_deps)
     connect_github = providers.Factory(ConnectGitHubHandler, **_github_deps)

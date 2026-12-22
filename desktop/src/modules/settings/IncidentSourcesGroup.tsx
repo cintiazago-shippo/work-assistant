@@ -2,6 +2,7 @@ import { Check, Siren } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/shared/ui/Button'
+import { cn } from '@/shared/ui/cn'
 import { StatusDot, type Tone } from '@/shared/ui/StatusDot'
 
 import {
@@ -55,10 +56,31 @@ function SourceCard({ source }: { source: IncidentSource }) {
   const connect = useConnectIncidentSource()
   const [clientId, setClientId] = useState('')
   const [secret, setSecret] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  const [changingKey, setChangingKey] = useState(false)
   const state = status(source)
   const hasClient = Boolean(source.server?.oauth_client_id)
   const askClient = source.needs_client && (!hasClient || !state)
-  const canConnect = !source.needs_client || hasClient || (clientId.trim() && secret.trim())
+  const keyed = source.auth === 'api_key'
+  const askKey = keyed && (!state || changingKey)
+  const canConnect =
+    (!source.needs_client || hasClient || (clientId.trim() && secret.trim())) &&
+    (!keyed || apiKey.trim() !== '')
+  const send = () =>
+    connect.mutate(
+      {
+        system: source.system,
+        client_id: clientId.trim() || undefined,
+        client_secret: secret.trim() || undefined,
+        api_key: apiKey.trim() || undefined,
+      },
+      {
+        onSuccess: () => {
+          setApiKey('')
+          setChangingKey(false)
+        },
+      },
+    )
 
   return (
     <section
@@ -79,15 +101,14 @@ function SourceCard({ source }: { source: IncidentSource }) {
             variant="primary"
             className="h-7"
             disabled={!canConnect || connect.isPending}
-            onClick={() =>
-              connect.mutate({
-                system: source.system,
-                client_id: clientId.trim() || undefined,
-                client_secret: secret.trim() || undefined,
-              })
-            }
+            onClick={send}
           >
             {connect.isPending ? 'Connecting…' : `Connect ${source.label}`}
+          </Button>
+        )}
+        {state && keyed && !changingKey && (
+          <Button className="h-7" onClick={() => setChangingKey(true)}>
+            Change key
           </Button>
         )}
       </div>
@@ -97,6 +118,35 @@ function SourceCard({ source }: { source: IncidentSource }) {
         </p>
       )}
       <p className="text-xs text-zinc-500">{source.note}</p>
+      {askKey && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-0.5 text-xs">
+            <span>API key</span>
+            <input
+              type="password"
+              value={apiKey}
+              autoComplete="off"
+              onChange={(e) => setApiKey(e.target.value)}
+              className={cn(FIELD, 'w-72')}
+            />
+          </label>
+          {state && (
+            <>
+              <Button
+                variant="primary"
+                className="h-7"
+                disabled={!apiKey.trim() || connect.isPending}
+                onClick={send}
+              >
+                Save key
+              </Button>
+              <Button className="h-7" onClick={() => setChangingKey(false)}>
+                Cancel
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       {askClient && (
         <div className="flex flex-wrap gap-2">
           <label className="flex flex-col gap-0.5 text-xs">

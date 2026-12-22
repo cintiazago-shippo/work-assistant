@@ -218,6 +218,7 @@ let fakeAtlassianUrl = null
 // S6.2: a fake New Relic with the read-only tools Incidents calls, behind an OAuth sign-in.
 let fakeNewRelic = null
 let fakeNewRelicUrl = null
+const chatFakes = {}
 if (canImport) {
   fakeNewRelic = spawn(fixturePython, ['-m', 'tests.support.fake_oauth_mcp', '--incidents'], {
     cwd: backendDir,
@@ -225,6 +226,15 @@ if (canImport) {
   })
   const [newRelicLine] = await once(createInterface({ input: fakeNewRelic.stdout }), 'line')
   fakeNewRelicUrl = String(newRelicLine).trim()
+  // S6.2b: a fake incident.io (API key) and a fake Slack (the app's client ID and secret).
+  for (const kind of ['incidentio', 'slack']) {
+    const fake = spawn(fixturePython, ['-m', 'tests.support.fake_oauth_mcp', `--${kind}`], {
+      cwd: backendDir,
+      stdio: ['pipe', 'pipe', 'inherit'],
+    })
+    const [line] = await once(createInterface({ input: fake.stdout }), 'line')
+    chatFakes[kind] = { process: fake, url: String(line).trim() }
+  }
   fakeAtlassian = spawn(fixturePython, ['-m', 'tests.support.fake_atlassian'], {
     cwd: backendDir,
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -342,6 +352,8 @@ const launchApp = (env = {}) =>
             WA_GITHUB_MCP_URL: `${fakeGitHubUrl}/mcp`,
             WA_ATLASSIAN_MCP_URL: `${fakeAtlassianUrl}/mcp`,
             WA_NEWRELIC_MCP_URL: `${fakeNewRelicUrl}/mcp`,
+            WA_INCIDENTIO_MCP_URL: `${chatFakes.incidentio.url}/mcp`,
+            WA_SLACK_MCP_URL: `${chatFakes.slack.url}/mcp`,
           }
         : {}),
       ...keyringEnv,
@@ -691,7 +703,39 @@ try {
       true,
       'New Relic connects as a read-only incident source and lists the tools it reads with',
     )
-    await newRelicCard.scrollIntoViewIfNeeded()
+
+    // S6.2b: incident.io with an API key; Slack with the app's client ID and secret.
+    const sourcesGroup = integrations.getByRole('region', { name: 'Incident sources' })
+    const ioCard = sourcesGroup.getByRole('region', { name: 'incident.io' })
+    await ioCard.getByLabel('API key').fill('inc_test_key_1')
+    await ioCard.getByRole('button', { name: 'Connect incident.io' }).click()
+    await ioCard.getByText('Connected').waitFor({ timeout: 30_000 })
+    await ioCard.getByLabel('listed').first().waitFor({ timeout: 30_000 })
+    check(true, 'incident.io connects with an API key, read-only')
+    const slackCard = sourcesGroup.getByRole('region', { name: 'Slack' })
+    await slackCard.getByLabel('Client ID').fill('1234.5678')
+    await slackCard.getByLabel('Client secret').fill('slack-test-secret')
+    await slackCard.getByRole('button', { name: 'Connect Slack' }).click()
+    const slackRow = integrations.getByRole('listitem', { name: 'slack' })
+    const beforeSlack = (await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())).length
+    await slackRow
+      .getByRole('button', { name: 'Sign in' })
+      .click({ timeout: 30_000 })
+      .catch(async (error) => {
+        console.error('slack card:', await slackCard.textContent())
+        console.error('slack row:', await slackRow.textContent().catch(() => 'none'))
+        throw error
+      })
+    let openedSlack = []
+    for (let i = 0; i < 50 && openedSlack.length <= beforeSlack; i++) {
+      openedSlack = await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await fetch(openedSlack.at(-1))
+    await slackCard.getByText('Connected').waitFor({ timeout: 30_000 })
+    await slackCard.getByText(/^http:\/\/127\.0\.0\.1:\d+\/callback$/).waitFor()
+    check(true, 'Slack signs in with the app’s client ID and secret, read-only')
+    await ioCard.scrollIntoViewIfNeeded()
     await screenshot(window, 'integrations-incident-sources.png')
 
     // The app's own MCP server (S2.8): copy the Claude Code command, then add a todo the way
@@ -1290,15 +1334,33 @@ try {
         incidentText.includes('Open'),
       'Incidents opens an investigation from an incident.io link and lists it',
     )
-    // S6.2: an incident.io source isn't connected; a New Relic link is read: error rate (chart
-    // with the deployment marked), errors with the stack trace, deployments; the title fills.
+    // S6.2b: the incident.io source is read: the incident, incident.io's AI findings, the
+    // status updates and the timeline. S6.2: a New Relic link is read: error rate (chart with
+    // the deployment marked), errors with the stack trace, deployments; the title fills.
     await incidentRow.getByRole('link', { name: 'Label purchase p95 above 4 s' }).click()
     await window.getByRole('tab', { name: /^Signals/ }).click()
     const ioSource = window
       .getByRole('complementary', { name: 'Sources' })
       .getByRole('listitem', { name: 'incident.io 221' })
-    await ioSource.getByText('Not connected').waitFor({ timeout: 30_000 })
-    check(true, 'An incident.io source says it isn’t connected')
+    await ioSource
+      .getByText('Collected')
+      .waitFor({ timeout: 30_000 })
+      .catch(async (error) => {
+        console.error('incident.io source:', await ioSource.textContent())
+        throw error
+      })
+    const ioSignals = window.getByRole('region', { name: 'Signals' })
+    for (const name of [
+      'INC-221 · Label purchase slow for UPS',
+      'incident.io AI — not confirmed',
+      '2 status updates',
+      'Timeline · 2 items',
+    ]) {
+      await ioSignals.getByRole('listitem', { name }).waitFor({ timeout: 10_000 })
+    }
+    await ioSignals.getByText('Incident Lead: Ana Souza').waitFor()
+    await screenshot(window, 'incidents-signals-incident-io.png')
+    check(true, 'An incident.io link brings in the incident, AI findings, updates and timeline')
     await window.getByRole('link', { name: 'Back to Incidents' }).click()
     await incidentRow.waitFor({ timeout: 10_000 })
     await window.getByRole('button', { name: 'New investigation' }).first().click()
@@ -1340,6 +1402,20 @@ try {
     await jiraSource.getByText('Collected').waitFor({ timeout: 30_000 })
     await signalList.getByRole('listitem', { name: '1 comment on CET-88' }).waitFor()
     check(true, 'A Jira key brings in the ticket and its comments')
+    // S6.2b: a Slack thread link brings in the thread.
+    const sourceField = window.getByRole('textbox', { name: 'Add a source link' })
+    await sourceField.fill('https://shippo.slack.com/archives/C0CQ96HUQ76/p1797626665616719')
+    await sourceField.press('Enter')
+    await window
+      .getByRole('complementary', { name: 'Sources' })
+      .getByRole('listitem', { name: 'Slack C0CQ96HUQ76/1797626665.616719' })
+      .getByText('Collected')
+      .waitFor({ timeout: 30_000 })
+    const thread = signalList.getByRole('listitem', {
+      name: 'Slack thread in #inc-labels · 1 reply',
+    })
+    await thread.getByText('looks like #402, rolling back').waitFor()
+    check(true, 'A Slack thread link brings in the thread')
 
     await window.keyboard.press(`${modifier}+1`)
     const reviewWidget = window.getByRole('list', { name: 'Review queue' })
@@ -1491,7 +1567,12 @@ try {
   await screenshot(morning, 'settings-performance.png')
 } finally {
   await app.close()
-  for (const fake of [fakeGitHub, fakeAtlassian, fakeNewRelic]) {
+  for (const fake of [
+    fakeGitHub,
+    fakeAtlassian,
+    fakeNewRelic,
+    ...Object.values(chatFakes).map((f) => f.process),
+  ]) {
     if (fake) {
       fake.stdin.end()
       fake.kill()
