@@ -418,3 +418,44 @@ export function useRunLog(runId: string | null) {
     refetchInterval: 2_000,
   })
 }
+
+// --- resolve, the fix task, Waiting for you (S6.4) -----------------------------------------
+
+export type WaitingInvestigation = components['schemas']['WaitingInvestigationResponse']
+
+export function useResolve(item: Investigation) {
+  const saved = useSaved()
+  return useMutation({
+    mutationFn: (body: { root_cause_md: string | null; unknown: boolean }) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}:resolve', {
+          params: { path: { item_id: item.id }, header: { 'if-match': item.version } },
+          body,
+        }),
+      ),
+    onSuccess: saved,
+  })
+}
+
+export function useCreateFixTask(id: string) {
+  const saved = useSaved()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/fix-task', { params: { path: { item_id: id } } }),
+      ),
+    onSuccess: (item) => {
+      saved(item)
+      void client.invalidateQueries({ queryKey: ['tasks'] })
+    },
+  })
+}
+
+/** *Investigation ready* items (F1): the investigator is done and I haven't marked the cause. */
+export function useWaitingInvestigations() {
+  return useQuery({
+    queryKey: ['incidents', 'waiting'] as const,
+    queryFn: () => unwrap(api().GET('/api/v1/incidents/waiting')),
+  })
+}

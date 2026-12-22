@@ -8,6 +8,7 @@ import type {
   Source,
   SourcePreview,
   TimelineEntry,
+  WaitingInvestigation,
 } from '@/modules/incidents/api'
 
 import { json } from './fakeReviews'
@@ -110,6 +111,13 @@ export function parseLink(link: string): { source: Source; kind: 'incident' | 'b
   return null
 }
 
+/** What the status menu offers (the server's ``allowed_moves``). */
+export function movesFrom(status: Investigation['status']): Investigation['status'][] {
+  if (status === 'closed') return ['investigating']
+  if (status === 'resolved') return ['investigating', 'closed']
+  return (['open', 'investigating', 'mitigated', 'resolved'] as const).filter((s) => s !== status)
+}
+
 export function investigation(n: number, over: Partial<Investigation> = {}): Investigation {
   return {
     id: `i${n}`,
@@ -124,6 +132,10 @@ export function investigation(n: number, over: Partial<Investigation> = {}): Inv
     root_cause_unknown: false,
     root_cause: null,
     root_cause_hypothesis_id: null,
+    fix_task_id: null,
+    fix_task_title: null,
+    fix_task_done: false,
+    allowed_moves: movesFrom(over.status ?? 'open'),
     opened_at: '2026-12-21T13:51:00Z',
     updated_at: '2026-12-21T13:51:00Z',
     resolved_at: null,
@@ -151,14 +163,14 @@ export function fakeIncidents(initial: Investigation[] = []) {
     timeline: {} as Record<string, TimelineEntry[]>,
     runs: {} as Record<string, InvestigatorRun[]>,
     repos: { clones: [], suggested: null, commit: null } as Repos,
+    waiting: [] as WaitingInvestigation[],
   }
   const fetch = async (request: Request): Promise<Response | null> => {
     const url = new URL(request.url)
     const path = url.pathname
     if (!path.startsWith('/api/v1/incidents')) return null
-    const body = ['POST', 'PATCH'].includes(request.method)
-      ? ((await request.json()) as Record<string, unknown>)
-      : null
+    const text = ['POST', 'PATCH'].includes(request.method) ? await request.text() : ''
+    const body = text ? (JSON.parse(text) as Record<string, unknown>) : null
     state.calls.push({ method: request.method, path, body, query: url.search })
 
     if (path === '/api/v1/incidents/sources:parse') {
@@ -172,6 +184,31 @@ export function fakeIncidents(initial: Investigation[] = []) {
       const parsed = parseLink(link)
       if (!parsed) return problem(422, 'Not a link', 'INVALID_VALUE')
       return json({ ...parsed, title: null, severity: null, reason: null, ...state.previews[link] })
+    }
+    if (path === '/api/v1/incidents/waiting') return json({ items: state.waiting })
+    const act = /^\/api\/v1\/incidents\/([^/:]+)(:resolve|\/fix-task)$/.exec(path)
+    if (act) {
+      const owner = state.items.find((x) => x.id === act[1])
+      if (!owner) return problem(404, 'not found', 'NOT_FOUND')
+      if (act[2] === ':resolve') {
+        if (Number(request.headers.get('if-match')) !== owner.version) {
+          return problem(412, 'changed meanwhile', 'CONCURRENCY_CONFLICT')
+        }
+        const unknown = Boolean(body?.unknown)
+        owner.root_cause_unknown = unknown
+        owner.root_cause_md = unknown ? null : String(body?.root_cause_md ?? '')
+        owner.root_cause = unknown ? 'Unknown' : owner.root_cause_md
+        owner.status = 'resolved'
+      } else if (!owner.fix_task_id) {
+        if (!owner.root_cause_md) {
+          return problem(409, 'a fix task needs the root cause', 'NO_ROOT_CAUSE')
+        }
+        owner.fix_task_id = `task-${owner.number}`
+        owner.fix_task_title = `Fix: ${owner.title}`
+      }
+      owner.allowed_moves = movesFrom(owner.status)
+      owner.version += 1
+      return json(owner)
     }
     const sig = /^\/api\/v1\/incidents\/([^/]+)\/(signals|sources:collect)(?:\/([^/]+))?$/.exec(
       path,
@@ -331,6 +368,7 @@ export function fakeIncidents(initial: Investigation[] = []) {
         return problem(412, 'changed meanwhile', 'CONCURRENCY_CONFLICT')
       }
       Object.assign(item, body)
+      item.allowed_moves = movesFrom(item.status)
       item.version += 1
       return json(item)
     }

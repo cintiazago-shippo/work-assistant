@@ -30,7 +30,7 @@ export function SeverityChip({ severity }: { severity: Severity }) {
   return (
     <span
       className={cn(
-        'rounded-md px-2 py-0.5 text-xs font-bold',
+        'shrink-0 rounded-md px-2 py-0.5 text-xs font-bold whitespace-nowrap',
         high
           ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
           : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
@@ -43,7 +43,12 @@ export function SeverityChip({ severity }: { severity: Severity }) {
 
 export function StatusPill({ status }: { status: Status }) {
   return (
-    <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', STATUS_TONE[status])}>
+    <span
+      className={cn(
+        'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
+        STATUS_TONE[status],
+      )}
+    >
       {STATUS_LABEL[status]}
     </span>
   )

@@ -12,7 +12,6 @@ import {
   type InvestigationEdit,
   type Kind,
   type Severity,
-  type Status,
   useAddSource,
   useEditInvestigation,
   useInvestigation,
@@ -24,16 +23,16 @@ import {
 import { AgentsTab } from './AgentsTab'
 import { HypothesesTab } from './HypothesesTab'
 import { TimelineTab } from './TimelineTab'
-import { KIND_LABEL, SEVERITIES, SeverityChip, STATUS_LABEL, SYSTEM_LABEL } from './format'
+import { FixTaskButton, FixTaskDoneHint } from './FixTask'
+import { KIND_LABEL, SEVERITIES, SeverityChip, SYSTEM_LABEL } from './format'
 import { FIELD } from './IncidentsPage'
 import { SignalsTab } from './SignalsTab'
+import { StatusMenu } from './StatusMenu'
 
 type TabId = 'overview' | 'signals' | 'hypotheses' | 'timeline' | 'agents'
-/** The status menu offers these; resolving comes with its root cause (S6.4). */
-const MOVES: Status[] = ['open', 'investigating', 'mitigated']
 
 /** An investigation (F2, design S6.0): header and tabs; Overview (S6.1), Signals (S6.2),
- * Hypotheses, Timeline and Agents (S6.3). */
+ * Hypotheses, Timeline and Agents (S6.3); the status menu, Resolve and the fix task (S6.4). */
 export function InvestigationPage() {
   const { investigationId = '' } = useParams()
   const query = useInvestigation(investigationId)
@@ -80,24 +79,10 @@ function Detail({ item }: { item: Investigation }) {
           </Link>
           <SeverityChip severity={item.severity} />
           <h2 className="min-w-0 truncate text-lg font-semibold">{item.title}</h2>
-          <label className="flex items-center">
-            <span className="sr-only">Status</span>
-            <select
-              value={item.status}
-              onChange={(e) => save({ status: e.target.value as Status })}
-              className={cn(FIELD, 'h-7 rounded-full text-xs font-semibold')}
-            >
-              {(MOVES.includes(item.status) ? MOVES : [item.status, 'investigating' as Status]).map(
-                (s) => (
-                  <option key={s} value={s}>
-                    {s === 'investigating' && !MOVES.includes(item.status)
-                      ? 'Reopen (investigating)'
-                      : STATUS_LABEL[s]}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
+          <StatusMenu item={item} save={save} />
+          <span className="ml-auto text-[13px]">
+            <FixTaskButton item={item} />
+          </span>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-zinc-500">
           <span>
@@ -130,6 +115,7 @@ function Detail({ item }: { item: Investigation }) {
             </span>
           )}
         </div>
+        <FixTaskDoneHint item={item} />
         {edit.isError && (
           <p role="alert" className="text-[13px] text-red-700 dark:text-red-400">
             {edit.error instanceof Error ? edit.error.message : String(edit.error)}

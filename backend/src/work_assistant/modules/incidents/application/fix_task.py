@@ -30,7 +30,6 @@ from work_assistant.shared_kernel.domain.errors import InvariantViolation
 MAX_TITLE = 200
 #: Statuses that keep an investigation on the dashboard (P5).
 LIVE = ("open", "investigating", "mitigated")
-SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "low": 3}
 _DONE = "done"
 
 

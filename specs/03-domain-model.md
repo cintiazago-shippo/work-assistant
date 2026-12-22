@@ -120,6 +120,9 @@ Status: Draft
   `cleaned_up_at?`. Derived: `needs_retarget(n)`, `can_rebase(n)`, `done_suggested`,
   `cleanup_targets()` (step runs, merged step branches). Events `Tasks.PullRequestMerged`
   and `CiFailing` (activity), `PullRequestsSynced`, `TaskCleanedUp` (activity).
+- As built in S6.4: `Task.origin: WorkItemRef?` (where a task came from, e.g. the
+  investigation behind a fix task; set once, `link_origin` adds a note and sets it if empty).
+  Tasks offers the `FIX_TASKS` facade (F3).
 - Invariant: cannot move to `done` while an agent run is `running`.
 
 ### Incidents (F2)
@@ -155,6 +158,10 @@ Status: Draft
   is one field; marking moves it, sets `root_cause_md` to the statement (editable) and
   confirms the hypothesis; rejecting the marked one unmarks it. Event
   `Incidents.RootCauseMarked` (activity: "Marked the root cause of #N · …").
+- **Fix task** (S6.4): the Investigation keeps `fix_task_id, fix_task_title, fix_task_done`.
+  Linking needs a root cause that isn't "unknown"; `fix_task_done` follows the task's status
+  (read through `FIX_TASKS` when Tasks logs `tasks.status_changed`) and only drives a hint —
+  it never changes the status. Derived `allowed_moves` (what the status menu offers).
 - **TimelineEntry** (AR, S6.3, table `incidents.timeline_entries`): `id, investigation_id, at
   (with its zone), what (≤ 500), kind(source|agent|me|status), url?, signal_id?, source?
   (system:key), run?, created_at`. Source entries are replaced when that source is collected

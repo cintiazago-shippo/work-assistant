@@ -13,6 +13,7 @@ import {
   useHypotheses,
   useMarkRootCause,
 } from './api'
+import { FixTaskButton } from './FixTask'
 import { FIELD } from './IncidentsPage'
 import { TimelineList } from './TimelineTab'
 
@@ -106,6 +107,9 @@ function RootCause({
           className="flex-1 resize-y rounded-md border border-indigo-200 bg-white px-2.5 py-2 outline-none focus:border-indigo-500 dark:border-indigo-900 dark:bg-zinc-950"
         />
       </label>
+      <div className="flex justify-end">
+        <FixTaskButton item={item} />
+      </div>
     </section>
   )
 }

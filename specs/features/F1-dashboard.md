@@ -75,6 +75,10 @@ away.
 - M5 (S5.2): **Review queue** widget (order 30, top 5 by score) and *Review next PR* (no
   shortcut; disabled when nothing waits). **Waiting for you** gains the top 3 review requests
   and "+N more reviews". See F4 "Reviews page and dashboard".
+- M6 (S6.4): **Incidents** widget (order 25; open, investigating or mitigated investigations by
+  severity, then latest change; top 5; "N open", *All investigations*; empty "No open
+  investigations.") and **Investigation ready** in Waiting for you ("<title> · N hypotheses to
+  review", top 3, "+N more ready"). See F2 "Status, fix task and dashboard".
 
 ## Start of day (DSH-FR-07, S4.4, docs/plans/M4-S4.4-start-of-day.md)
 - **When** (M4-D2, D11): a dialog over whatever page is open, on launch and the first time the

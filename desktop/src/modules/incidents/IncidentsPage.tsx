@@ -181,6 +181,9 @@ function Table({ items }: { items: Investigation[] }) {
           <th className="border-b border-zinc-200 p-2 font-medium dark:border-zinc-800">
             Root cause
           </th>
+          <th className="border-b border-zinc-200 p-2 font-medium dark:border-zinc-800">
+            Fix task
+          </th>
           <th className="border-b border-zinc-200 p-2 font-medium dark:border-zinc-800">Updated</th>
         </tr>
       </thead>
@@ -204,6 +207,19 @@ function Table({ items }: { items: Investigation[] }) {
             </td>
             <td className="border-b border-zinc-100 p-2 text-zinc-700 dark:border-zinc-900 dark:text-zinc-300">
               {x.root_cause ?? '—'}
+            </td>
+            <td className="border-b border-zinc-100 p-2 dark:border-zinc-900">
+              {x.fix_task_id ? (
+                <Link
+                  to={`/tasks/${x.fix_task_id}`}
+                  className="text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  {x.fix_task_done ? '✓ ' : ''}
+                  {x.fix_task_title}
+                </Link>
+              ) : (
+                <span className="text-zinc-400">—</span>
+              )}
             </td>
             <td className="border-b border-zinc-100 p-2 text-zinc-500 dark:border-zinc-900">
               {updated(x.updated_at)}
