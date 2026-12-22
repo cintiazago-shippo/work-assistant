@@ -82,6 +82,10 @@ export function investigatorRun(n: number, over: Partial<InvestigatorRun> = {}):
     counts: {},
     started_at: '2026-12-22T14:00:00Z',
     finished_at: null,
+    profile: 'investigator',
+    hypothesis_id: null,
+    branch: null,
+    repro: null,
     ...over,
   }
 }
@@ -236,7 +240,7 @@ export function fakeIncidents(initial: Investigation[] = []) {
       return json({ items: list, sources: owner.sources })
     }
     const analysis =
-      /^\/api\/v1\/incidents\/([^/:]+)(?::root-cause|\/(hypotheses|timeline|runs|repos)(?:\/([^/]+))?)$/.exec(
+      /^\/api\/v1\/incidents\/([^/:]+)(?::root-cause|\/(hypotheses|timeline|runs|repro-runs|repos)(?:\/([^/]+))?)$/.exec(
         path,
       )
     if (analysis) {
@@ -261,6 +265,20 @@ export function fakeIncidents(initial: Investigation[] = []) {
         return view()
       }
       if (what === 'repos') return json(state.repos)
+      if (what === 'repro-runs') {
+        const runs = (state.runs[owner.id] ??= [])
+        const n = runs.filter((r) => r.profile === 'reproducer').length + 1
+        const run = investigatorRun(100 + runs.length, {
+          number: n,
+          profile: 'reproducer',
+          hypothesis_id: (body?.hypothesis_id as string | null) ?? null,
+          branch: `wa/inv-${owner.number}-repro${n > 1 ? `-${n}` : ''}`,
+          repo: String(body?.repo_path ?? ''),
+          commit: (body?.commit as string | null) ?? null,
+        })
+        runs.unshift(run)
+        return json(run, 202)
+      }
       if (what === 'runs') {
         const runs = (state.runs[owner.id] ??= [])
         if (request.method === 'POST') {

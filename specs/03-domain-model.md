@@ -158,6 +158,14 @@ Status: Draft
   is one field; marking moves it, sets `root_cause_md` to the statement (editable) and
   confirms the hypothesis; rejecting the marked one unmarks it. Event
   `Incidents.RootCauseMarked` (activity: "Marked the root cause of #N · …").
+- **InvestigationRun** (AR, S6.3, table `incidents.runs`): one agent run for the investigation,
+  numbered per `profile` (`investigator` | `reproducer`, S6.5): `agent_run_id, repo, commit,
+  repo_note, status(running|finished|failed|stopped), summary, reason, cost_usd, counts,
+  started_at, finished_at`. S6.5 adds `hypothesis_id?` (None: the root cause), `branch`
+  (`wa/inv-<n>-repro`, then `-2`…) and `repro: ReproResult{test_path, test_name, test_command,
+  failure, why, verdict(fails_as_expected|not_reproduced|fails_otherwise|could_not_run),
+  output (last 60 lines)}` — the verdict is the app's, from running the test again. Event
+  `Incidents.FailingTestWritten` (activity) when it fails as expected.
 - **Fix task** (S6.4): the Investigation keeps `fix_task_id, fix_task_title, fix_task_done`.
   Linking needs a root cause that isn't "unknown"; `fix_task_done` follows the task's status
   (read through `FIX_TASKS` when Tasks logs `tasks.status_changed`) and only drives a hint —

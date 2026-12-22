@@ -14,6 +14,7 @@ import {
   useMarkRootCause,
 } from './api'
 import { FixTaskButton } from './FixTask'
+import { WriteFailingTest } from './Reproduce'
 import { FIELD } from './IncidentsPage'
 import { TimelineList } from './TimelineTab'
 
@@ -24,9 +25,12 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function HypothesesTab({
   item,
   save,
+  onReproducing,
 }: {
   item: Investigation
   save: (body: InvestigationEdit) => void
+  /** A *Write a failing test* started: show it on Agents. */
+  onReproducing?: () => void
 }) {
   const query = useHypotheses(item.id)
   const [adding, setAdding] = useState(false)
@@ -35,7 +39,12 @@ export function HypothesesTab({
     <div className="grid max-w-6xl gap-5 text-[13px] lg:grid-cols-[1fr_320px]">
       <section aria-label="Hypotheses" className="flex min-w-0 flex-col gap-3">
         {item.root_cause_md !== null && (
-          <RootCause key={item.root_cause_md} item={item} save={save} />
+          <RootCause
+            key={item.root_cause_md}
+            item={item}
+            save={save}
+            onReproducing={onReproducing}
+          />
         )}
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
@@ -56,7 +65,7 @@ export function HypothesesTab({
         )}
         <ul className="flex flex-col gap-3">
           {data?.items.map((h) => (
-            <HypothesisCard key={h.id} hypothesis={h} investigationId={item.id} />
+            <HypothesisCard key={h.id} hypothesis={h} item={item} onReproducing={onReproducing} />
           ))}
         </ul>
       </section>
@@ -75,9 +84,11 @@ export function HypothesesTab({
 function RootCause({
   item,
   save,
+  onReproducing,
 }: {
   item: Investigation
   save: (body: InvestigationEdit) => void
+  onReproducing?: () => void
 }) {
   const [text, setText] = useState(item.root_cause_md ?? '')
   return (
@@ -107,7 +118,8 @@ function RootCause({
           className="flex-1 resize-y rounded-md border border-indigo-200 bg-white px-2.5 py-2 outline-none focus:border-indigo-500 dark:border-indigo-900 dark:bg-zinc-950"
         />
       </label>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {!item.root_cause_unknown && <WriteFailingTest item={item} onStarted={onReproducing} />}
         <FixTaskButton item={item} />
       </div>
     </section>
@@ -122,11 +134,14 @@ function origin(h: Hypothesis): string {
 
 function HypothesisCard({
   hypothesis: h,
-  investigationId,
+  item,
+  onReproducing,
 }: {
   hypothesis: Hypothesis
-  investigationId: string
+  item: Investigation
+  onReproducing?: () => void
 }) {
+  const investigationId = item.id
   const edit = useEditHypothesis(investigationId)
   const mark = useMarkRootCause(investigationId)
   const [editing, setEditing] = useState(false)
@@ -238,9 +253,12 @@ function HypothesisCard({
             Unmark root cause
           </Button>
         ) : h.status !== 'rejected' ? (
-          <Button variant="primary" className="h-7" onClick={() => mark.mutate(h.id)}>
-            Mark root cause
-          </Button>
+          <>
+            <WriteFailingTest item={item} hypothesis={h} onStarted={onReproducing} />
+            <Button variant="primary" className="h-7" onClick={() => mark.mutate(h.id)}>
+              Mark root cause
+            </Button>
+          </>
         ) : null}
       </div>
       {editing && (

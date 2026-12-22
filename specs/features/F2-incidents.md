@@ -254,6 +254,45 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
 ![Resolve, as built in S6.4](images/F2-resolve-s6.4.png)
 ![Dashboard with Incidents and Investigation ready, as built in S6.4](images/F2-dashboard-s6.4.png)
 
+## Bug reproducer (S6.5, docs/plans/M6-S6.5-bug-reproducer.md)
+- ***Write a failing test*** (INC-FR-06) on the root-cause card (not when the cause is
+  "unknown") and on each open or confirmed hypothesis that isn't the root cause; off ("Writing
+  a test…") while a reproducer run for the investigation is going. A dialog picks the clone
+  (your answer Q1): by default the one the latest investigator run read, at its commit; another
+  clone starts from its default branch; without a clone it says so. "Opus, up to $5 · writes a
+  test on a new local branch · nothing is pushed". Starting moves to the Agents tab. Without a
+  root cause and without a hypothesis: 409 `NO_ROOT_CAUSE`; a rejected hypothesis: 409.
+- **The run** (`bug-reproducer`, 04): its own worktree on the new local branch
+  `wa/inv-<n>-repro` (`-2`, `-3`… later), given `target.md` (the root cause, or the hypothesis
+  with its evidence and next check), `investigation.md` and `signals.md`. It writes the smallest
+  test that fails because of that cause, runs it, commits only the test, and returns the test,
+  the command that runs only it, the failure line and why.
+- **The verdict** (your answer Q2): when it ends, the app runs `test_command` again in the
+  worktree itself — only when the command starts with an allowed test runner, without a shell,
+  5 minutes at most — and keeps the last 60 lines: **Test fails as expected** (it fails, the
+  agent says it reproduced the bug, and the output has its failure line) · **Not reproduced**
+  (it passes, or the agent couldn't) · **Fails for another reason** (it fails without that line,
+  e.g. an import error) · **Couldn't run the test** (not an allowed runner, or out of time). The
+  commit is the worktree's head.
+- **Agents tab**: investigator and reproducer runs in one list, newest first. The reproducer's
+  card: "bug-reproducer · a failing test for the root cause" (or for "<hypothesis>"), the
+  verdict, the summary, branch, commit, "Not pushed", "Added `<path>::<name>`", the command and
+  its output in a terminal block, why, and time · Opus · cost · duration. The right panel shows
+  its log ("In its own worktree: test runners and local git run without asking; anything else
+  asks. Nothing is pushed."). The header says "N investigator runs, N failing tests · $X".
+- **After it**: a timeline entry by the agent ("Failing test on wa/inv-12-repro (fails as
+  expected)", with any verdict); activity "Wrote a failing test for #12 · <title>" only when it
+  fails as expected. *Create fix task* adds `## Failing test` (branch and commit "(local, not
+  pushed)", test, command, failure line) from the latest run that failed as expected; when the
+  fix task already exists, that text is added to the task's notes (your answer Q3). The fix
+  task's steps still start from the base branch (Q4: not in M6).
+- **Nothing is pushed**: `git push` goes through the approval card like every agent's, and the
+  app offers no push. My checkout is never touched; the worktree is cleaned up like other runs'.
+- **API**: `POST /incidents/{id}/repro-runs` `{repo_path, commit?, hypothesis_id?}` (202);
+  `GET /incidents/{id}/runs` items gain `profile`, `hypothesis_id`, `branch`, `repro`.
+
+![The reproducer's result on Agents, as built in S6.5](images/F2-reproducer-s6.5.png)
+
 ## Design preview (M6)
 Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan
 (`docs/plans/M6-incidents.md`) win where they differ, and each slice that builds a page adds

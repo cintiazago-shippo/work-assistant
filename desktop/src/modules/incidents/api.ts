@@ -459,3 +459,25 @@ export function useWaitingInvestigations() {
     queryFn: () => unwrap(api().GET('/api/v1/incidents/waiting')),
   })
 }
+
+// --- the bug reproducer (S6.5) --------------------------------------------------------------
+
+export type Repro = components['schemas']['ReproResponse']
+
+export function useWriteFailingTest(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      repo_path: string
+      commit: string | null
+      hypothesis_id: string | null
+    }) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/repro-runs', {
+          params: { path: { item_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: analysisKeys.runs(id) }),
+  })
+}
