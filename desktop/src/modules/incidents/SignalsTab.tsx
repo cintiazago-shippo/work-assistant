@@ -498,8 +498,9 @@ export function InvestigateWith({
   const runs = useRuns(item.id)
   const investigate = useInvestigate(item.id)
   const [picked, setPicked] = useState<string | null>(null)
-  const running = runs.data?.items.some((r) => r.status === 'running') ?? false
-  const ran = (runs.data?.items.length ?? 0) > 0
+  const mine = runs.data?.items.filter((r) => r.profile === 'investigator') ?? []
+  const running = mine.some((r) => r.status === 'running')
+  const ran = mine.length > 0
   const repo = picked ?? repos.data?.suggested ?? NO_REPO
   const commit = repos.data?.commit
   return (

@@ -5430,6 +5430,18 @@
             "title": "Agent Run Id",
             "type": "string"
           },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reproducer: its local branch (not pushed)",
+            "title": "Branch"
+          },
           "commit": {
             "anyOf": [
               {
@@ -5472,6 +5484,18 @@
             ],
             "title": "Finished At"
           },
+          "hypothesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reproducer: the hypothesis (null: root cause)",
+            "title": "Hypothesis Id"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -5479,6 +5503,12 @@
           "number": {
             "title": "Number",
             "type": "integer"
+          },
+          "profile": {
+            "description": "S6.5",
+            "enum": ["investigator", "reproducer"],
+            "title": "Profile",
+            "type": "string"
           },
           "reason": {
             "anyOf": [
@@ -5513,6 +5543,17 @@
             ],
             "title": "Repo Note"
           },
+          "repro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReproResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reproducer: the test and the verdict"
+          },
           "started_at": {
             "format": "date-time",
             "title": "Started At",
@@ -5541,7 +5582,11 @@
           "cost_usd",
           "counts",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "profile",
+          "hypothesis_id",
+          "branch",
+          "repro"
         ],
         "title": "InvestigatorRunResponse",
         "type": "object"
@@ -7502,6 +7547,91 @@
         },
         "required": ["clones", "suggested", "commit"],
         "title": "ReposResponse",
+        "type": "object"
+      },
+      "ReproRequest": {
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: its head",
+            "title": "Commit"
+          },
+          "hypothesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the root cause",
+            "title": "Hypothesis Id"
+          },
+          "repo_path": {
+            "description": "A clone under the repos folder",
+            "maxLength": 2000,
+            "title": "Repo Path",
+            "type": "string"
+          }
+        },
+        "required": ["repo_path"],
+        "title": "ReproRequest",
+        "type": "object"
+      },
+      "ReproResponse": {
+        "properties": {
+          "failure": {
+            "description": "The failure line the agent reported",
+            "title": "Failure",
+            "type": "string"
+          },
+          "output": {
+            "description": "The last 60 lines of the app's run",
+            "title": "Output",
+            "type": "string"
+          },
+          "test_command": {
+            "title": "Test Command",
+            "type": "string"
+          },
+          "test_name": {
+            "title": "Test Name",
+            "type": "string"
+          },
+          "test_path": {
+            "title": "Test Path",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "The app's, after running the test again",
+            "enum": ["fails_as_expected", "not_reproduced", "fails_otherwise", "could_not_run"],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_path",
+          "test_name",
+          "test_command",
+          "failure",
+          "why",
+          "verdict",
+          "output"
+        ],
+        "title": "ReproResponse",
         "type": "object"
       },
       "ResolveRequest": {
@@ -12739,6 +12869,62 @@
           }
         },
         "summary": "Repos",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}/repro-runs": {
+      "post": {
+        "description": "*Write a failing test* (INC-FR-06): the bug-reproducer (Opus, up to $5) on a new\nlocal branch from the clone; nothing is pushed. One at a time.",
+        "operationId": "writeFailingTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReproRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigatorRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Reproduce Bug",
         "tags": ["incidents"]
       }
     },

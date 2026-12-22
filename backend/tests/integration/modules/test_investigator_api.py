@@ -3,6 +3,7 @@ agents platform; its output becomes hypotheses, timeline entries and signals; I 
 cause and add notes (INC-FR-03, 04, 05)."""
 
 import asyncio
+import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -50,10 +51,60 @@ script:
 """
 
 
+FAILURE = "AssertionError: quote called 3 times, expected 1"
+GIT = "git -c user.email=t@example.com -c user.name=t"
+REPRODUCER = f"""
+id: bug-reproducer
+name: Reproducer (scripted)
+runtime: scripted
+workspace: git_worktree
+shell_allowlist: ["printf", "git -c"]
+prompt: "{{{{ instructions }}}}"
+output_schema: {{type: object}}
+script:
+  - tool: Bash
+    input:
+      command: >-
+        printf 'def test_quotes_once():\\n    calls = 3\\n'
+        >> test_quotes.py &&
+        printf '    assert calls == 1, "quote called 3 times, expected 1"\\n'
+        >> test_quotes.py &&
+        {GIT} add test_quotes.py && {GIT} commit -qm "test: quotes once"
+    exec: true
+  - cost: 1.12
+  - output:
+      summary: "A test that counts quote calls per purchase."
+      reproduced: true
+      test_path: test_quotes.py
+      test_name: test_quotes_once
+      test_command: "pytest test_quotes.py -q -p no:cacheprovider"
+      failure: "{FAILURE}"
+      why: "Without the cache each purchase quotes again."
+  - summary: "Committed a failing test"
+"""
+
+
+def git(cwd: Path | str, *args: str) -> str:
+    done = subprocess.run(  # noqa: S603 - test repo
+        ["/usr/bin/env", "git", *args], cwd=cwd, capture_output=True, text=True, check=True
+    )
+    return done.stdout
+
+
+def make_clone(path: Path) -> None:
+    path.mkdir(parents=True)
+    (path / "README.md").write_text("labels\n")
+    git(path, "init", "-q", "-b", "main")
+    git(path, "add", ".")
+    git(path, *GIT.split()[1:], "commit", "-qm", "init")
+
+
 @pytest.fixture
 async def client(db: Database, migrated: str, tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
     settings = make_settings(migrated, tmp_path)
     (tmp_path / "agents" / "incident-investigator.yaml").write_text(INVESTIGATOR)
+    (tmp_path / "agents" / "bug-reproducer.yaml").write_text(REPRODUCER)
+    make_clone(tmp_path / "projects" / "label-service")
     app = create_app(settings)
     async with (
         app.router.lifespan_context(app),
@@ -80,7 +131,8 @@ async def test_inc_fr_03_04_05_investigate_hypotheses_timeline(client: httpx.Asy
     item = (await client.post(API, json={"title": "Labels slow"})).json()
     base = f"{API}/{item['id']}"
     repos = (await client.get(f"{base}/repos")).json()
-    assert repos == {"clones": [], "suggested": None, "commit": None}
+    assert [c["name"] for c in repos["clones"]] == ["label-service"]  # the S6.5 clone
+    assert (repos["suggested"], repos["commit"]) == (None, None)
     bad = await client.post(f"{base}/runs", json={"repo_path": "/nowhere"})
     assert bad.status_code == 422
 
@@ -186,3 +238,38 @@ async def test_s6_4_waiting_fix_task_done_hint_resolve_close(client: httpx.Async
     )  # fmt: skip
     closed = await client.patch(base, json={"status": "closed"})
     assert closed.json()["status"] == "closed"
+
+
+async def test_inc_fr_06_write_a_failing_test_on_a_local_branch(
+    client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    """S6.5: the scripted reproducer commits a test on wa/inv-N-repro; the app runs it again
+    and says it fails as expected; Create fix task carries it; nothing is pushed."""
+    item = (await client.post(API, json={"title": "Labels slow"})).json()
+    base = f"{API}/{item['id']}"
+    clone = str(tmp_path / "projects" / "label-service")
+    no_cause = await client.post(f"{base}/repro-runs", json={"repo_path": clone})
+    assert no_cause.status_code == 409
+    await client.patch(base, json={"root_cause_md": "Deploy #402 removed the quote cache"})
+
+    started = await client.post(f"{base}/repro-runs", json={"repo_path": clone})
+    assert started.status_code == 202, started.text
+    assert (started.json()["profile"], started.json()["branch"]) == (
+        "reproducer", f"wa/inv-{item['number']}-repro",
+    )  # fmt: skip
+    runs = await until(client, f"{base}/runs", lambda b: b["items"][0]["status"] != "running")
+    run = runs["items"][0]
+    assert run["status"] == "finished", run
+    repro = run["repro"]
+    assert repro["verdict"] == "fails_as_expected", repro
+    assert FAILURE in repro["output"]
+    assert repro["test_command"] == "pytest test_quotes.py -q -p no:cacheprovider"
+    branch = git(clone, "log", "-1", "--format=%H %s", run["branch"]).split(maxsplit=1)
+    assert branch == [run["commit"], "test: quotes once\n"]
+    timeline = (await client.get(f"{base}/timeline")).json()["items"]
+    assert any(e["what"].startswith("Failing test on wa/inv-") for e in timeline)
+
+    linked = (await client.post(f"{base}/fix-task")).json()
+    task = (await client.get(f"/api/v1/tasks/{linked['fix_task_id']}")).json()
+    assert "## Failing test" in task["description_md"]
+    assert f"`{run['branch']}`" in task["description_md"]

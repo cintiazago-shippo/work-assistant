@@ -1,5 +1,6 @@
 """SQLAlchemy adapters for hypotheses, timeline entries and investigator runs (S6.3)."""
 
+from dataclasses import asdict
 from typing import Any
 
 from sqlalchemy import delete, func, insert, select, update
@@ -8,7 +9,11 @@ from sqlalchemy.sql import Select
 
 from work_assistant.modules.incidents.domain.hypotheses import Evidence, Hypothesis, HypothesisId
 from work_assistant.modules.incidents.domain.investigation import InvestigationId
-from work_assistant.modules.incidents.domain.runs import InvestigationRun, InvestigationRunId
+from work_assistant.modules.incidents.domain.runs import (
+    InvestigationRun,
+    InvestigationRunId,
+    ReproResult,
+)
 from work_assistant.modules.incidents.domain.timeline import TimelineEntry, TimelineEntryId
 from work_assistant.modules.incidents.infrastructure.tables import (
     hypotheses,
@@ -220,6 +225,10 @@ def _r_columns(x: InvestigationRun) -> dict[str, Any]:
         "counts": x.counts,
         "started_at": x.started_at,
         "finished_at": x.finished_at,
+        "profile": x.profile,
+        "hypothesis_id": HypothesisId.parse(x.hypothesis_id).value if x.hypothesis_id else None,
+        "branch": x.branch,
+        "repro": asdict(x.repro) if x.repro else None,
     }
 
 
@@ -239,6 +248,10 @@ def _r(row: Any) -> InvestigationRun:
         counts=dict(row["counts"] or {}),
         started_at=row["started_at"],
         finished_at=row["finished_at"],
+        profile=row["profile"],
+        hypothesis_id=str(HypothesisId(row["hypothesis_id"])) if row["hypothesis_id"] else None,
+        branch=row["branch"],
+        repro=ReproResult(**row["repro"]) if row["repro"] else None,
         version=row["version"],
     )
 

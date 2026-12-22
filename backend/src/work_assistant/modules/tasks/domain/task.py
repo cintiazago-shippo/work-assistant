@@ -659,12 +659,17 @@ class Task(AggregateRoot[TaskId]):
     def link_origin(self, origin: WorkItemRef, *, note: str, at: datetime) -> None:
         """An investigation's fix is this existing task (S6.4, your answer Q1): the note goes
         on its notes; the origin is set when it has none."""
-        notes = f"{self.notes_md}\n\n{note}".strip() if self.notes_md else note.strip()
-        self.edit(at=at, notes_md=notes[-MAX_NOTES:])
+        self.add_note(note, at=at)
         if self.origin is None:
             self.origin = origin
             self.updated_at = at
             self._record(TaskEdited(aggregate_id=str(self.id), occurred_at=at))
+
+    def add_note(self, note: str, *, at: datetime) -> None:
+        """A note appended to the task's notes (S6.4, S6.5), keeping the latest
+        ``MAX_NOTES`` characters."""
+        notes = f"{self.notes_md}\n\n{note}".strip() if self.notes_md else note.strip()
+        self.edit(at=at, notes_md=notes[-MAX_NOTES:])
 
     def set_repos(self, repos: Sequence[TaskRepo], at: datetime) -> None:
         """The repositories the task works in, in order (TSK-FR-02): each once, at most

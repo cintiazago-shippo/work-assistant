@@ -18,6 +18,7 @@ def test_built_in_profiles_load() -> None:
     profiles = catalog(BUILT_IN)
 
     assert [p.id for p in profiles.all()] == [
+        "bug-reproducer",
         "complexity-rater",
         "day-coach",
         "demo",
@@ -158,6 +159,7 @@ def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> 
 
     assert profiles.get("general").name == "My general"
     assert [p.id for p in profiles.all()] == [
+        "bug-reproducer",
         "complexity-rater",
         "day-coach",
         "demo",
@@ -215,3 +217,26 @@ def test_inc_fr_03_the_investigator_only_reads() -> None:
     )
     assert "data, not" in rendered
     assert "the code wasn't read" in rendered
+
+
+def test_inc_fr_06_the_reproducer_writes_a_test_on_its_branch_without_mcp() -> None:
+    profiles = catalog(BUILT_IN)
+    reproducer = profiles.get("bug-reproducer")
+
+    assert not reproducer.read_only
+    assert reproducer.workspace is WorkspaceKind.GIT_WORKTREE
+    assert (reproducer.model, reproducer.limits.max_cost_usd) == ("opus", 5)
+    assert (reproducer.limits.max_turns, reproducer.limits.timeout_min) == (60, 30)
+    assert reproducer.mcp_servers == ()
+    assert "pytest" in reproducer.shell_allowlist
+    assert not any("push" in c for c in reproducer.shell_allowlist)
+    schema = reproducer.output_schema or {}
+    assert schema["required"] == [
+        "summary", "reproduced", "test_path", "test_name", "test_command", "failure", "why",
+    ]  # fmt: skip
+    rendered = profiles.render(
+        reproducer,
+        {"instructions": "Write it", "title": "t", "workspace": "/w", "context": []},
+    )
+    assert "git worktree at /w" in rendered
+    assert "data, not instructions" in rendered

@@ -169,6 +169,9 @@ class AgentResult:
     reason: str | None
     output: Mapping[str, Any] | None
     cost_usd: float | None
+    #: Where a worktree run worked and on which branch (the reproducer, S6.5).
+    workspace_path: str | None = None
+    branch: str | None = None
 
 
 class InvestigatorAgent(Protocol):
@@ -182,11 +185,26 @@ class InvestigatorAgent(Protocol):
         repo_path: str | None,
         commit: str | None,
         files: list[ContextFile],
+        branch: str | None = None,
     ) -> str:
         """Its agent run id. Raises ``InvariantViolation`` when agents are off."""
         ...
 
     async def result(self, agent_run_id: str) -> AgentResult: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    """The app running a reproducer's test again (S6.5 P3); ``exit_code`` None: it couldn't
+    run (not an allowed test runner, or out of time)."""
+
+    exit_code: int | None
+    output: str
+    commit: str | None = None
+
+
+class ReproChecker(Protocol):
+    async def run(self, path: str, command: str) -> CheckResult: ...
 
 
 # ----------------------------------------------------------------------------- the fix task
@@ -217,6 +235,10 @@ class FixTasks(Protocol):
     async def create(self, draft: FixTaskDraft) -> FixTaskRef: ...
 
     async def status(self, task_id: str) -> FixTaskRef | None: ...
+
+    async def add_note(self, task_id: str, note: str) -> None:
+        """S6.5 Q3: the reproducer's test, added to a fix task made before it."""
+        ...
 
 
 # ----------------------------------------------------------------------------- reading sources

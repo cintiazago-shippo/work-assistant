@@ -10,12 +10,17 @@ from work_assistant.modules.incidents.application.analysis import (
     TimelineHandler,
 )
 from work_assistant.modules.incidents.application.fix_task import FixTaskHandler
+from work_assistant.modules.incidents.application.reproduce import (
+    INSTRUCTIONS as REPRO_INSTRUCTIONS,
+)
+from work_assistant.modules.incidents.application.reproduce import ReproduceHandler
 from work_assistant.modules.incidents.application.signals import CollectJob, SignalsHandler
 from work_assistant.modules.incidents.application.use_cases import InvestigationsHandler
 from work_assistant.modules.incidents.infrastructure.fix_tasks import TasksFixTasks
 from work_assistant.modules.incidents.infrastructure.investigator import (
     PlatformInvestigatorAgent,
     TasksLocalRepos,
+    WorktreeReproChecker,
 )
 from work_assistant.modules.incidents.infrastructure.repository import SqlIncidentsUnitOfWork
 from work_assistant.modules.incidents.infrastructure.source_reader import FacadeSourceReader
@@ -64,4 +69,22 @@ class IncidentsContainer(containers.DeclarativeContainer):
         clock=core.clock,
         tasks=fix_tasks,
         repos=local_repos,
+    )
+    reproducer_agent = providers.Singleton(
+        PlatformInvestigatorAgent,
+        facades=core.facades,
+        data_dir=providers.Callable(Path, core.config.provided["data_dir"]),
+        profile="bug-reproducer",
+        instructions=REPRO_INSTRUCTIONS,
+        what="the bug reproducer",
+    )
+    checker = providers.Singleton(WorktreeReproChecker)
+    reproduce = providers.Factory(
+        ReproduceHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        agent=reproducer_agent,
+        repos=local_repos,
+        checker=checker,
+        tasks=fix_tasks,
     )

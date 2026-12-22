@@ -27,7 +27,9 @@ backlog → planning → in_progress → in_review → done
   link only) and the repo, or — when that Jira key already has an open task — that task, with
   the root cause added to its notes. A task keeps an optional **`origin`**
   (`{module, type, id}`), set once; the task's header shows "From investigation #N", which
-  opens the investigation (read from the Incidents API when the page shows).
+  opens the investigation (read from the Incidents API when the page shows). S6.5:
+  `FIX_TASKS.add_note(task_id, note)` appends a reproducer's failing test to the notes of a
+  fix task made before it (a missing task is ignored).
 
   ![A fix task with its link back, as built in S6.4](images/F3-fix-task-s6.4.png)
 

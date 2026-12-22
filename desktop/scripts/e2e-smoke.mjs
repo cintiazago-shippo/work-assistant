@@ -50,7 +50,12 @@ for (const name of ['manifestService', 'rating']) {
     })
   git('init', '-q', '-b', 'main')
   writeFileSync(join(repo, 'README.md'), name)
-  git('add', 'README.md')
+  // S6.5: `npm test` runs the test the scripted reproducer writes.
+  writeFileSync(
+    join(repo, 'package.json'),
+    JSON.stringify({ name, private: true, scripts: { test: 'node test_quotes.js' } }),
+  )
+  git('add', 'README.md', 'package.json')
   git('commit', '-q', '-m', 'init')
   // A local bare origin, so a step's draft PR (S3.6) can push its branch.
   execFileSync('git', ['init', '-q', '--bare', `${repo}.git`], { stdio: 'ignore' })
@@ -214,6 +219,40 @@ script:
           category: security
           message: "== on secrets can leak timing."
           suggested_comment: "Could we use hmac.compare_digest here?"
+`,
+)
+
+// A scripted bug reproducer (S6.5): really commits a failing test on its branch, no AI.
+writeFileSync(
+  join(dataDir, 'agents', 'bug-reproducer.yaml'),
+  `id: bug-reproducer
+name: Bug reproducer (scripted for e2e)
+runtime: scripted
+workspace: git_worktree
+shell_allowlist: ["printf", "git -c"]
+prompt: "{{ instructions }}"
+output_schema: {type: object}
+script:
+  - delay: 0.4
+  - say: "Writing a test that counts quote calls."
+  - tool: Bash
+    input:
+      command: >-
+        printf 'const assert = require("node:assert")\\nassert.strictEqual(3, 1, "quote called 3 times, expected 1")\\n'
+        >> test_quotes.js &&
+        git -c user.email=e2e@example.com -c user.name=e2e add test_quotes.js &&
+        git -c user.email=e2e@example.com -c user.name=e2e commit -qm "test: quotes once"
+    exec: true
+  - cost: 1.12
+  - output:
+      summary: "A test that buys one label and counts the rating quotes."
+      reproduced: true
+      test_path: test_quotes.js
+      test_name: quotes once per purchase
+      test_command: "npm test"
+      failure: "quote called 3 times, expected 1"
+      why: "Without the quote cache each purchase asks for a quote again."
+  - summary: "Committed a failing test"
 `,
 )
 
@@ -1457,6 +1496,29 @@ try {
     await side.getByText('First TimeoutError in purchase()').waitFor()
     await screenshot(window, 'incidents-hypotheses.png')
     check(true, 'Hypotheses: one root cause, a rejected one, and the timeline with a note')
+    // S6.5: Write a failing test on the root cause → the reproducer on Agents → fails as expected
+    await window
+      .getByRole('region', { name: 'Root cause' })
+      .getByRole('button', { name: 'Write a failing test' })
+      .click()
+    const reproDialog = window.getByRole('dialog', { name: 'Write a failing test' })
+    await reproDialog
+      .getByRole('combobox', { name: 'Repository' })
+      .selectOption({ label: 'rating' })
+    await reproDialog.getByRole('button', { name: 'Write the test' }).click()
+    const reproCard = window.getByRole('button', {
+      name: 'bug-reproducer · a failing test for the root cause',
+    })
+    await reproCard.getByText('Test fails as expected').waitFor({ timeout: 60_000 })
+    await screenshot(window, 'incidents-reproducer.png')
+    const reproText = await reproCard.textContent()
+    check(
+      reproText.includes('Branch wa/inv-1-repro') &&
+        reproText.includes('Not pushed') &&
+        reproText.includes('quote called 3 times, expected 1'),
+      'Write a failing test leaves a local branch whose test fails for the right reason',
+    )
+    await window.getByRole('tab', { name: /^Hypotheses/ }).click()
     // S6.4: Create fix task → the task in Tasks, linked back → Resolve (prefilled) → Close
     await window
       .getByRole('region', { name: 'Root cause' })
@@ -1475,6 +1537,10 @@ try {
     await fromInvestigation.waitFor({ timeout: 10_000 })
     await window.getByText('The 10:35 deploy removed the rate-quote cache').first().waitFor()
     await screenshot(window, 'tasks-fix-task.png')
+    check(
+      (await window.locator('textarea').first().inputValue()).includes('## Failing test'),
+      'The fix task carries the failing test',
+    )
     check(true, 'Create fix task makes a Backlog task with the root cause, linked both ways')
     await fromInvestigation.click()
     await window

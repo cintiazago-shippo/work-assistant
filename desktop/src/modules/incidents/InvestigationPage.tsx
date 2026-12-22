@@ -58,6 +58,7 @@ function Detail({ item }: { item: Investigation }) {
   const hypotheses = useHypotheses(item.id)
   const runs = useRuns(item.id)
   const runItems = runs.data?.items ?? []
+  const investigatorRuns = runItems.filter((r) => r.profile === 'investigator')
   const spent = runItems.reduce((sum, r) => sum + (r.cost_usd ?? 0), 0)
   // A run that ends brings hypotheses, timeline entries and signals: refresh them.
   const ended = runItems.filter((r) => r.status !== 'running').length
@@ -110,7 +111,7 @@ function Detail({ item }: { item: Investigation }) {
             ))}
           {runItems.length > 0 && (
             <span>
-              {runItems.length} investigator run{runItems.length === 1 ? '' : 's'} · $
+              {agentRuns(investigatorRuns.length, runItems.length - investigatorRuns.length)} · $
               {spent.toFixed(2)}
             </span>
           )}
@@ -144,7 +145,7 @@ function Detail({ item }: { item: Investigation }) {
           ) : tab === 'signals' ? (
             <SignalsTab item={item} onInvestigate={() => setTab('agents')} />
           ) : tab === 'hypotheses' ? (
-            <HypothesesTab item={item} save={save} />
+            <HypothesesTab item={item} save={save} onReproducing={() => setTab('agents')} />
           ) : tab === 'timeline' ? (
             <TimelineTab item={item} />
           ) : (
@@ -270,4 +271,14 @@ function Overview({ item, save }: { item: Investigation; save: (b: Investigation
       </section>
     </div>
   )
+}
+
+/** "2 investigator runs, 1 failing test" for the header. */
+function agentRuns(investigator: number, reproducer: number): string {
+  return [
+    investigator ? `${investigator} investigator run${investigator === 1 ? '' : 's'}` : '',
+    reproducer ? `${reproducer} failing test${reproducer === 1 ? '' : 's'}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
 }

@@ -347,11 +347,16 @@ class FakeAgent:
         repo_path: str | None,
         commit: str | None,
         files: list[ContextFile],
+        branch: str | None = None,
     ) -> str:
         run_id = f"run_{len(self.started) + 1}"
         self.started.append(
-            {"title": title, "repo": repo_path, "commit": commit, "files": [f.name for f in files]}
-        )
+            {
+                "title": title, "repo": repo_path, "commit": commit,
+                "files": [f.name for f in files], "branch": branch,
+                "text": {f.name: f.text for f in files},
+            }
+        )  # fmt: skip
         return run_id
 
     async def result(self, agent_run_id: str) -> AgentResult:

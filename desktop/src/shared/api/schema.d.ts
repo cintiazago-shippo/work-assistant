@@ -762,6 +762,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/incidents/{item_id}/repro-runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reproduce Bug
+     * @description *Write a failing test* (INC-FR-06): the bug-reproducer (Opus, up to $5) on a new
+     *     local branch from the clone; nothing is pushed. One at a time.
+     */
+    post: operations['writeFailingTest']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/incidents/{item_id}/runs': {
     parameters: {
       query?: never
@@ -4615,6 +4636,11 @@ export interface components {
     InvestigatorRunResponse: {
       /** Agent Run Id */
       agent_run_id: string
+      /**
+       * Branch
+       * @description Reproducer: its local branch (not pushed)
+       */
+      branch: string | null
       /** Commit */
       commit: string | null
       /** Cost Usd */
@@ -4628,16 +4654,29 @@ export interface components {
       }
       /** Finished At */
       finished_at: string | null
+      /**
+       * Hypothesis Id
+       * @description Reproducer: the hypothesis (null: root cause)
+       */
+      hypothesis_id: string | null
       /** Id */
       id: string
       /** Number */
       number: number
+      /**
+       * Profile
+       * @description S6.5
+       * @enum {string}
+       */
+      profile: 'investigator' | 'reproducer'
       /** Reason */
       reason: string | null
       /** Repo */
       repo: string | null
       /** Repo Note */
       repo_note: string | null
+      /** @description Reproducer: the test and the verdict */
+      repro: components['schemas']['ReproResponse'] | null
       /**
        * Started At
        * Format: date-time
@@ -5420,6 +5459,51 @@ export interface components {
        * @description The clone the signals point at
        */
       suggested: string | null
+    }
+    /** ReproRequest */
+    ReproRequest: {
+      /**
+       * Commit
+       * @description Default: its head
+       */
+      commit?: string | null
+      /**
+       * Hypothesis Id
+       * @description Null: the root cause
+       */
+      hypothesis_id?: string | null
+      /**
+       * Repo Path
+       * @description A clone under the repos folder
+       */
+      repo_path: string
+    }
+    /** ReproResponse */
+    ReproResponse: {
+      /**
+       * Failure
+       * @description The failure line the agent reported
+       */
+      failure: string
+      /**
+       * Output
+       * @description The last 60 lines of the app's run
+       */
+      output: string
+      /** Test Command */
+      test_command: string
+      /** Test Name */
+      test_name: string
+      /** Test Path */
+      test_path: string
+      /**
+       * Verdict
+       * @description The app's, after running the test again
+       * @enum {string}
+       */
+      verdict: 'fails_as_expected' | 'not_reproduced' | 'fails_otherwise' | 'could_not_run'
+      /** Why */
+      why: string
     }
     /** ResolveRequest */
     ResolveRequest: {
@@ -6596,6 +6680,8 @@ export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
 export type SchemaReposResponse = components['schemas']['ReposResponse']
+export type SchemaReproRequest = components['schemas']['ReproRequest']
+export type SchemaReproResponse = components['schemas']['ReproResponse']
 export type SchemaResolveRequest = components['schemas']['ResolveRequest']
 export type SchemaReviewItemResponse = components['schemas']['ReviewItemResponse']
 export type SchemaReviewRowResponse = components['schemas']['ReviewRowResponse']
@@ -8220,6 +8306,42 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ReposResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  writeFailingTest: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReproRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigatorRunResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

@@ -5,7 +5,8 @@ import { Link } from 'react-router'
 import { cn } from '@/shared/ui/cn'
 import { DetailsPanel } from '@/shared/ui/DetailsPanel'
 
-import { type Investigation, type InvestigatorRun, useRunLog, useRuns } from './api'
+import { type Investigation, type InvestigatorRun, useHypotheses, useRunLog, useRuns } from './api'
+import { ReproDetails, VerdictChip } from './Reproduce'
 
 const STATUS: Record<InvestigatorRun['status'], { label: string; tone: string }> = {
   running: {
@@ -53,9 +54,21 @@ function counts(run: InvestigatorRun): string {
   return parts.join(', ')
 }
 
-/** Agents (INC-FR-03, design S6.0): the investigator's runs; the live log in the right panel. */
+/** The card's title: which agent and what for. */
+function title(run: InvestigatorRun, statements: Map<string, string>): string {
+  if (run.profile !== 'reproducer') return `incident-investigator · run ${run.number}`
+  const target = run.hypothesis_id
+    ? `“${statements.get(run.hypothesis_id) ?? 'a hypothesis'}”`
+    : 'the root cause'
+  return `bug-reproducer · a failing test for ${target}`
+}
+
+/** Agents (INC-FR-03, 06; design S6.0): the investigator's and the reproducer's runs, newest
+ * first; the live log in the right panel. */
 export function AgentsTab({ item }: { item: Investigation }) {
   const runs = useRuns(item.id)
+  const hypotheses = useHypotheses(item.id)
+  const statements = new Map((hypotheses.data?.items ?? []).map((h) => [h.id, h.statement]))
   const [picked, setPicked] = useState<string | null>(null)
   const items = runs.data?.items ?? []
   const shown = items.find((r) => r.id === picked) ?? items[0]
@@ -64,7 +77,8 @@ export function AgentsTab({ item }: { item: Investigation }) {
       {runs.isPending && <p className="text-zinc-500">Loading…</p>}
       {runs.data && items.length === 0 && (
         <p className="rounded-lg border border-dashed border-zinc-300 px-4 py-8 text-center text-zinc-500 dark:border-zinc-700">
-          No runs yet. Investigate from the Signals tab.
+          No runs yet. Investigate from the Signals tab, or write a failing test from the root
+          cause.
         </p>
       )}
       <ul className="flex flex-col gap-3">
@@ -72,7 +86,7 @@ export function AgentsTab({ item }: { item: Investigation }) {
           <li key={run.id}>
             <button
               type="button"
-              aria-label={`incident-investigator · run ${run.number}`}
+              aria-label={title(run, statements)}
               aria-pressed={shown?.id === run.id}
               onClick={() => setPicked(run.id)}
               className={cn(
@@ -83,30 +97,33 @@ export function AgentsTab({ item }: { item: Investigation }) {
               )}
             >
               <span className="flex items-center gap-2">
-                <span className="flex-1 font-semibold">
-                  incident-investigator · run {run.number}
-                </span>
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                    STATUS[run.status].tone,
-                  )}
-                >
-                  {STATUS[run.status].label}
-                </span>
+                <span className="min-w-0 flex-1 font-semibold">{title(run, statements)}</span>
+                {run.repro ? (
+                  <VerdictChip repro={run.repro} />
+                ) : (
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                      STATUS[run.status].tone,
+                    )}
+                  >
+                    {STATUS[run.status].label}
+                  </span>
+                )}
               </span>
               {run.summary && (
                 <span className="text-zinc-700 dark:text-zinc-300">{run.summary}</span>
               )}
               {run.reason && <span className="text-red-700 dark:text-red-400">{run.reason}</span>}
               {counts(run) && <span className="text-xs text-zinc-500">{counts(run)}</span>}
+              {run.profile === 'reproducer' && <ReproDetails run={run} />}
               <span className="text-xs text-zinc-500">
                 {[
                   time(run.started_at),
                   'Opus',
                   run.cost_usd !== null ? `$${run.cost_usd.toFixed(2)}` : null,
                   minutes(run),
-                  readLine(run),
+                  run.profile === 'reproducer' ? null : readLine(run),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -127,6 +144,8 @@ export function AgentsTab({ item }: { item: Investigation }) {
 
 function RunLog({ run }: { run: InvestigatorRun }) {
   const log = useRunLog(run.agent_run_id)
+  const reproducer = run.profile === 'reproducer'
+  const who = reproducer ? 'Reproducer' : 'Investigator'
   const lines = (log.data?.items ?? []).flatMap((line) => {
     const p = line.payload as Record<string, unknown>
     const at = time(line.at)
@@ -143,14 +162,14 @@ function RunLog({ run }: { run: InvestigatorRun }) {
       return [{ at, text: String(p['message']) }]
     }
     if (line.kind === 'approval_resolved' && p['decision'] === 'denied') {
-      return [{ at, text: `Denied ${String(p['tool'])}: read-only` }]
+      return [{ at, text: `Denied ${String(p['tool'])}${reproducer ? '' : ': read-only'}` }]
     }
     return []
   })
   return (
-    <section aria-label="Investigator log" className="flex flex-col gap-3 p-4 text-[13px]">
+    <section aria-label={`${who} log`} className="flex flex-col gap-3 p-4 text-[13px]">
       <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
-        Investigator · run {run.number} log
+        {who} · run {run.number} log
         {run.status === 'running' && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
       </h3>
       <ol aria-label="Live log" className="flex flex-col gap-1.5">
@@ -163,7 +182,9 @@ function RunLog({ run }: { run: InvestigatorRun }) {
         ))}
       </ol>
       <p className="border-t border-zinc-200 pt-3 text-xs text-zinc-500 dark:border-zinc-800">
-        Read-only: write tools of New Relic, Slack, incident.io, Jira and GitHub are denied.
+        {reproducer
+          ? 'In its own worktree: test runners and local git run without asking; anything else asks. Nothing is pushed.'
+          : 'Read-only: write tools of New Relic, Slack, incident.io, Jira and GitHub are denied.'}
       </p>
       <Link
         to={`/agents?run=${run.agent_run_id}`}
