@@ -12,8 +12,8 @@ make check        # lint, format, types, unit tests (backend + desktop)
 make e2e          # build + launch the real app and drive every section (needs make db-up)
 ```
 
-The e2e smoke (`scripts/e2e-smoke.mjs`) starts fake MCP / OAuth / GitHub / Atlassian
-servers, a fake `gh` and local git repos with a bare `origin`, and checks todos, goals, the
+The e2e smoke (`scripts/e2e-smoke.mjs`) starts fake MCP / OAuth / GitHub / Atlassian /
+New Relic / incident.io / Slack servers, a fake `gh` and local git repos with a bare `origin`, and checks todos, goals, the
 dashboard, an agent run with an approval, integrations, the app MCP server, and a whole task:
 Jira import → context documents → planner → approve → _Start all_ (scripted implementer
 commits on stacked branches) → draft PR card → PR opened → In review → Refresh → merged →
@@ -25,7 +25,14 @@ Reviews (⌘5 → Refresh → my request and my team's in score order → snooze
 back → AI review with the scripted `pr-reviewer` → the review page: accept the finding, a
 file comment, back and the queue counts 2 drafts, open again → tick one, summary, the preview
 → Post review → the fake GitHub got exactly that comment and the PR left → the dashboard's
-review queue and Review next PR), and the end of the day: End day (⌘⇧E) → choices for unfinished
+review queue and Review next PR), Incidents (⌘4 → New investigation from an incident.io link →
+its incident, AI findings, updates and timeline collected → Investigate with the scripted
+investigator → the run and its log → the dashboard's Incidents widget and _Investigation
+ready_ → mark the root cause, reject one, a timeline note → Write a failing test (the scripted
+reproducer commits an `npm test` test on `wa/inv-1-repro`, the app runs it again: fails as
+expected) → Create fix task → the task with "From investigation #1" and the failing test →
+Resolve (prefilled) → Close → a New Relic link (title filled, error-rate chart, stack trace,
+deployments), a Jira key and a Slack thread collected), and the end of the day: End day (⌘⇧E) → choices for unfinished
 todos and a reflection → the day coach's suggestion added as a todo → a typed top-3 item →
 close → History → the moved todo shows up tomorrow, then the next morning (the app relaunched
 with the backend's clock 24 h ahead, `WA_ENV=test WA_TEST_NOW_OFFSET=24`): the start-of-day
@@ -46,16 +53,18 @@ electron/shared/   types shared by main, preload and renderer
 src/app/           shell, startup screen, router, module registry
 src/shared/        API client, connection store, UI components (no feature code)
 src/modules/<id>/  one folder per section; imports only src/shared and itself
-                   dashboard · todos · tasks · reviews · performance · impact · agents · settings
+                   dashboard · todos · tasks · incidents · reviews · performance · impact ·
+                   agents · settings
 ```
 
 Server state uses TanStack Query (keys start with the module id, so live events from the
 backend refresh them); UI state uses Zustand. Pages can put details in the shell's right
 panel with `<DetailsPanel>` (`src/shared/ui`); Tasks uses it for a step's live log,
 approvals and follow-ups, Reviews for a PR's AI review and, on the review page, the
-description, the AI summary, draft comments and the submit box. Modules can add overlays (the start-of-day panel), dashboard
+description, the AI summary, draft comments and the submit box, Incidents for an agent run's
+live log. Modules can add overlays (the start-of-day panel), dashboard
 widgets and quick actions, status items and Settings sections. Shortcuts: ⌘1–9 sections, ⌘,
-settings, ⌘N new task (Tasks and the dashboard), ⌘⇧E end day (today's Daily review), ⌘⇧T
+settings, ⌘N new task (Tasks and the dashboard) or new investigation (Incidents), ⌘⇧E end day (today's Daily review), ⌘⇧T
 quick add from anywhere (a small window), ⌘Z undo after a delete or archive, ⌘⇧P present on the
 Impact page, Esc skips the start-of-day panel for today; on Reviews `j`/`k`, `Enter`, `s`,
 `⌥↑/↓`, and on a review page `n`/`p`, `a`, `c`, `]`/`[`, `⌘Enter` (the post preview), Esc.

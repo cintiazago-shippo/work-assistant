@@ -1,6 +1,6 @@
 # F2 — Incidents & Bugs
 
-Status: In progress (M6; S6.1 opening, list and overview built) · Module: `incidents` · Context prefix: `INC`
+Status: P0 and INC-FR-06 done (M6, 2026-12-22: opening, signals, investigator, hypotheses and timeline, status and fix task, bug reproducer); INC-FR-08–10 planned · Module: `incidents` · Context prefix: `INC`
 
 ## Purpose
 Speed up analysis of production incidents and bugs: collect signals in one place, let

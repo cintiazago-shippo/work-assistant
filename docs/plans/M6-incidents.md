@@ -1,6 +1,6 @@
 # Plan — M6 Incidents
 
-Status: **Approved** (2026-12-21, with proposals P1–P10) · Milestone: M6 (specs/12-roadmap.md)
+Status: **Done** (2026-12-22, PRs #80–#87; approved 2026-12-21 with proposals P1–P10) · Milestone: M6 (specs/12-roadmap.md)
 
 Goal: one place to investigate a production incident or a bug. The app pulls in what the
 ticket, New Relic, incident.io and Slack already know. An agent builds a timeline and ranks
@@ -85,13 +85,13 @@ Design preview: F2 "Design preview (M6)".
 | Slice | What | Requirements | Done when |
 |-------|------|--------------|-----------|
 | S6.0 ✅ | **Design**: update the Investigation board and add *New investigation*, the Signals tab with per-source collection states, the investigator run, the reproducer result and the dashboard widget; images in F2. Reviewed with you before code | F2 | You approve the design |
-| S6.1 | **Module + opening**: `incidents` module (generator), `Investigation` aggregate (kind, title, severity, status, sources), link parsing, create / edit / list; the Incidents page (`⌘4`) list and the detail Overview; `Incidents.InvestigationOpened` and activity | INC-FR-01 | I open an investigation from a link or blank and see it in the list |
+| S6.1 ✅ | **Module + opening**: `incidents` module (generator), `Investigation` aggregate (kind, title, severity, status, sources), link parsing, create / edit / list; the Incidents page (`⌘4`) list and the detail Overview; `Incidents.InvestigationOpened` and activity | INC-FR-01 | I open an investigation from a link or blank and see it in the list |
 | S6.2 ✅ | **Signals**: a read-only MCP reader in integrations; collection per source (Jira, New Relic, incident.io, Slack) with states and *Collect again*; manual signals; the Signals tab | INC-FR-02, 11 | A New Relic link brings in the stack trace, the error trend and recent deploys within 10 s |
-| S6.2b | **incident.io and Slack signals**: incident.io with an API key (Keychain); the incident, its updates and timeline; Slack threads; both fill the New investigation dialog (`docs/plans/M6-S6.2b-incident-io-slack.md`) | INC-FR-02, 11 | An incident.io or Slack link brings in its signals |
-| S6.3 | **Investigator + hypotheses + timeline**: `incident-investigator` profile (Opus, $3, structured output), read-only checkout of the affected repo, live log; Hypotheses tab (confirm / reject / edit / add, one root cause); Timeline tab with notes | INC-FR-03, 04, 05 | *Investigate* gives ranked hypotheses with evidence, and I mark the root cause |
-| S6.4 | **Status, fix task, dashboard**: status flow and the resolve rule; *Create fix task* through a new Tasks facade, linked both ways; the Incidents widget and Waiting for you | INC-FR-07, F2 rule, F1 | A root cause becomes a Task linked to the investigation |
-| S6.5 | **Bug reproducer**: `bug-reproducer` profile (Opus, $5), worktree branch, the test result as an outcome; passed to the fix task | INC-FR-06 | *Write a failing test* leaves a branch whose test fails for the right reason |
-| — | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m6`) |
+| S6.2b ✅ | **incident.io and Slack signals**: incident.io with an API key (Keychain); the incident, its updates and timeline; Slack threads; both fill the New investigation dialog (`docs/plans/M6-S6.2b-incident-io-slack.md`) | INC-FR-02, 11 | An incident.io or Slack link brings in its signals |
+| S6.3 ✅ | **Investigator + hypotheses + timeline**: `incident-investigator` profile (Opus, $3, structured output), read-only checkout of the affected repo, live log; Hypotheses tab (confirm / reject / edit / add, one root cause); Timeline tab with notes | INC-FR-03, 04, 05 | *Investigate* gives ranked hypotheses with evidence, and I mark the root cause |
+| S6.4 ✅ | **Status, fix task, dashboard**: status flow and the resolve rule; *Create fix task* through a new Tasks facade, linked both ways; the Incidents widget and Waiting for you | INC-FR-07, F2 rule, F1 | A root cause becomes a Task linked to the investigation |
+| S6.5 ✅ | **Bug reproducer**: `bug-reproducer` profile (Opus, $5), worktree branch, the test result as an outcome; passed to the fix task | INC-FR-06 | *Write a failing test* leaves a branch whose test fails for the right reason |
+| — ✅ | Close the milestone (`finish-milestone`) | | READMEs, roadmap (`docs/close-m6`) |
 
 Out of M6: the RCA / postmortem write-up (INC-FR-08), incident.io sync with on-call status
 (INC-FR-09), similar investigations (INC-FR-10) and PII redaction (SEC-NFR-07's option).
