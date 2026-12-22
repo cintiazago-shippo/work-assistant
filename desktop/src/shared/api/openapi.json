@@ -1765,6 +1765,72 @@
         "title": "EditGoalRequest",
         "type": "object"
       },
+      "EditInvestigationRequest": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": ["incident", "bug"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "notes_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes Md"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": ["SEV1", "SEV2", "SEV3", "SEV4"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": ["open", "investigating", "mitigated", "resolved", "closed"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "EditInvestigationRequest",
+        "type": "object"
+      },
       "EditPlanRequest": {
         "description": "The whole plan as I want it; steps are numbered in this order.",
         "properties": {
@@ -4626,6 +4692,147 @@
         "title": "ImportServersRequest",
         "type": "object"
       },
+      "InvestigationListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvestigationResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "InvestigationListResponse",
+        "type": "object"
+      },
+      "InvestigationResponse": {
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": ["incident", "bug"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notes_md": {
+            "title": "Notes Md",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "root_cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First line of the root cause, \"Unknown\" or null",
+            "title": "Root Cause"
+          },
+          "root_cause_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Cause Md"
+          },
+          "root_cause_unknown": {
+            "title": "Root Cause Unknown",
+            "type": "boolean"
+          },
+          "severity": {
+            "enum": ["SEV1", "SEV2", "SEV3", "SEV4"],
+            "title": "Severity",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceResponse"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "enum": ["open", "investigating", "mitigated", "resolved", "closed"],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "title",
+          "severity",
+          "status",
+          "sources",
+          "notes_md",
+          "root_cause_md",
+          "root_cause_unknown",
+          "root_cause",
+          "opened_at",
+          "updated_at",
+          "resolved_at",
+          "closed_at",
+          "version"
+        ],
+        "title": "InvestigationResponse",
+        "type": "object"
+      },
       "JiraResponse": {
         "properties": {
           "components": {
@@ -4771,6 +4978,19 @@
         },
         "required": ["kind", "old", "new", "text"],
         "title": "LineResponse",
+        "type": "object"
+      },
+      "LinkRequest": {
+        "properties": {
+          "link": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Link",
+            "type": "string"
+          }
+        },
+        "required": ["link"],
+        "title": "LinkRequest",
         "type": "object"
       },
       "LinkResponse": {
@@ -5176,6 +5396,61 @@
         "title": "NewGoalRequest",
         "type": "object"
       },
+      "OpenInvestigationRequest": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": ["incident", "bug"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": ["SEV1", "SEV2", "SEV3", "SEV4"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A link or Jira key",
+            "title": "Source"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "OpenInvestigationRequest",
+        "type": "object"
+      },
       "OpenPullRequestRequest": {
         "properties": {
           "body": {
@@ -5301,6 +5576,21 @@
         },
         "required": ["id", "title", "priority", "due_date", "ticked"],
         "title": "OverdueTodoResponse",
+        "type": "object"
+      },
+      "ParsedSourceResponse": {
+        "properties": {
+          "kind": {
+            "enum": ["incident", "bug"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceResponse"
+          }
+        },
+        "required": ["source", "kind"],
+        "title": "ParsedSourceResponse",
         "type": "object"
       },
       "ParsedTodoResponse": {
@@ -6936,6 +7226,34 @@
         "enum": ["manual", "claude_code_user", "claude_code_local", "mcp_json"],
         "title": "SourceKind",
         "type": "string"
+      },
+      "SourceResponse": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "system": {
+            "enum": ["jira", "newrelic", "incidentio", "slack"],
+            "title": "System",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": ["system", "key", "url", "label", "detail"],
+        "title": "SourceResponse",
+        "type": "object"
       },
       "StartDayRequest": {
         "properties": {
@@ -10490,6 +10808,407 @@
         },
         "summary": "Do Refresh",
         "tags": ["impact"]
+      }
+    },
+    "/api/v1/incidents": {
+      "get": {
+        "operationId": "listInvestigations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["incident", "bug"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["SEV1", "SEV2", "SEV3", "SEV4"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "not_closed",
+              "enum": [
+                "open",
+                "investigating",
+                "mitigated",
+                "resolved",
+                "closed",
+                "not_closed",
+                "all"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Items",
+        "tags": ["incidents"]
+      },
+      "post": {
+        "operationId": "openInvestigation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInvestigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Open Item",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/sources:parse": {
+      "post": {
+        "description": "What a pasted link or key is (Jira, New Relic, incident.io, Slack). No network.",
+        "operationId": "parseIncidentSource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParsedSourceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Parse Source",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}": {
+      "get": {
+        "operationId": "getInvestigation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Get Item",
+        "tags": ["incidents"]
+      },
+      "patch": {
+        "operationId": "editInvestigation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditInvestigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Edit Item",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}/sources": {
+      "post": {
+        "operationId": "addInvestigationSource",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Add Source",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}/sources/{index}": {
+      "delete": {
+        "operationId": "removeInvestigationSource",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Remove Source",
+        "tags": ["incidents"]
       }
     },
     "/api/v1/integrations/atlassian": {

@@ -50,5 +50,7 @@ class {{Entity}}(AggregateRoot[{{Entity}}Id]):
     @classmethod
     def create(cls, *, title: str, at: datetime) -> "{{Entity}}":
         item = cls({{Entity}}Id.new(), title=clean_title(title), created_at=at)
-        item._record({{Entity}}Created(aggregate_id=str(item.id), occurred_at=at, title=item.title))
+        item._record(
+            {{Entity}}Created(aggregate_id=str(item.id), occurred_at=at, title=item.title)
+        )
         return item

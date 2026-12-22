@@ -1224,6 +1224,37 @@ try {
         (await reviewTable.getByRole('row', { name: 'Webhook signature v2' }).count()) === 0,
       'Reviews posts exactly the ticked comment, only from the preview, and the PR leaves',
     )
+
+    // S6.1: ⌘4 → New investigation (⌘N) from an incident.io link → the detail → back → listed
+    await window.keyboard.press(`${modifier}+4`)
+    await window.getByText('No investigations yet').waitFor({ timeout: 15_000 })
+    await window.keyboard.press(`${modifier}+n`)
+    const newDialog = window.getByRole('dialog', { name: 'New investigation' })
+    await newDialog
+      .getByRole('textbox', { name: 'Link or key' })
+      .fill('https://app.incident.io/shippo/incidents/221')
+    await newDialog.getByText('incident.io 221').waitFor({ timeout: 10_000 })
+    await newDialog.getByRole('textbox', { name: 'Title' }).fill('Label purchase p95 above 4 s')
+    await newDialog.getByRole('combobox', { name: 'Severity' }).selectOption('SEV2')
+    await newDialog.getByRole('button', { name: 'Open investigation' }).click()
+    await window
+      .getByRole('heading', { name: 'Label purchase p95 above 4 s' })
+      .waitFor({ timeout: 10_000 })
+    await window.getByRole('textbox', { name: 'Notes' }).fill('p95 jumped after deploy #402')
+    await screenshot(window, 'incidents-overview.png')
+    await window.getByRole('link', { name: 'Back to Incidents' }).click()
+    const incidentRow = window
+      .getByRole('table', { name: 'Investigations' })
+      .getByRole('row', { name: 'Label purchase p95 above 4 s' })
+    await incidentRow.waitFor({ timeout: 10_000 })
+    await screenshot(window, 'incidents-list.png')
+    const incidentText = await incidentRow.textContent()
+    check(
+      incidentText.includes('SEV-2') &&
+        incidentText.includes('#1 · Incident · incident.io 221') &&
+        incidentText.includes('Open'),
+      'Incidents opens an investigation from an incident.io link and lists it',
+    )
     await window.keyboard.press(`${modifier}+1`)
     const reviewWidget = window.getByRole('list', { name: 'Review queue' })
     await reviewWidget.waitFor({ timeout: 10_000 })
@@ -1240,6 +1271,8 @@ try {
 
   // End of day (M4, S4.2): End day → choose for unfinished todos → reflect → close → History.
   await window.keyboard.press(`${modifier}+2`)
+  // The dashboard's widget has a "New todo" box too: wait for the Todos page before typing
+  await window.getByRole('tab', { name: 'Upcoming' }).waitFor()
   const keepTodo = `Move me ${Date.now()}`
   const dropTodo = `Drop me ${Date.now()}`
   for (const title of [keepTodo, dropTodo]) {
