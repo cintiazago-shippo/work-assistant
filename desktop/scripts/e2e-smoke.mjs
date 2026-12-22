@@ -215,7 +215,16 @@ let fakeGitHub = null
 let fakeGitHubUrl = null
 let fakeAtlassian = null
 let fakeAtlassianUrl = null
+// S6.2: a fake New Relic with the read-only tools Incidents calls, behind an OAuth sign-in.
+let fakeNewRelic = null
+let fakeNewRelicUrl = null
 if (canImport) {
+  fakeNewRelic = spawn(fixturePython, ['-m', 'tests.support.fake_oauth_mcp', '--incidents'], {
+    cwd: backendDir,
+    stdio: ['pipe', 'pipe', 'inherit'],
+  })
+  const [newRelicLine] = await once(createInterface({ input: fakeNewRelic.stdout }), 'line')
+  fakeNewRelicUrl = String(newRelicLine).trim()
   fakeAtlassian = spawn(fixturePython, ['-m', 'tests.support.fake_atlassian'], {
     cwd: backendDir,
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -332,6 +341,7 @@ const launchApp = (env = {}) =>
             WA_GITHUB_API_URL: fakeGitHubUrl,
             WA_GITHUB_MCP_URL: `${fakeGitHubUrl}/mcp`,
             WA_ATLASSIAN_MCP_URL: `${fakeAtlassianUrl}/mcp`,
+            WA_NEWRELIC_MCP_URL: `${fakeNewRelicUrl}/mcp`,
           }
         : {}),
       ...keyringEnv,
@@ -658,6 +668,31 @@ try {
     await atlassianCard.getByText(/read-only: creating, editing/).waitFor()
     check(true, 'Atlassian connects, signs in and is read-only for runs')
     await screenshot(window, 'integrations-atlassian.png')
+
+    // Incident sources (S6.2): connect New Relic by hand, sign in, read-only.
+    const newRelicCard = integrations
+      .getByRole('region', { name: 'Incident sources' })
+      .getByRole('region', { name: 'New Relic' })
+    const connectNewRelic = newRelicCard.getByRole('button', { name: 'Connect New Relic' })
+    if (await connectNewRelic.count()) await connectNewRelic.click()
+    const newRelicRow = integrations.getByRole('listitem', { name: 'newrelic' })
+    const beforeNewRelic = (await app.evaluate(() => globalThis.workAssistantE2E.openedUrls()))
+      .length
+    await newRelicRow.getByRole('button', { name: 'Sign in' }).click({ timeout: 30_000 })
+    let openedNewRelic = []
+    for (let i = 0; i < 50 && openedNewRelic.length <= beforeNewRelic; i++) {
+      openedNewRelic = await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await fetch(openedNewRelic.at(-1))
+    await newRelicCard.getByText('Connected').waitFor({ timeout: 30_000 })
+    await newRelicCard.getByLabel('listed').first().waitFor({ timeout: 30_000 })
+    check(
+      true,
+      'New Relic connects as a read-only incident source and lists the tools it reads with',
+    )
+    await newRelicCard.scrollIntoViewIfNeeded()
+    await screenshot(window, 'integrations-incident-sources.png')
 
     // The app's own MCP server (S2.8): copy the Claude Code command, then add a todo the way
     // Claude Code would — through the real stdio bridge — while the Todos page is open.
@@ -1255,6 +1290,57 @@ try {
         incidentText.includes('Open'),
       'Incidents opens an investigation from an incident.io link and lists it',
     )
+    // S6.2: an incident.io source isn't connected; a New Relic link is read: error rate (chart
+    // with the deployment marked), errors with the stack trace, deployments; the title fills.
+    await incidentRow.getByRole('link', { name: 'Label purchase p95 above 4 s' }).click()
+    await window.getByRole('tab', { name: /^Signals/ }).click()
+    const ioSource = window
+      .getByRole('complementary', { name: 'Sources' })
+      .getByRole('listitem', { name: 'incident.io 221' })
+    await ioSource.getByText('Not connected').waitFor({ timeout: 30_000 })
+    check(true, 'An incident.io source says it isn’t connected')
+    await window.getByRole('link', { name: 'Back to Incidents' }).click()
+    await incidentRow.waitFor({ timeout: 10_000 })
+    await window.getByRole('button', { name: 'New investigation' }).first().click()
+    const nrDialog = window.getByRole('dialog', { name: 'New investigation' })
+    await nrDialog
+      .getByRole('textbox', { name: 'Link or key' })
+      .fill('https://one.newrelic.com/redirect/entity/MTIzNDU2N3xBUE18QVBQTElDQVRJT058OTg3NjU0')
+    const nrTitle = nrDialog.getByRole('textbox', { name: 'Title' })
+    for (let i = 0; i < 150 && (await nrTitle.inputValue()) !== 'label-service'; i++) {
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    check(
+      (await nrTitle.inputValue()) === 'label-service',
+      'The dialog fills the title from the New Relic entity',
+    )
+    await nrDialog.getByRole('button', { name: 'Open investigation' }).click()
+    await window.getByRole('heading', { name: 'label-service' }).waitFor({ timeout: 10_000 })
+    await window.getByRole('tab', { name: /^Signals/ }).click()
+    const signalList = window.getByRole('region', { name: 'Signals' })
+    const chart = signalList.getByRole('img', { name: /^Chart: 0\.20% to 3\.10%, 1 deployment/ })
+    await chart.waitFor({ timeout: 30_000 })
+    await signalList.getByText('at purchase_label (labels/purchase.py:212)').waitFor()
+    await signalList.getByRole('listitem', { name: '1 deployment, last 24 h' }).waitFor()
+    const nrSource = window
+      .getByRole('complementary', { name: 'Sources' })
+      .getByRole('listitem', { name: /^New Relic / })
+    await nrSource.getByText('Collected').waitFor({ timeout: 30_000 })
+    await screenshot(window, 'incidents-signals.png')
+    check(
+      (await window.getByRole('tab', { name: /^Signals ?4$/ }).count()) === 1,
+      'Signals reads a New Relic link with read-only tools: entity, error rate, errors, deployments',
+    )
+    // A Jira key added from the tab: the ticket and its comments (Atlassian is signed in).
+    await window.getByRole('textbox', { name: 'Add a source link' }).fill('CET-88')
+    await window.getByRole('textbox', { name: 'Add a source link' }).press('Enter')
+    const jiraSource = window
+      .getByRole('complementary', { name: 'Sources' })
+      .getByRole('listitem', { name: 'Jira CET-88' })
+    await jiraSource.getByText('Collected').waitFor({ timeout: 30_000 })
+    await signalList.getByRole('listitem', { name: '1 comment on CET-88' }).waitFor()
+    check(true, 'A Jira key brings in the ticket and its comments')
+
     await window.keyboard.press(`${modifier}+1`)
     const reviewWidget = window.getByRole('list', { name: 'Review queue' })
     await reviewWidget.waitFor({ timeout: 10_000 })
@@ -1405,7 +1491,7 @@ try {
   await screenshot(morning, 'settings-performance.png')
 } finally {
   await app.close()
-  for (const fake of [fakeGitHub, fakeAtlassian]) {
+  for (const fake of [fakeGitHub, fakeAtlassian, fakeNewRelic]) {
     if (fake) {
       fake.stdin.end()
       fake.kill()

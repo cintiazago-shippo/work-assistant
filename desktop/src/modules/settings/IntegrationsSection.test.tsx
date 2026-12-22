@@ -78,6 +78,35 @@ let calls: {
 }[] = []
 let github: Record<string, unknown> = {}
 let atlassian: Record<string, unknown> = {}
+let incidentServers: Record<string, McpServer | null> = {}
+
+const INCIDENT_SOURCES = [
+  { system: 'newrelic', label: 'New Relic', url: 'https://mcp.newrelic.com/mcp/', needs: false },
+  { system: 'incidentio', label: 'incident.io', url: 'https://mcp.incident.io/mcp', needs: false },
+  { system: 'slack', label: 'Slack', url: 'https://mcp.slack.com/mcp', needs: true },
+] as const
+
+function incidentSources() {
+  return INCIDENT_SOURCES.map((s) => {
+    const connected = incidentServers[s.system] ?? null
+    return {
+      system: s.system,
+      label: s.label,
+      url: s.url,
+      note: `${s.label} note`,
+      needs_client: s.needs,
+      tools:
+        s.system === 'newrelic'
+          ? [
+              { name: 'get_entity', available: Boolean(connected) },
+              { name: 'execute_nrql_query', available: false },
+            ]
+          : [],
+      server: connected,
+      redirect_uri: s.needs && connected ? 'http://127.0.0.1:53682/callback' : null,
+    }
+  })
+}
 
 beforeEach(() => {
   servers = []
@@ -91,6 +120,7 @@ beforeEach(() => {
     server: null,
   }
   atlassian = { site_url: 'https://shippo.atlassian.net', server: null }
+  incidentServers = {}
   useConnection.setState({ backend: { apiBaseUrl: 'http://127.0.0.1:1/api/v1', token: 't' } })
   vi.stubGlobal('fetch', async (request: Request) => {
     const url = new URL(request.url)
@@ -130,6 +160,25 @@ beforeEach(() => {
     }
     if (path === '/api/v1/mcp_server/token:regenerate') {
       return json({ http: 'claude mcp add … Bearer tok-2', stdio: 'stdio-command' })
+    }
+    if (path === '/api/v1/integrations/incident-sources') return json(incidentSources())
+    const source = /^\/api\/v1\/integrations\/incident-sources\/(\w+):connect$/.exec(path)
+    if (source?.[1]) {
+      const b = body as { client_id: string | null }
+      const added = server(source[1] === 'slack' ? 'slack' : source[1], {
+        transport: 'http',
+        command: null,
+        args: [],
+        url: INCIDENT_SOURCES.find((s) => s.system === source[1])?.url ?? null,
+        oauth: true,
+        oauth_client_id: b.client_id,
+        read_only: true,
+        status: 'needs_sign_in',
+        tools: [],
+      })
+      servers.push(added)
+      incidentServers[source[1]] = added
+      return json(incidentSources().find((s) => s.system === source[1]))
     }
     if (path === '/api/v1/integrations/atlassian') return json(atlassian)
     if (path === '/api/v1/integrations/atlassian:connect') {
@@ -505,6 +554,30 @@ describe('Settings → Integrations (specs/04 §6)', () => {
     const row = await within(integrations).findByRole('listitem', { name: 'atlassian' })
     expect(within(row).getByText('Read-only for agent runs')).toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('S6.2: connects New Relic and Slack as incident sources, read-only', async () => {
+    const user = userEvent.setup()
+    const integrations = await section()
+    const group = await within(integrations).findByRole('region', { name: 'Incident sources' })
+    const newRelic = await within(group).findByRole('region', { name: 'New Relic' })
+    expect(newRelic).toHaveTextContent('get_entity')
+    await user.click(within(newRelic).getByRole('button', { name: 'Connect New Relic' }))
+    expect(await within(newRelic).findByText(/Sign in needed/)).toBeInTheDocument()
+    expect(within(newRelic).getAllByLabelText('listed')).toHaveLength(1)
+    const row = await within(integrations).findByRole('listitem', { name: 'newrelic' })
+    expect(within(row).getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+
+    const slack = within(group).getByRole('region', { name: 'Slack' })
+    const connectSlack = within(slack).getByRole('button', { name: 'Connect Slack' })
+    expect(connectSlack).toBeDisabled() // needs the app's client ID and secret
+    await user.type(within(slack).getByLabelText('Client ID'), '123.456')
+    await user.type(within(slack).getByLabelText('Client secret'), 'shh')
+    await user.click(connectSlack)
+    expect(await within(slack).findByText('http://127.0.0.1:53682/callback')).toBeInTheDocument()
+    expect(
+      calls.find((c) => c.path === '/api/v1/integrations/incident-sources/slack:connect')?.body,
+    ).toEqual({ client_id: '123.456', client_secret: 'shh' })
   })
 
   it('S2.8: copies the Claude Code commands and regenerates the token after confirming', async () => {

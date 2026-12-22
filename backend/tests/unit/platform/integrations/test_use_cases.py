@@ -199,12 +199,19 @@ class FakeTokens:
     def __init__(self) -> None:
         self.forgotten: list[ConnectionId] = []
         self.deleted: list[ConnectionId] = []
+        self.secrets: dict[ConnectionId, str] = {}
 
     async def forget(self, connection_id: ConnectionId) -> None:
         self.forgotten.append(connection_id)
 
     async def delete(self, connection_id: ConnectionId) -> None:
         self.deleted.append(connection_id)
+
+    async def set_client_secret(self, connection_id: ConnectionId, secret: str) -> None:
+        self.secrets[connection_id] = secret
+
+    async def redirect_uri(self, connection_id: ConnectionId) -> str:
+        return "http://127.0.0.1:53682/callback"
 
 
 class FakeProxy:

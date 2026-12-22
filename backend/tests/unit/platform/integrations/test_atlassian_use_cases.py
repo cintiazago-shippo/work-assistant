@@ -29,7 +29,9 @@ class FakeCaller:
     def __init__(self) -> None:
         self.calls: list[tuple[str, Mapping[str, object]]] = []
 
-    async def call(self, target: OAuthTarget, tool: str, arguments: Mapping[str, object]) -> object:
+    async def call(
+        self, target: OAuthTarget, tool: str, arguments: Mapping[str, object], **_: object
+    ) -> object:
         self.calls.append((tool, arguments))
         if tool == "getJiraIssue":
             if arguments["issueIdOrKey"] != "CET-88":

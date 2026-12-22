@@ -179,3 +179,35 @@ export function useRegenerateAppMcpToken() {
     mutationFn: () => unwrap(api().POST('/api/v1/mcp_server/token:regenerate')),
   })
 }
+
+export type IncidentSource = components['schemas']['IncidentSourceResponse']
+
+/** New Relic, incident.io and Slack for Incidents (S6.2): read-only MCP connections. */
+export function useIncidentSources() {
+  return useQuery({
+    queryKey: ['integrations', 'incident-sources'],
+    queryFn: () => unwrap(api().GET('/api/v1/integrations/incident-sources')),
+  })
+}
+
+export function useConnectIncidentSource() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      system,
+      client_id,
+      client_secret,
+    }: {
+      system: IncidentSource['system']
+      client_id?: string
+      client_secret?: string
+    }) =>
+      unwrap(
+        api().POST('/api/v1/integrations/incident-sources/{system}:connect', {
+          params: { path: { system } },
+          body: { client_id: client_id ?? null, client_secret: client_secret ?? null },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: integrationKeys.all }),
+  })
+}

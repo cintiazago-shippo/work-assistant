@@ -10,7 +10,7 @@ Status: Draft
 | SEC-NFR-04 | Agents run code only inside their worktree/temp dir; shell commands follow an allowlist per profile; network access for code agents limited to what MCP servers provide (P1: run in a container/sandbox). |
 | SEC-NFR-05 | Side-effecting external actions need explicit approval (see 04 §5); everything is audited in `agents.run_events`. |
 | SEC-NFR-06 | Logs redact tokens, emails and secrets (structlog processor + gitleaks-like patterns). |
-| SEC-NFR-07 | Incident data may contain customer data: incident signals are stored locally only and excluded from any telemetry; a "redact before sending to LLM" option for PII patterns. |
+| SEC-NFR-07 | Incident data may contain customer data: incident signals are stored locally only and excluded from any telemetry; a "redact before sending to LLM" option for PII patterns. S6.2: signals live only in the app's database (`incidents.signals`), a signal's text is cut at 20,000 characters, at most 200 per investigation; sources are read with read-only MCP tools only (INC-NFR-02, the `MCP_READER` facade), and Slack's client secret is kept in the Keychain. |
 | SEC-NFR-08 | Performance/personal data never leaves the machine except the LLM call for the daily review (can be disabled → local heuristics only). |
 | SEC-NFR-09 | Dependencies scanned in CI (pip-audit, npm audit / Dependabot); signed & notarized macOS builds. |
 | SEC-NFR-10 | All LLM/agent calls use my **Shippo Claude Code login** (token from `claude setup-token`, M2-D1; an API key also works), stored in the macOS Keychain and passed only to the Claude Code process. Settings → Claude shows how agents are connected and which CLI they run. |

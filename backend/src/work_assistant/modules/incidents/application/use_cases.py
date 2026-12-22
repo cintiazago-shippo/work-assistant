@@ -11,10 +11,12 @@ from work_assistant.modules.incidents.domain.investigation import (
     InvestigationId,
 )
 from work_assistant.modules.incidents.domain.sources import SourceRef, parse_source
-from work_assistant.shared_kernel.application.ports import Clock
+from work_assistant.shared_kernel.application.ports import Clock, JobQueue
 from work_assistant.shared_kernel.domain.errors import InvalidValue
 
 type UowFactory = Callable[[], IncidentsUnitOfWork]
+#: The background job that reads an investigation's sources (S6.2).
+COLLECT_JOB = "incidents.collect"
 
 
 @dataclass(frozen=True)
@@ -24,10 +26,15 @@ class SourceView:
     url: str
     label: str
     detail: str
+    state: str = "pending"
+    reason: str | None = None
+    collected_at: datetime | None = None
 
     @staticmethod
     def of(s: SourceRef) -> "SourceView":
-        return SourceView(s.system, s.key, s.url, s.label, s.detail)
+        return SourceView(
+            s.system, s.key, s.url, s.label, s.detail, s.state, s.reason, s.collected_at
+        )
 
 
 @dataclass(frozen=True)
@@ -119,9 +126,15 @@ NOT_CLOSED = tuple(s for s in STATUSES if s != "closed")
 class InvestigationsHandler:
     """Open, edit, list and the sources of investigations (S6.1, INC-FR-01)."""
 
-    def __init__(self, uow: UowFactory, clock: Clock) -> None:
+    def __init__(self, uow: UowFactory, clock: Clock, jobs: JobQueue | None = None) -> None:
         self._uow = uow
         self._clock = clock
+        self._jobs = jobs
+
+    async def _collect(self, investigation_id: str, ref: str | None = None) -> None:
+        """Read the sources in the background (S6.2)."""
+        if self._jobs is not None:
+            await self._jobs.enqueue(COLLECT_JOB, investigation_id=investigation_id, ref=ref)
 
     async def open(self, cmd: OpenInvestigation) -> InvestigationView:
         source = parse_source(cmd.source) if cmd.source and cmd.source.strip() else None
@@ -129,7 +142,7 @@ class InvestigationsHandler:
         if not title:
             if source is None:
                 raise InvalidValue("a title or a link is needed")
-            title = source.label  # until S6.2 reads the source's own title
+            title = source.label  # the collection puts the source's own title (S6.2)
         async with self._uow() as uow:
             item = Investigation.open(
                 number=await uow.investigations.next_number(),
@@ -141,6 +154,8 @@ class InvestigationsHandler:
             )
             await uow.investigations.add(item)
             await uow.commit()
+        if source is not None:
+            await self._collect(str(item.id))
         return InvestigationView.of(item)
 
     async def get(self, item_id: str) -> InvestigationView:
@@ -177,6 +192,7 @@ class InvestigationsHandler:
             item.add_source(source, at=self._clock.now())
             await uow.investigations.save(item)
             await uow.commit()
+        await self._collect(item_id, source.ref)
         return InvestigationView.of(item)
 
     async def remove_source(self, item_id: str, index: int) -> InvestigationView:

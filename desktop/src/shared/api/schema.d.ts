@@ -646,6 +646,42 @@ export interface paths {
     patch: operations['editInvestigation']
     trace?: never
   }
+  '/api/v1/incidents/{item_id}/signals': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Signals */
+    get: operations['listSignals']
+    put?: never
+    /** Add Signal */
+    post: operations['addSignal']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/signals/{signal_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Signal */
+    delete: operations['removeSignal']
+    options?: never
+    head?: never
+    /** Edit Signal */
+    patch: operations['editSignal']
+    trace?: never
+  }
   '/api/v1/incidents/{item_id}/sources': {
     parameters: {
       query?: never
@@ -657,6 +693,27 @@ export interface paths {
     put?: never
     /** Add Source */
     post: operations['addInvestigationSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/sources:collect': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Collect
+     * @description Read the sources again (or one), in the background; the app's signals of each are
+     *     replaced, yours stay.
+     */
+    post: operations['collectSources']
     delete?: never
     options?: never
     head?: never
@@ -694,6 +751,27 @@ export interface paths {
      * @description What a pasted link or key is (Jira, New Relic, incident.io, Slack). No network.
      */
     post: operations['parseIncidentSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/sources:preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Preview Source
+     * @description What a pasted link is, with the source's title and severity when it answers
+     *     within 5 s (read-only).
+     */
+    post: operations['previewIncidentSource']
     delete?: never
     options?: never
     head?: never
@@ -774,6 +852,47 @@ export interface paths {
      * @description Add GitHub's read-only MCP server, authenticated with gh's token (M2-D16).
      */
     post: operations['connectGitHub']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/incident-sources': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Incident Sources
+     * @description New Relic, incident.io and Slack: their read-only connections (S6.2).
+     */
+    get: operations['listIncidentSources']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/integrations/incident-sources/{system}:connect': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Post Connect Incident Source
+     * @description Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.
+     *     Slack takes your app's client ID and secret (the secret goes to the Keychain).
+     */
+    post: operations['connectIncidentSource']
     delete?: never
     options?: never
     head?: never
@@ -2778,6 +2897,14 @@ export interface components {
       /** Status */
       status: string
     }
+    /** CollectRequest */
+    CollectRequest: {
+      /**
+       * Ref
+       * @description One source (system:key); all if null
+       */
+      ref?: string | null
+    }
     /** CommitResponse */
     CommitResponse: {
       /** Sha */
@@ -2790,6 +2917,13 @@ export interface components {
      * @enum {string}
      */
     ComplexityLevel: 'low' | 'medium' | 'high' | 'very_high'
+    /** ConnectIncidentSourceRequest */
+    ConnectIncidentSourceRequest: {
+      /** Client Id */
+      client_id?: string | null
+      /** Client Secret */
+      client_secret?: string | null
+    }
     /** ContextDocResponse */
     ContextDocResponse: {
       /**
@@ -3075,6 +3209,15 @@ export interface components {
        * @default
        */
       summary: string
+    }
+    /** EditSignalRequest */
+    EditSignalRequest: {
+      /** Body Md */
+      body_md?: string | null
+      /** Title */
+      title?: string | null
+      /** Url */
+      url?: string | null
     }
     /**
      * EditTaskRequest
@@ -4031,6 +4174,46 @@ export interface components {
       /** Repo */
       repo?: string | null
     }
+    /** IncidentSourceResponse */
+    IncidentSourceResponse: {
+      /** Label */
+      label: string
+      /**
+       * Needs Client
+       * @description Slack: your app's client ID and secret are needed
+       */
+      needs_client: boolean
+      /** Note */
+      note: string
+      /**
+       * Redirect Uri
+       * @description Slack: the redirect URL to add to the app
+       */
+      redirect_uri: string | null
+      server: components['schemas']['McpServerResponse'] | null
+      /**
+       * System
+       * @enum {string}
+       */
+      system: 'newrelic' | 'incidentio' | 'slack'
+      /**
+       * Tools
+       * @description The tools Incidents calls
+       */
+      tools: components['schemas']['IncidentToolResponse'][]
+      /** Url */
+      url: string
+    }
+    /** IncidentToolResponse */
+    IncidentToolResponse: {
+      /**
+       * Available
+       * @description The server lists it
+       */
+      available: boolean
+      /** Name */
+      name: string
+    }
     /** InvestigationListResponse */
     InvestigationListResponse: {
       /** Items */
@@ -4272,6 +4455,23 @@ export interface components {
       target?: number | null
       /** Title */
       title: string
+    }
+    /** NewSignalRequest */
+    NewSignalRequest: {
+      /**
+       * Body Md
+       * @default
+       */
+      body_md: string
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'note' | 'stack_trace' | 'log_query' | 'metric' | 'slack_thread' | 'link'
+      /** Title */
+      title: string
+      /** Url */
+      url?: string | null
     }
     /** OpenInvestigationRequest */
     OpenInvestigationRequest: {
@@ -4990,6 +5190,71 @@ export interface components {
       /** Repos */
       repos: components['schemas']['RepoChoiceRequest'][]
     }
+    /** SignalResponse */
+    SignalResponse: {
+      /**
+       * Added By
+       * @enum {string}
+       */
+      added_by: 'app' | 'me'
+      /**
+       * At
+       * @description When it happened, if known
+       */
+      at: string | null
+      /** Body Md */
+      body_md: string
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Data
+       * @description Chart points, deployments, error groups…
+       */
+      data: {
+        [key: string]: unknown
+      }
+      /** Id */
+      id: string
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | 'ticket'
+        | 'comments'
+        | 'pull_requests'
+        | 'entity'
+        | 'error_rate'
+        | 'errors'
+        | 'deployments'
+        | 'issue'
+        | 'incident'
+        | 'slack_thread'
+        | 'note'
+        | 'stack_trace'
+        | 'log_query'
+        | 'metric'
+        | 'link'
+      /**
+       * Source
+       * @description system:key of its source; null for yours
+       */
+      source: string | null
+      /** Title */
+      title: string
+      /** Url */
+      url: string | null
+    }
+    /** SignalsResponse */
+    SignalsResponse: {
+      /** Items */
+      items: components['schemas']['SignalResponse'][]
+      /** Sources */
+      sources: components['schemas']['SourceResponse'][]
+    }
     /** SignInResponse */
     SignInResponse: {
       /**
@@ -5034,14 +5299,48 @@ export interface components {
      * @enum {string}
      */
     SourceKind: 'manual' | 'claude_code_user' | 'claude_code_local' | 'mcp_json'
+    /** SourcePreviewResponse */
+    SourcePreviewResponse: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'incident' | 'bug'
+      /**
+       * Reason
+       * @description Why the source couldn't be read
+       */
+      reason: string | null
+      /** Severity */
+      severity: ('SEV1' | 'SEV2' | 'SEV3' | 'SEV4') | null
+      source: components['schemas']['SourceResponse']
+      /**
+       * Title
+       * @description The source's title, if it answered in time
+       */
+      title: string | null
+    }
     /** SourceResponse */
     SourceResponse: {
+      /** Collected At */
+      collected_at: string | null
       /** Detail */
       detail: string
       /** Key */
       key: string
       /** Label */
       label: string
+      /**
+       * Reason
+       * @description Why it failed or isn't connected
+       */
+      reason: string | null
+      /**
+       * State
+       * @description Reading it (S6.2)
+       * @enum {string}
+       */
+      state: 'pending' | 'collecting' | 'collected' | 'failed' | 'not_connected'
       /**
        * System
        * @enum {string}
@@ -5618,8 +5917,11 @@ export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResp
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
 export type SchemaCoachResponse = components['schemas']['CoachResponse']
+export type SchemaCollectRequest = components['schemas']['CollectRequest']
 export type SchemaCommitResponse = components['schemas']['CommitResponse']
 export type SchemaComplexityLevel = components['schemas']['ComplexityLevel']
+export type SchemaConnectIncidentSourceRequest =
+  components['schemas']['ConnectIncidentSourceRequest']
 export type SchemaContextDocResponse = components['schemas']['ContextDocResponse']
 export type SchemaContextFileResponse = components['schemas']['ContextFileResponse']
 export type SchemaContextKind = components['schemas']['ContextKind']
@@ -5637,6 +5939,7 @@ export type SchemaEditDraftRequest = components['schemas']['EditDraftRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
 export type SchemaEditInvestigationRequest = components['schemas']['EditInvestigationRequest']
 export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
+export type SchemaEditSignalRequest = components['schemas']['EditSignalRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
@@ -5696,6 +5999,8 @@ export type SchemaImpactWhatsNext = components['schemas']['ImpactWhatsNext']
 export type SchemaImportCandidateResponse = components['schemas']['ImportCandidateResponse']
 export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
+export type SchemaIncidentSourceResponse = components['schemas']['IncidentSourceResponse']
+export type SchemaIncidentToolResponse = components['schemas']['IncidentToolResponse']
 export type SchemaInvestigationListResponse = components['schemas']['InvestigationListResponse']
 export type SchemaInvestigationResponse = components['schemas']['InvestigationResponse']
 export type SchemaJiraResponse = components['schemas']['JiraResponse']
@@ -5710,6 +6015,7 @@ export type SchemaMoveRequest = components['schemas']['MoveRequest']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
 export type SchemaNewDraftRequest = components['schemas']['NewDraftRequest']
 export type SchemaNewGoalRequest = components['schemas']['NewGoalRequest']
+export type SchemaNewSignalRequest = components['schemas']['NewSignalRequest']
 export type SchemaOpenInvestigationRequest = components['schemas']['OpenInvestigationRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
@@ -5759,11 +6065,14 @@ export type SchemaRunResponse = components['schemas']['RunResponse']
 export type SchemaRunStatus = components['schemas']['RunStatus']
 export type SchemaSecretField = components['schemas']['SecretField']
 export type SchemaSetReposRequest = components['schemas']['SetReposRequest']
+export type SchemaSignalResponse = components['schemas']['SignalResponse']
+export type SchemaSignalsResponse = components['schemas']['SignalsResponse']
 export type SchemaSignInResponse = components['schemas']['SignInResponse']
 export type SchemaSnoozedResponse = components['schemas']['SnoozedResponse']
 export type SchemaSnoozeRequest = components['schemas']['SnoozeRequest']
 export type SchemaSnoozeResponse = components['schemas']['SnoozeResponse']
 export type SchemaSourceKind = components['schemas']['SourceKind']
+export type SchemaSourcePreviewResponse = components['schemas']['SourcePreviewResponse']
 export type SchemaSourceResponse = components['schemas']['SourceResponse']
 export type SchemaStartDayRequest = components['schemas']['StartDayRequest']
 export type SchemaStartPanelResponse = components['schemas']['StartPanelResponse']
@@ -7128,6 +7437,142 @@ export interface operations {
       }
     }
   }
+  listSignals: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignalsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addSignal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewSignalRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeSignal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+        signal_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editSignal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+        signal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditSignalRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignalResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   addInvestigationSource: {
     parameters: {
       query?: never
@@ -7150,6 +7595,42 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  collectSources: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CollectRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
         }
       }
       /** @description Error (RFC 9457 problem details) */
@@ -7217,6 +7698,40 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ParsedSourceResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  previewIncidentSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SourcePreviewResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
@@ -7337,6 +7852,72 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['GitHubStatusResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listIncidentSources: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['IncidentSourceResponse'][]
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  connectIncidentSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        system: 'newrelic' | 'incidentio' | 'slack'
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConnectIncidentSourceRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['IncidentSourceResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

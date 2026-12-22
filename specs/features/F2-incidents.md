@@ -65,7 +65,7 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
   Anything else: "Not a Jira key or a New Relic, incident.io or Slack link". The same source
   twice on one investigation is kept once; at most 20 sources.
 - **Opening** (*New investigation*, `⌘N` on the page): link or key (what it recognised shows
-  under the field as I type), title (needed: the source's own title is read from S6.2), kind
+  under the field as I type), title (filled from the source from S6.2, see below), kind
   (incident for a New Relic issue or alert and incident.io; bug otherwise), severity (SEV3).
   Opens the new investigation. Each gets a running number (`#12`). Activity: "Opened
   investigation #12 · <title>".
@@ -90,6 +90,59 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
 
 ![Incidents list, as built in S6.1](images/F2-list-s6.1.png)
 ![Investigation overview, as built in S6.1](images/F2-overview-s6.1.png)
+
+## Signals (S6.2, docs/plans/M6-S6.2-signals.md)
+- **When**: right after an investigation opens with a source and when a source is added, a
+  background job (`incidents.collect`, one retry) reads every source in parallel; *Collect
+  again* re-reads all of them, *Read again* one. Each read has 25 s. Re-reading a source
+  replaces the signals the app made from it; mine are never touched; a failed read keeps the
+  old ones. While a source is being read the tab refreshes every 1.5 s.
+- **What is read** (only tools that read, INC-NFR-02):
+  | Source | Tools | Signals |
+  |--------|-------|---------|
+  | Jira key | `getJiraIssue`, `listJiraIssueComments` (latest 20); GitHub search `is:pr "KEY" org:…` (`WA_GITHUB_ORGS`) | ticket (type · status · priority, description) · comments · PRs that mention the key (a failing search only drops this one) |
+  | New Relic entity / error link | `get_entity`; `execute_nrql_query` (fixed NRQL: APM `percentage(count(*), WHERE error IS true) FROM Transaction`, other types `count(*) FROM TransactionError`, `SINCE 24 hours ago TIMESERIES 30 minutes`); `list_entity_error_groups` (top 5) + `search_errors` (latest stack trace); `list_change_events` | entity · error rate (chart) · errors with the stack trace · deployments (last 24 h) |
+  | New Relic issue / alert link | `search_incident` | the issue (title, priority); then the entity signals for its first entity |
+  | incident.io, Slack | — (S6.2b) | none yet: the source shows *Not connected* ("connected — reading it arrives in S6.2b" once connected) |
+  Arguments are renamed to what the server's tool schema calls them (`guid` → `entityGuid`);
+  a server without one of these tools is skipped for that signal. Answers are read
+  defensively (JSON or text).
+- **Severity from the source**: Jira Highest → SEV1, High → SEV2, Medium → SEV3, Low/Lowest →
+  SEV4; New Relic issue CRITICAL → SEV2, HIGH → SEV3, others → SEV4; an entity link gives none.
+- **New investigation** reads the source's title and severity as the link is recognised
+  (up to 5 s, "Reading it…"); both fill the form until I change them; a source that can't be
+  read shows why next to it. With a link the title may stay empty (the source's label, then
+  its own title once collected — the only collection write that makes a new version).
+- **Signals tab** (count on the tab): a field to add a source link, *Add signal…*, *Collect
+  again*; cards newest first with the source (or "You") and time: the error-rate chart (line,
+  deployments as dashed markers), errors (other groups, then the stack trace in monospace),
+  and the rest as text, with *Open* for a link. Mine: note, stack trace, log query, metric,
+  Slack thread, link — title plus details or a link; *Edit* (kind stays) and *Remove*; the
+  app's can't be edited or removed (409), only re-read. **Sources panel**: each source with
+  Waiting · Collecting… · Collected · Failed · Not connected, the reason or the read time,
+  *Read again*, and *Open Settings → Integrations* when not connected; "Read with read-only
+  tools only. Signals stay on this Mac."
+- **Settings → Integrations → Incident sources**: a card each for New Relic, incident.io and
+  Slack with the server URL, a note, and the tools Incidents reads with (✓ when the server
+  lists it). *Connect* adds the read-only OAuth server (or adopts the one already pointing at
+  that URL or host); signing in is the server's *Sign in* in the list. Slack asks for my
+  Slack app's client ID and secret (the secret goes to the Keychain) and shows the redirect
+  URL to add to that app (a loopback port picked once and kept). The URLs are settings
+  (`WA_NEWRELIC_MCP_URL`, `WA_INCIDENTIO_MCP_URL`, `WA_SLACK_MCP_URL`) for another region, a
+  proxy or a test server.
+- **Limits** (SEC-NFR-07): signals stay in this app's database; a signal's text is cut at
+  20,000 characters (with a note), at most 200 signals per investigation, 200 KB per tool
+  answer.
+- **API**: `POST /incidents/sources:preview` `{link}` → `{source, kind, title, severity,
+  reason}`; `GET /incidents/{id}/signals` → `{items, sources}` (sources with `state`, `reason`,
+  `collected_at`); `POST /incidents/{id}/sources:collect` `{ref?}` (`system:key`; 202);
+  `POST /incidents/{id}/signals` `{kind, title, body_md, url?}` (201); `PATCH`/`DELETE
+  /incidents/{id}/signals/{signal_id}` (mine; 409 for the app's); `GET
+  /integrations/incident-sources`; `POST /integrations/incident-sources/{system}:connect`
+  `{client_id?, client_secret?}`.
+
+![Signals tab, as built in S6.2](images/F2-signals-s6.2.png)
+![Incident sources in Settings, as built in S6.2](images/F2-incident-sources-s6.2.png)
 
 ## Design preview (M6)
 Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan
