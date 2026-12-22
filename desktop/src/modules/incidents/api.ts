@@ -93,6 +93,7 @@ export interface InvestigationEdit {
   kind?: Kind
   severity?: Severity
   notes_md?: string
+  root_cause_md?: string
   status?: Status
 }
 
@@ -226,5 +227,194 @@ export function useEditSignal(id: string) {
         }),
       ),
     onSuccess: changed,
+  })
+}
+
+// --- the investigator, hypotheses, timeline (S6.3) -----------------------------------------
+
+export type Hypothesis = components['schemas']['HypothesisResponse']
+export type Hypotheses = components['schemas']['HypothesesResponse']
+export type EvidenceItem = components['schemas']['EvidenceModel']
+export type TimelineEntry = components['schemas']['TimelineEntryResponse']
+export type InvestigatorRun = components['schemas']['InvestigatorRunResponse']
+export type Repos = components['schemas']['ReposResponse']
+
+const analysisKeys = {
+  hypotheses: (id: string) => ['incidents', 'hypotheses', id] as const,
+  timeline: (id: string) => ['incidents', 'timeline', id] as const,
+  runs: (id: string) => ['incidents', 'runs', id] as const,
+  repos: (id: string) => ['incidents', 'repos', id] as const,
+}
+
+function useAnalysisChanged(id: string) {
+  const client = useQueryClient()
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: analysisKeys.hypotheses(id) }),
+      client.invalidateQueries({ queryKey: analysisKeys.timeline(id) }),
+      client.invalidateQueries({ queryKey: investigationKeys.one(id) }),
+    ])
+}
+
+export function useRepos(id: string) {
+  return useQuery({
+    queryKey: analysisKeys.repos(id),
+    queryFn: () =>
+      unwrap(api().GET('/api/v1/incidents/{item_id}/repos', { params: { path: { item_id: id } } })),
+  })
+}
+
+/** Investigator runs, newest first; polls while one is going. */
+export function useRuns(id: string) {
+  return useQuery({
+    queryKey: analysisKeys.runs(id),
+    queryFn: () =>
+      unwrap(api().GET('/api/v1/incidents/{item_id}/runs', { params: { path: { item_id: id } } })),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((r) => r.status === 'running') ? 2000 : false,
+  })
+}
+
+export function useInvestigate(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (repoPath: string | null) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/runs', {
+          params: { path: { item_id: id } },
+          body: { repo_path: repoPath },
+        }),
+      ),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: analysisKeys.runs(id) }),
+        client.invalidateQueries({ queryKey: investigationKeys.one(id) }),
+      ]),
+  })
+}
+
+export function useHypotheses(id: string) {
+  return useQuery({
+    queryKey: analysisKeys.hypotheses(id),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/incidents/{item_id}/hypotheses', {
+          params: { path: { item_id: id } },
+        }),
+      ),
+  })
+}
+
+export function useAddHypothesis(id: string) {
+  const changed = useAnalysisChanged(id)
+  return useMutation({
+    mutationFn: (body: components['schemas']['NewHypothesisRequest']) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/hypotheses', {
+          params: { path: { item_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useEditHypothesis(id: string) {
+  const changed = useAnalysisChanged(id)
+  return useMutation({
+    mutationFn: ({
+      hypothesis,
+      ...body
+    }: components['schemas']['EditHypothesisRequest'] & { hypothesis: Hypothesis }) =>
+      unwrap(
+        api().PATCH('/api/v1/incidents/{item_id}/hypotheses/{hypothesis_id}', {
+          params: {
+            path: { item_id: id, hypothesis_id: hypothesis.id },
+            header: { 'if-match': hypothesis.version },
+          },
+          body,
+        }),
+      ),
+    onSettled: changed,
+  })
+}
+
+export function useMarkRootCause(id: string) {
+  const changed = useAnalysisChanged(id)
+  return useMutation({
+    mutationFn: (hypothesisId: string | null) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}:root-cause', {
+          params: { path: { item_id: id } },
+          body: { hypothesis_id: hypothesisId },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useTimeline(id: string) {
+  return useQuery({
+    queryKey: analysisKeys.timeline(id),
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/incidents/{item_id}/timeline', { params: { path: { item_id: id } } }),
+      ),
+  })
+}
+
+export function useAddNote(id: string) {
+  const changed = useAnalysisChanged(id)
+  return useMutation({
+    mutationFn: (body: { what: string; url?: string | null }) =>
+      unwrap(
+        api().POST('/api/v1/incidents/{item_id}/timeline', {
+          params: { path: { item_id: id } },
+          body: { what: body.what, url: body.url ?? null },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useEditNote(id: string) {
+  const changed = useAnalysisChanged(id)
+  return useMutation({
+    mutationFn: ({ entryId, what }: { entryId: string; what: string }) =>
+      unwrap(
+        api().PATCH('/api/v1/incidents/{item_id}/timeline/{entry_id}', {
+          params: { path: { item_id: id, entry_id: entryId } },
+          body: { what },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+export function useRemoveNote(id: string) {
+  const changed = useAnalysisChanged(id)
+  return useMutation({
+    mutationFn: (entryId: string) =>
+      unwrap(
+        api().DELETE('/api/v1/incidents/{item_id}/timeline/{entry_id}', {
+          params: { path: { item_id: id, entry_id: entryId } },
+        }),
+      ),
+    onSuccess: changed,
+  })
+}
+
+/** An agent run's log, for the right panel (the agents platform's API). */
+export function useRunLog(runId: string | null) {
+  return useQuery({
+    queryKey: ['incidents', 'run-log', runId ?? ''] as const,
+    queryFn: () =>
+      unwrap(
+        api().GET('/api/v1/agents/runs/{run_id}/log', {
+          params: { path: { run_id: runId ?? '' }, query: { limit: 200 } },
+        }),
+      ),
+    enabled: runId !== null,
+    refetchInterval: 2_000,
   })
 }

@@ -15,6 +15,9 @@ import {
   useAddSource,
   useCollect,
   useEditSignal,
+  useInvestigate,
+  useRepos,
+  useRuns,
   useRemoveSignal,
   useSignals,
 } from './api'
@@ -56,7 +59,13 @@ const time = (iso: string | null | undefined) =>
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Signals (INC-FR-02, 11; design S6.0): what the app read from the sources, and mine. */
-export function SignalsTab({ item }: { item: Investigation }) {
+export function SignalsTab({
+  item,
+  onInvestigate,
+}: {
+  item: Investigation
+  onInvestigate?: () => void
+}) {
   const query = useSignals(item.id)
   const collect = useCollect(item.id)
   const addSource = useAddSource(item.id)
@@ -124,7 +133,10 @@ export function SignalsTab({ item }: { item: Investigation }) {
           ))}
         </ul>
       </section>
-      <SourcesPanel sources={data?.sources ?? item.sources} onCollect={collect.mutate} />
+      <div className="flex h-fit flex-col gap-4">
+        <SourcesPanel sources={data?.sources ?? item.sources} onCollect={collect.mutate} />
+        <InvestigateWith item={item} onStarted={onInvestigate} />
+      </div>
       {adding && <SignalDialog investigationId={item.id} onClose={() => setAdding(false)} />}
     </div>
   )
@@ -468,5 +480,75 @@ function SignalDialog({
         </div>
       </form>
     </Dialog>
+  )
+}
+
+const NO_REPO = ''
+
+/** *Investigate with* (INC-FR-03, design S6.0): the clone the signals point at (or one I
+ * pick, or none), then the read-only investigator. */
+export function InvestigateWith({
+  item,
+  onStarted,
+}: {
+  item: Investigation
+  onStarted?: () => void
+}) {
+  const repos = useRepos(item.id)
+  const runs = useRuns(item.id)
+  const investigate = useInvestigate(item.id)
+  const [picked, setPicked] = useState<string | null>(null)
+  const running = runs.data?.items.some((r) => r.status === 'running') ?? false
+  const ran = (runs.data?.items.length ?? 0) > 0
+  const repo = picked ?? repos.data?.suggested ?? NO_REPO
+  const commit = repos.data?.commit
+  return (
+    <section
+      aria-label="Investigate"
+      className="flex flex-col gap-2.5 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+    >
+      <h3 className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+        Investigate with
+      </h3>
+      <label className="flex flex-col gap-1">
+        <span className="sr-only">Repository</span>
+        <select
+          value={repo}
+          onChange={(e) => setPicked(e.target.value)}
+          className={FIELD}
+          disabled={repos.isPending}
+        >
+          <option value={NO_REPO}>No repo: signals and tools only</option>
+          {repos.data?.clones.map((c) => (
+            <option key={c.path} value={c.path}>
+              {c.name}
+              {c.path === repos.data?.suggested ? ' (suggested)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-zinc-500">
+        {repo
+          ? commit
+            ? `At the deployed commit ${commit.slice(0, 7)}, read-only.`
+            : 'At its default branch, read-only.'
+          : 'The investigator won’t read code.'}
+      </p>
+      <Button
+        variant="primary"
+        disabled={running || investigate.isPending}
+        onClick={() => investigate.mutate(repo || null, { onSuccess: () => onStarted?.() })}
+      >
+        {running ? 'Investigating…' : ran ? 'Run again' : 'Investigate'}
+      </Button>
+      <p className="text-xs text-zinc-500">
+        Opus, up to $3 · sends the signals to Claude · read-only tools only.
+      </p>
+      {investigate.isError && (
+        <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+          {message(investigate.error)}
+        </p>
+      )}
+    </section>
   )
 }

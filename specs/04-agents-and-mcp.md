@@ -67,7 +67,7 @@ Profiles are data (YAML in `backend/agent_profiles/`, user-overridable in
 | `planner` | Tasks | Read ticket + repo, produce implementation plan/spec | atlassian, github, read-only fs | Plan (markdown) |
 | `implementer` | Tasks | Implement a plan step in a worktree, run tests, commit | fs (worktree), bash (scoped), github | Commits, draft PR |
 | `doc-writer` | Tasks | Write/update docs, ADR, Confluence page draft | fs, atlassian | Document |
-| `incident-investigator` | Incidents | Gather signals (logs, errors, deploys), form hypotheses | newrelic, github, slack, incident.io | Hypotheses + timeline |
+| `incident-investigator` | Incidents | Dig into an investigation's signals and code; ranked hypotheses with evidence and a next check, timeline entries, new signals (S6.3: Opus, $3, 60 turns, 20 min; `read_only`, `git_worktree_readonly`, `repo_optional`; structured output) | `newrelic`, `incident-io`, `slack`, `atlassian`, `github` (read-only tools only; a server that isn't connected is skipped with a warning); `investigation.md`, `signals.md` (with ids), `hypotheses.md` on later runs as context files; the clone at the deployed commit when one is picked | Hypotheses + timeline + signals |
 | `bug-reproducer` | Incidents | Write a failing test reproducing a bug | fs (worktree), bash | Test + report |
 | `pr-reviewer` | Reviews | Pre-review a PR: summary, risk, findings by line (S5.3: Opus, $2, 60 turns, 20 min; read-only; `repo_optional`) | none: the PR and its diff come as context files; a read-only checkout of the PR head when cloned | AiReview |
 | `researcher` | Study | Search the web, fetch & summarize sources | web search/fetch | Sources + summaries |

@@ -20,6 +20,7 @@ from work_assistant.modules.incidents.application.use_cases import SourceView, p
 from work_assistant.modules.incidents.domain.investigation import Investigation, InvestigationId
 from work_assistant.modules.incidents.domain.signals import MAX_SIGNALS, Signal, SignalId
 from work_assistant.modules.incidents.domain.sources import SourceRef, parse_source
+from work_assistant.modules.incidents.domain.timeline import MAX_ENTRIES, TimelineEntry
 from work_assistant.shared_kernel.application.ports import Clock
 from work_assistant.shared_kernel.domain.errors import InvariantViolation, NotFound
 
@@ -168,6 +169,15 @@ class SignalsHandler:
                             Signal.from_source(
                                 investigation_id=investigation_id, source=source.ref,
                                 draft=draft, created=now,
+                            )
+                        )  # fmt: skip
+                    await uow.timeline.remove_from_source(investigation_id, source.ref)
+                    room = MAX_ENTRIES - await uow.timeline.count(investigation_id)
+                    for entry in read.timeline[: max(room, 0)]:
+                        await uow.timeline.add(
+                            TimelineEntry.new(
+                                investigation_id=investigation_id, kind="source", draft=entry,
+                                created=now, source=source.ref,
                             )
                         )  # fmt: skip
                 titled = bool(read and read.title and item.title == source.label)

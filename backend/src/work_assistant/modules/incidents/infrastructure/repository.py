@@ -8,12 +8,21 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from work_assistant.modules.incidents.application.ports import (
+    HypothesisRepository,
     InvestigationRepository,
+    RunRepository,
     SignalRepository,
+    TimelineRepository,
 )
+from work_assistant.modules.incidents.domain.hypotheses import HypothesisId
 from work_assistant.modules.incidents.domain.investigation import Investigation, InvestigationId
 from work_assistant.modules.incidents.domain.signals import Signal, SignalId
 from work_assistant.modules.incidents.domain.sources import SourceRef
+from work_assistant.modules.incidents.infrastructure.analysis_repository import (
+    SqlHypothesisRepository,
+    SqlRunRepository,
+    SqlTimelineRepository,
+)
 from work_assistant.modules.incidents.infrastructure.tables import investigations, signals
 from work_assistant.shared_kernel.domain.errors import ConcurrencyConflict, NotFound
 from work_assistant.shared_kernel.infrastructure.db import Database
@@ -129,6 +138,11 @@ def _columns(x: Investigation) -> dict[str, Any]:
         "updated_at": x.updated_at,
         "resolved_at": x.resolved_at,
         "closed_at": x.closed_at,
+        "root_cause_hypothesis_id": (
+            HypothesisId.parse(x.root_cause_hypothesis_id).value
+            if x.root_cause_hypothesis_id
+            else None
+        ),
     }
 
 
@@ -161,6 +175,11 @@ def _to_domain(row: Any) -> Investigation:
         updated_at=row["updated_at"],
         resolved_at=row["resolved_at"],
         closed_at=row["closed_at"],
+        root_cause_hypothesis_id=(
+            str(HypothesisId(row["root_cause_hypothesis_id"]))
+            if row["root_cause_hypothesis_id"]
+            else None
+        ),
         version=row["version"],
     )
 
@@ -278,3 +297,15 @@ class SqlIncidentsUnitOfWork(SqlAlchemyUnitOfWork):
     @property
     def signals(self) -> SignalRepository:
         return SqlSignalRepository(self.session, self)
+
+    @property
+    def hypotheses(self) -> HypothesisRepository:
+        return SqlHypothesisRepository(self.session, self)
+
+    @property
+    def timeline(self) -> TimelineRepository:
+        return SqlTimelineRepository(self.session, self)
+
+    @property
+    def runs(self) -> RunRepository:
+        return SqlRunRepository(self.session, self)

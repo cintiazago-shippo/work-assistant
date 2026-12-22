@@ -9,6 +9,7 @@ from typing import Any, ClassVar, Self
 
 import pytest
 
+from tests.unit.modules.incidents.fakes import Timeline
 from work_assistant.modules.incidents.application.ports import SourceRead, SourceUnavailable
 from work_assistant.modules.incidents.application.signals import NewSignal, SignalsHandler
 from work_assistant.modules.incidents.domain.investigation import Investigation, InvestigationId
@@ -160,6 +161,7 @@ class Uow:
     def __init__(self) -> None:
         self.store: dict[InvestigationId, Investigation] = {}
         self.signal_store = Signals()
+        self.timeline = Timeline()
 
     @property
     def investigations(self) -> Repo:

@@ -1,9 +1,20 @@
 """This module's dependency container: wires its adapters to its ports."""
 
+from pathlib import Path
+
 from dependency_injector import containers, providers
 
+from work_assistant.modules.incidents.application.analysis import (
+    HypothesesHandler,
+    InvestigateHandler,
+    TimelineHandler,
+)
 from work_assistant.modules.incidents.application.signals import CollectJob, SignalsHandler
 from work_assistant.modules.incidents.application.use_cases import InvestigationsHandler
+from work_assistant.modules.incidents.infrastructure.investigator import (
+    PlatformInvestigatorAgent,
+    TasksLocalRepos,
+)
 from work_assistant.modules.incidents.infrastructure.repository import SqlIncidentsUnitOfWork
 from work_assistant.modules.incidents.infrastructure.source_reader import FacadeSourceReader
 
@@ -28,3 +39,19 @@ class IncidentsContainer(containers.DeclarativeContainer):
         SignalsHandler, uow=unit_of_work.provider, reader=reader, clock=core.clock
     )
     collect_job = providers.Factory(CollectJob, signals=signals)
+
+    hypotheses = providers.Factory(HypothesesHandler, uow=unit_of_work.provider, clock=core.clock)
+    timeline = providers.Factory(TimelineHandler, uow=unit_of_work.provider, clock=core.clock)
+    agent = providers.Singleton(
+        PlatformInvestigatorAgent,
+        facades=core.facades,
+        data_dir=providers.Callable(Path, core.config.provided["data_dir"]),
+    )
+    local_repos = providers.Singleton(TasksLocalRepos, facades=core.facades)
+    investigate = providers.Factory(
+        InvestigateHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        agent=agent,
+        repos=local_repos,
+    )

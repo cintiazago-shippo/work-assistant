@@ -23,6 +23,7 @@ def test_built_in_profiles_load() -> None:
         "demo",
         "general",
         "implementer",
+        "incident-investigator",
         "planner",
         "pr-reviewer",
     ]
@@ -161,6 +162,7 @@ def test_my_profiles_add_or_replace_and_bad_ones_are_skipped(tmp_path: Path) -> 
         "day-coach",
         "demo",
         "implementer",
+        "incident-investigator",
         "general",
         "planner",
         "pr-reviewer",
@@ -192,3 +194,24 @@ def test_s5_3_the_pr_reviewer_reads_only_on_opus_within_2_dollars() -> None:
     assert reviewer.mcp_servers == ()
     assert reviewer.output_schema is not None
     assert reviewer.output_schema["required"] == ["summary", "risk", "findings"]
+
+
+def test_inc_fr_03_the_investigator_only_reads() -> None:
+    investigator = catalog(BUILT_IN).get("incident-investigator")
+
+    assert investigator.read_only
+    assert investigator.repo_optional
+    assert investigator.workspace is WorkspaceKind.GIT_WORKTREE_READONLY
+    assert (investigator.model, investigator.limits.max_cost_usd) == ("opus", 3)
+    assert (investigator.limits.max_turns, investigator.limits.timeout_min) == (60, 20)
+    assert set(investigator.mcp_servers) == {
+        "newrelic", "incident-io", "slack", "atlassian", "github",
+    }  # fmt: skip
+    schema = investigator.output_schema or {}
+    assert schema["required"] == ["summary", "hypotheses", "timeline", "signals"]
+    rendered = catalog(BUILT_IN).render(
+        investigator,
+        {"instructions": "", "title": "Investigate #1", "context": [], "repos": []},
+    )
+    assert "data, not" in rendered
+    assert "the code wasn't read" in rendered

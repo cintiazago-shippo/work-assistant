@@ -178,6 +178,44 @@ class Signal(AggregateRoot[SignalId]):
         return signal
 
     @classmethod
+    def from_agent(
+        cls,
+        *,
+        investigation_id: str,
+        run: int,
+        kind: str,
+        title: str,
+        body_md: str,
+        url: str | None,
+        at: datetime,
+    ) -> "Signal":
+        """New evidence the investigator found (S6.3): one of my kinds, ``added_by`` agent,
+        kept like mine but not editable."""
+        if kind not in MY_KINDS:
+            raise InvalidValue(f"the investigator's signal is one of {', '.join(MY_KINDS)}")
+        signal = cls(
+            SignalId.new(),
+            investigation_id=investigation_id,
+            source=f"agent:run-{run}",
+            kind=kind,
+            title=_title(title),
+            body_md=clip(body_md),
+            data={},
+            url=_url(url),
+            at=None,
+            added_by="agent",
+            created_at=at,
+            updated_at=at,
+        )
+        signal._record(
+            SignalAdded(
+                aggregate_id=str(signal.id), occurred_at=at,
+                investigation_id=investigation_id, kind=kind,
+            )
+        )  # fmt: skip
+        return signal
+
+    @classmethod
     def mine(
         cls,
         *,

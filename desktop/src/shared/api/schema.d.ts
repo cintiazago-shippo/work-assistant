@@ -646,6 +646,103 @@ export interface paths {
     patch: operations['editInvestigation']
     trace?: never
   }
+  '/api/v1/incidents/{item_id}:root-cause': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Root Cause
+     * @description Exactly one root cause (INC-FR-04): marking another moves it; null unmarks.
+     */
+    post: operations['markRootCause']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/hypotheses': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Hypotheses */
+    get: operations['listHypotheses']
+    put?: never
+    /** Add Hypothesis */
+    post: operations['addHypothesis']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/hypotheses/{hypothesis_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Edit Hypothesis */
+    patch: operations['editHypothesis']
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/repos': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Repos
+     * @description The clones to *Investigate with*, and the one the signals point at.
+     */
+    get: operations['listInvestigationRepos']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Runs */
+    get: operations['listInvestigationRuns']
+    put?: never
+    /**
+     * Start
+     * @description *Investigate*: the read-only investigator (Opus, up to $3) on the signals and,
+     *     when given, a read-only checkout of the clone. One run at a time.
+     */
+    post: operations['investigate']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/incidents/{item_id}/signals': {
     parameters: {
       query?: never
@@ -735,6 +832,42 @@ export interface paths {
     options?: never
     head?: never
     patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/timeline': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Timeline */
+    get: operations['listTimeline']
+    put?: never
+    /** Add Note */
+    post: operations['addTimelineNote']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/timeline/{entry_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Note */
+    delete: operations['removeTimelineNote']
+    options?: never
+    head?: never
+    /** Edit Note */
+    patch: operations['editTimelineNote']
     trace?: never
   }
   '/api/v1/incidents/sources:parse': {
@@ -2885,6 +3018,17 @@ export interface components {
        */
       token: string
     }
+    /** CloneResponse */
+    CloneResponse: {
+      /** Base Branch */
+      base_branch: string
+      /** Name */
+      name: string
+      /** Path */
+      path: string
+      /** Remote */
+      remote: string | null
+    }
     /** CoachResponse */
     CoachResponse: {
       /** Cost Usd */
@@ -3175,18 +3319,42 @@ export interface components {
       /** Title */
       title?: string | null
     }
+    /** EditHypothesisRequest */
+    EditHypothesisRequest: {
+      /** Confidence */
+      confidence?: number | null
+      /** Evidence */
+      evidence?: components['schemas']['EvidenceModel'][] | null
+      /** Next Check */
+      next_check?: string | null
+      /** Statement */
+      statement?: string | null
+      /** Status */
+      status?: ('open' | 'confirmed' | 'rejected') | null
+    }
     /** EditInvestigationRequest */
     EditInvestigationRequest: {
       /** Kind */
       kind?: ('incident' | 'bug') | null
       /** Notes Md */
       notes_md?: string | null
+      /** Root Cause Md */
+      root_cause_md?: string | null
       /** Severity */
       severity?: ('SEV1' | 'SEV2' | 'SEV3' | 'SEV4') | null
       /** Status */
       status?: ('open' | 'investigating' | 'mitigated' | 'resolved' | 'closed') | null
       /** Title */
       title?: string | null
+    }
+    /** EditNoteRequest */
+    EditNoteRequest: {
+      /** At */
+      at?: string | null
+      /** Url */
+      url?: string | null
+      /** What */
+      what?: string | null
     }
     /**
      * EditPlanRequest
@@ -3251,6 +3419,15 @@ export interface components {
       tags?: string[] | null
       /** Title */
       title?: string | null
+    }
+    /** EvidenceModel */
+    EvidenceModel: {
+      /** Signal Id */
+      signal_id?: string | null
+      /** Text */
+      text: string
+      /** Url */
+      url?: string | null
     }
     /**
      * ExternalSystem
@@ -3516,6 +3693,65 @@ export interface components {
       header: string
       /** Lines */
       lines: components['schemas']['LineResponse'][]
+    }
+    /** HypothesesResponse */
+    HypothesesResponse: {
+      /**
+       * Items
+       * @description Ranked: confidence, then newest
+       */
+      items: components['schemas']['HypothesisResponse'][]
+      /** Root Cause Id */
+      root_cause_id: string | null
+      /** Root Cause Md */
+      root_cause_md: string | null
+    }
+    /** HypothesisResponse */
+    HypothesisResponse: {
+      /**
+       * Added By
+       * @enum {string}
+       */
+      added_by: 'agent' | 'me'
+      /** Confidence */
+      confidence: number
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Edited
+       * @description An agent hypothesis you edited (runs leave it alone)
+       */
+      edited: boolean
+      /** Evidence */
+      evidence: components['schemas']['EvidenceModel'][]
+      /** Id */
+      id: string
+      /** Next Check */
+      next_check: string
+      /** Root Cause */
+      root_cause: boolean
+      /**
+       * Run
+       * @description The investigator run that proposed it; null for yours
+       */
+      run: number | null
+      /** Statement */
+      statement: string
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'open' | 'confirmed' | 'rejected'
+      /**
+       * Updated By Run
+       * @description A later run that updated it
+       */
+      updated_by_run: number | null
+      /** Version */
+      version: number
     }
     /** ImpactAuthor */
     ImpactAuthor: {
@@ -4226,6 +4462,14 @@ export interface components {
       /** Name */
       name: string
     }
+    /** InvestigateRequest */
+    InvestigateRequest: {
+      /**
+       * Repo Path
+       * @description A clone to read; none for signals only
+       */
+      repo_path?: string | null
+    }
     /** InvestigationListResponse */
     InvestigationListResponse: {
       /** Items */
@@ -4258,6 +4502,11 @@ export interface components {
        * @description First line of the root cause, "Unknown" or null
        */
       root_cause: string | null
+      /**
+       * Root Cause Hypothesis Id
+       * @description The hypothesis marked (S6.3)
+       */
+      root_cause_hypothesis_id: string | null
       /** Root Cause Md */
       root_cause_md: string | null
       /** Root Cause Unknown */
@@ -4283,6 +4532,54 @@ export interface components {
       updated_at: string
       /** Version */
       version: number
+    }
+    /** InvestigatorRunResponse */
+    InvestigatorRunResponse: {
+      /** Agent Run Id */
+      agent_run_id: string
+      /** Commit */
+      commit: string | null
+      /** Cost Usd */
+      cost_usd: number | null
+      /**
+       * Counts
+       * @description added, updated, timeline, signals
+       */
+      counts: {
+        [key: string]: number
+      }
+      /** Finished At */
+      finished_at: string | null
+      /** Id */
+      id: string
+      /** Number */
+      number: number
+      /** Reason */
+      reason: string | null
+      /** Repo */
+      repo: string | null
+      /** Repo Note */
+      repo_note: string | null
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'running' | 'finished' | 'failed' | 'stopped'
+      /** Summary */
+      summary: string
+    }
+    /** InvestigatorRunsResponse */
+    InvestigatorRunsResponse: {
+      /**
+       * Items
+       * @description Newest first
+       */
+      items: components['schemas']['InvestigatorRunResponse'][]
     }
     /** JiraResponse */
     JiraResponse: {
@@ -4468,6 +4765,23 @@ export interface components {
       /** Title */
       title: string
     }
+    /** NewHypothesisRequest */
+    NewHypothesisRequest: {
+      /**
+       * Confidence
+       * @default 0.5
+       */
+      confidence: number
+      /** Evidence */
+      evidence?: components['schemas']['EvidenceModel'][]
+      /**
+       * Next Check
+       * @default
+       */
+      next_check: string
+      /** Statement */
+      statement: string
+    }
     /** NewSignalRequest */
     NewSignalRequest: {
       /**
@@ -4484,6 +4798,18 @@ export interface components {
       title: string
       /** Url */
       url?: string | null
+    }
+    /** NoteRequest */
+    NoteRequest: {
+      /**
+       * At
+       * @description When it happened; now if null
+       */
+      at?: string | null
+      /** Url */
+      url?: string | null
+      /** What */
+      what: string
     }
     /** OpenInvestigationRequest */
     OpenInvestigationRequest: {
@@ -4993,6 +5319,21 @@ export interface components {
       /** Score */
       score: number
     }
+    /** ReposResponse */
+    ReposResponse: {
+      /** Clones */
+      clones: components['schemas']['CloneResponse'][]
+      /**
+       * Commit
+       * @description The commit a deployment named
+       */
+      commit: string | null
+      /**
+       * Suggested
+       * @description The clone the signals point at
+       */
+      suggested: string | null
+    }
     /** ReviewItemResponse */
     ReviewItemResponse: {
       /** Additions */
@@ -5074,6 +5415,14 @@ export interface components {
      * @enum {string}
      */
     ReviewState: 'approved' | 'changes_requested' | 'review_required'
+    /** RootCauseRequest */
+    RootCauseRequest: {
+      /**
+       * Hypothesis Id
+       * @description The hypothesis to mark; null unmarks
+       */
+      hypothesis_id: string | null
+    }
     /** RunDocumentResponse */
     RunDocumentResponse: {
       /** File Name */
@@ -5208,7 +5557,7 @@ export interface components {
        * Added By
        * @enum {string}
        */
-      added_by: 'app' | 'me'
+      added_by: 'app' | 'me' | 'agent'
       /**
        * At
        * @description When it happened, if known
@@ -5676,6 +6025,42 @@ export interface components {
       /** Checked */
       checked: boolean
     }
+    /** TimelineEntryResponse */
+    TimelineEntryResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string
+      /** Id */
+      id: string
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'source' | 'agent' | 'me' | 'status'
+      /** Run */
+      run: number | null
+      /** Signal Id */
+      signal_id: string | null
+      /**
+       * Source
+       * @description system:key, for a source's entries
+       */
+      source: string | null
+      /** Url */
+      url: string | null
+      /** What */
+      what: string
+    }
+    /** TimelineResponse */
+    TimelineResponse: {
+      /**
+       * Items
+       * @description Oldest first
+       */
+      items: components['schemas']['TimelineEntryResponse'][]
+    }
     /** TodaySourcesResponse */
     TodaySourcesResponse: {
       /** Carried */
@@ -5931,6 +6316,7 @@ export type SchemaClaudeCodeCommandsResponse = components['schemas']['ClaudeCode
 export type SchemaClaudeStatusResponse = components['schemas']['ClaudeStatusResponse']
 export type SchemaClaudeTestResponse = components['schemas']['ClaudeTestResponse']
 export type SchemaClaudeTokenRequest = components['schemas']['ClaudeTokenRequest']
+export type SchemaCloneResponse = components['schemas']['CloneResponse']
 export type SchemaCoachResponse = components['schemas']['CoachResponse']
 export type SchemaCollectRequest = components['schemas']['CollectRequest']
 export type SchemaCommitResponse = components['schemas']['CommitResponse']
@@ -5952,11 +6338,14 @@ export type SchemaDraftsResponse = components['schemas']['DraftsResponse']
 export type SchemaEditDayRequest = components['schemas']['EditDayRequest']
 export type SchemaEditDraftRequest = components['schemas']['EditDraftRequest']
 export type SchemaEditGoalRequest = components['schemas']['EditGoalRequest']
+export type SchemaEditHypothesisRequest = components['schemas']['EditHypothesisRequest']
 export type SchemaEditInvestigationRequest = components['schemas']['EditInvestigationRequest']
+export type SchemaEditNoteRequest = components['schemas']['EditNoteRequest']
 export type SchemaEditPlanRequest = components['schemas']['EditPlanRequest']
 export type SchemaEditSignalRequest = components['schemas']['EditSignalRequest']
 export type SchemaEditTaskRequest = components['schemas']['EditTaskRequest']
 export type SchemaEditTodoRequest = components['schemas']['EditTodoRequest']
+export type SchemaEvidenceModel = components['schemas']['EvidenceModel']
 export type SchemaExternalSystem = components['schemas']['ExternalSystem']
 export type SchemaFactResponse = components['schemas']['FactResponse']
 export type SchemaFailedRunResponse = components['schemas']['FailedRunResponse']
@@ -5978,6 +6367,8 @@ export type SchemaHealthStatus = components['schemas']['HealthStatus']
 export type SchemaHistoryResponse = components['schemas']['HistoryResponse']
 export type SchemaHistoryRowResponse = components['schemas']['HistoryRowResponse']
 export type SchemaHunkResponse = components['schemas']['HunkResponse']
+export type SchemaHypothesesResponse = components['schemas']['HypothesesResponse']
+export type SchemaHypothesisResponse = components['schemas']['HypothesisResponse']
 export type SchemaImpactAuthor = components['schemas']['ImpactAuthor']
 export type SchemaImpactChange = components['schemas']['ImpactChange']
 export type SchemaImpactComplexity = components['schemas']['ImpactComplexity']
@@ -6016,8 +6407,11 @@ export type SchemaImportItemRequest = components['schemas']['ImportItemRequest']
 export type SchemaImportServersRequest = components['schemas']['ImportServersRequest']
 export type SchemaIncidentSourceResponse = components['schemas']['IncidentSourceResponse']
 export type SchemaIncidentToolResponse = components['schemas']['IncidentToolResponse']
+export type SchemaInvestigateRequest = components['schemas']['InvestigateRequest']
 export type SchemaInvestigationListResponse = components['schemas']['InvestigationListResponse']
 export type SchemaInvestigationResponse = components['schemas']['InvestigationResponse']
+export type SchemaInvestigatorRunResponse = components['schemas']['InvestigatorRunResponse']
+export type SchemaInvestigatorRunsResponse = components['schemas']['InvestigatorRunsResponse']
 export type SchemaJiraResponse = components['schemas']['JiraResponse']
 export type SchemaLastReadResponse = components['schemas']['LastReadResponse']
 export type SchemaLineResponse = components['schemas']['LineResponse']
@@ -6030,7 +6424,9 @@ export type SchemaMoveRequest = components['schemas']['MoveRequest']
 export type SchemaMoveTodoRequest = components['schemas']['MoveTodoRequest']
 export type SchemaNewDraftRequest = components['schemas']['NewDraftRequest']
 export type SchemaNewGoalRequest = components['schemas']['NewGoalRequest']
+export type SchemaNewHypothesisRequest = components['schemas']['NewHypothesisRequest']
 export type SchemaNewSignalRequest = components['schemas']['NewSignalRequest']
+export type SchemaNoteRequest = components['schemas']['NoteRequest']
 export type SchemaOpenInvestigationRequest = components['schemas']['OpenInvestigationRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
@@ -6069,9 +6465,11 @@ export type SchemaRepoChoiceRequest = components['schemas']['RepoChoiceRequest']
 export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
+export type SchemaReposResponse = components['schemas']['ReposResponse']
 export type SchemaReviewItemResponse = components['schemas']['ReviewItemResponse']
 export type SchemaReviewRowResponse = components['schemas']['ReviewRowResponse']
 export type SchemaReviewState = components['schemas']['ReviewState']
+export type SchemaRootCauseRequest = components['schemas']['RootCauseRequest']
 export type SchemaRunDocumentResponse = components['schemas']['RunDocumentResponse']
 export type SchemaRunEventResponse = components['schemas']['RunEventResponse']
 export type SchemaRunLogResponse = components['schemas']['RunLogResponse']
@@ -6106,6 +6504,8 @@ export type SchemaTaskRepoResponse = components['schemas']['TaskRepoResponse']
 export type SchemaTaskResponse = components['schemas']['TaskResponse']
 export type SchemaTaskStatus = components['schemas']['TaskStatus']
 export type SchemaTickRequest = components['schemas']['TickRequest']
+export type SchemaTimelineEntryResponse = components['schemas']['TimelineEntryResponse']
+export type SchemaTimelineResponse = components['schemas']['TimelineResponse']
 export type SchemaTodaySourcesResponse = components['schemas']['TodaySourcesResponse']
 export type SchemaTodoItemResponse = components['schemas']['TodoItemResponse']
 export type SchemaTodoList = components['schemas']['TodoList']
@@ -7452,6 +7852,250 @@ export interface operations {
       }
     }
   }
+  markRootCause: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RootCauseRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HypothesesResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listHypotheses: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HypothesesResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addHypothesis: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewHypothesisRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HypothesisResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editHypothesis: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        hypothesis_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditHypothesisRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HypothesisResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listInvestigationRepos: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ReposResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listInvestigationRuns: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigatorRunsResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  investigate: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InvestigateRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigatorRunResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   listSignals: {
     parameters: {
       query?: never
@@ -7679,6 +8323,142 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listTimeline: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TimelineResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  addTimelineNote: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NoteRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TimelineEntryResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  removeTimelineNote: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        entry_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  editTimelineNote: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        entry_id: string
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditNoteRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TimelineEntryResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
