@@ -55,5 +55,10 @@ class FixTasks(Protocol):
         """None when the task is gone."""
         ...
 
+    async def add_note(self, task_id: str, note: str) -> None:
+        """Append to the task's notes (S6.5: the reproducer's failing test); a missing task
+        is ignored."""
+        ...
+
 
 FIX_TASKS = FacadeKey[FixTasks]("tasks.fix_tasks")

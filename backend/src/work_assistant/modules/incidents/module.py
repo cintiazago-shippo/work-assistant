@@ -17,6 +17,7 @@ from work_assistant.modules.incidents.domain.investigation import (
     RootCauseMarked,
 )
 from work_assistant.modules.incidents.domain.runs import (
+    FailingTestWritten,
     InvestigationRunFinished,
     InvestigationRunStarted,
 )
@@ -52,6 +53,7 @@ class IncidentsModule(Module[IncidentsContainer]):
                 timeline=container.timeline(),
                 investigate=container.investigate(),
                 fix_task=container.fix_task(),
+                reproduce=container.reproduce(),
             )
         ]
 
@@ -69,12 +71,14 @@ class IncidentsModule(Module[IncidentsContainer]):
             TimelineChanged,
             InvestigationRunStarted,
             InvestigationRunFinished,
+            FailingTestWritten,
         ]
 
     def event_handlers(self, container: IncidentsContainer) -> Sequence[EventSubscription[Any]]:
         investigate = container.investigate()
         timeline = container.timeline()
         fix_task = container.fix_task()
+        reproduce = container.reproduce()
 
         def ours(owner: WorkItemRef | None) -> bool:
             return owner is not None and owner.module == "incidents"
@@ -82,11 +86,13 @@ class IncidentsModule(Module[IncidentsContainer]):
         async def on_run_finished(event: RunFinished) -> None:
             if ours(event.owner):
                 await investigate.finished(event.aggregate_id)
+                await reproduce.finished(event.aggregate_id)
 
         async def on_run_status(event: RunStatusChanged) -> None:
             # Paused by the daily agent budget: the run ends with that reason (S6.3)
             if event.status is RunStatus.PAUSED and ours(event.owner):
                 await investigate.finished(event.aggregate_id)
+                await reproduce.finished(event.aggregate_id)
 
         async def on_status(event: InvestigationStatusChanged) -> None:
             await timeline.status_changed(event.aggregate_id, event.previous, event.status)

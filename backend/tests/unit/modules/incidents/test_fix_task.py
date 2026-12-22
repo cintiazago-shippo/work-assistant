@@ -26,6 +26,10 @@ class FakeTasks:
     def __init__(self) -> None:
         self.drafts: list[FixTaskDraft] = []
         self.statuses: dict[str, str] = {}
+        self.notes: list[tuple[str, str]] = []
+
+    async def add_note(self, task_id: str, note: str) -> None:
+        self.notes.append((task_id, note))
 
     async def create(self, draft: FixTaskDraft) -> FixTaskRef:
         self.drafts.append(draft)

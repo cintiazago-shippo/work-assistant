@@ -24,6 +24,7 @@ from work_assistant.modules.incidents.domain.investigation import (
     Investigation,
     InvestigationId,
 )
+from work_assistant.modules.incidents.domain.runs import InvestigationRun, by_profile, latest
 from work_assistant.shared_kernel.application.ports import Clock
 from work_assistant.shared_kernel.domain.errors import InvariantViolation
 
@@ -58,7 +59,26 @@ def fix_task_title(item: Investigation) -> str:
     return f"Fix: {item.title}"[:MAX_TITLE]
 
 
-def fix_task_description(item: Investigation, marked: Hypothesis | None) -> str:
+def failing_test_md(run: InvestigationRun) -> str:
+    """The reproducer's test, for the fix task (S6.5 P7)."""
+    r = run.repro
+    if r is None:
+        return ""
+    return "\n".join(
+        [
+            f"- Branch: `{run.branch}`"
+            + (f" at `{run.commit[:12]}`" if run.commit else "")
+            + " (local, not pushed)",
+            f"- Test: `{r.test_path}::{r.test_name}`",
+            f"- Run: `{r.test_command}`",
+            f"- Fails with: {r.failure}",
+        ]
+    )
+
+
+def fix_task_description(
+    item: Investigation, marked: Hypothesis | None, repro: InvestigationRun | None = None
+) -> str:
     """Markdown for the task: the root cause, then what backs it."""
     parts = ["## Root cause", "", (item.root_cause_md or "").strip()]
     if marked is not None:
@@ -68,6 +88,8 @@ def fix_task_description(item: Investigation, marked: Hypothesis | None) -> str:
                 parts.append(f"- [{e.text}]({e.url})" if e.url else f"- {e.text}")
         if marked.next_check:
             parts += ["", "## Next check", "", marked.next_check]
+    if repro is not None and repro.repro is not None:
+        parts += ["", "## Failing test", "", failing_test_md(repro)]
     parts += ["", f"From investigation #{item.number}"]
     return "\n".join(parts)
 
@@ -107,17 +129,25 @@ class FixTaskHandler:
             hypotheses = await uow.hypotheses.for_investigation(investigation_id)
             runs = await uow.runs.for_investigation(investigation_id)
         marked = next((h for h in hypotheses if str(h.id) == item.root_cause_hypothesis_id), None)
-        latest = max(runs, key=lambda r: r.number, default=None)
+        last = latest(runs, "investigator")
         clone = None
-        if latest is not None and latest.repo:
-            clone = next((c for c in await self._repos.list() if c.name == latest.repo), None)
+        if last is not None and last.repo:
+            clone = next((c for c in await self._repos.list() if c.name == last.repo), None)
+        repro = next(
+            (
+                r
+                for r in sorted(by_profile(runs, "reproducer"), key=lambda r: -r.number)
+                if r.repro and r.repro.verdict == "fails_as_expected"
+            ),
+            None,
+        )
         jira = next((s for s in item.sources if s.system == "jira"), None)
         ref = await self._tasks.create(
             FixTaskDraft(
                 title=fix_task_title(item),
-                description_md=fix_task_description(item, marked),
+                description_md=fix_task_description(item, marked, repro),
                 investigation_id=investigation_id,
-                note=fix_task_description(item, marked),
+                note=fix_task_description(item, marked, repro),
                 jira_key=jira.key if jira else None,
                 jira_url=jira.url if jira else None,
                 repo=clone,
@@ -159,8 +189,8 @@ class FixTaskHandler:
                 if item.root_cause_hypothesis_id or item.root_cause_md:
                     continue
                 runs = await uow.runs.for_investigation(str(item.id))
-                latest = max(runs, key=lambda r: r.number, default=None)
-                if latest is None or latest.status != "finished" or latest.finished_at is None:
+                last = latest(runs, "investigator")
+                if last is None or last.status != "finished" or last.finished_at is None:
                     continue
                 hypotheses = await uow.hypotheses.for_investigation(str(item.id))
                 review = sum(1 for h in hypotheses if h.added_by == "agent" and h.status == "open")
@@ -172,7 +202,7 @@ class FixTaskHandler:
                             title=item.title,
                             severity=item.severity,
                             hypotheses=review,
-                            finished_at=latest.finished_at,
+                            finished_at=last.finished_at,
                         )
                     )
         found.sort(key=lambda w: w.finished_at, reverse=True)

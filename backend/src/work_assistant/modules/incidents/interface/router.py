@@ -17,6 +17,7 @@ from work_assistant.modules.incidents.application.fix_task import (
     ResolveInvestigation,
     WaitingInvestigation,
 )
+from work_assistant.modules.incidents.application.reproduce import ReproduceHandler
 from work_assistant.modules.incidents.application.signals import (
     NewSignal,
     PreviewView,
@@ -237,9 +238,16 @@ def build_router(
     timeline: TimelineHandler,
     investigate: InvestigateHandler,
     fix_task: FixTaskHandler,
+    reproduce: ReproduceHandler,
 ) -> APIRouter:
     router = APIRouter()
-    add_analysis_routes(router, hypotheses=hypotheses, timeline=timeline, investigate=investigate)
+    add_analysis_routes(
+        router,
+        hypotheses=hypotheses,
+        timeline=timeline,
+        investigate=investigate,
+        reproduce=reproduce,
+    )
 
     @router.get(
         "/waiting",

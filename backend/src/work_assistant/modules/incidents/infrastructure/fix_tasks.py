@@ -42,3 +42,10 @@ class TasksFixTasks:
             return None
         found = await tasks.status(task_id)
         return None if found is None else FixTaskRef(found.task_id, found.title, found.status)
+
+    async def add_note(self, task_id: str, note: str) -> None:
+        try:
+            tasks = self._facades.get(FIX_TASKS)
+        except FacadeNotAvailable:
+            return
+        await tasks.add_note(task_id, note)

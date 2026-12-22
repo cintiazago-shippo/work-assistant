@@ -81,3 +81,13 @@ class FixTasksHandler:
             except (NotFound, InvalidValue):
                 return None
         return FixTask(str(task.id), task.title, task.status.value, False)
+
+    async def add_note(self, task_id: str, note: str) -> None:
+        async with self._uow() as uow:
+            try:
+                task = await uow.tasks.get(TaskId.parse(task_id))
+            except (NotFound, InvalidValue):
+                return
+            task.add_note(note, at=self._clock.now())
+            await uow.tasks.save(task)
+            await uow.commit()

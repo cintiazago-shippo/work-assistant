@@ -4,13 +4,19 @@ read. Read-only for the clone: ``git fetch`` adds objects, nothing else changes.
 
 import asyncio
 import os
+import shlex
 import shutil
 import uuid
 from pathlib import Path
 
 import structlog
 
-from work_assistant.modules.incidents.application.ports import AgentResult, Clone, ContextFile
+from work_assistant.modules.incidents.application.ports import (
+    AgentResult,
+    CheckResult,
+    Clone,
+    ContextFile,
+)
 from work_assistant.modules.tasks.api import LOCAL_REPOS
 from work_assistant.platform.agents.api import AGENT_RUN, AGENT_RUNS, RunDocument, StartRun
 from work_assistant.shared_kernel.application.facades import FacadeNotAvailable, FacadeRegistry
@@ -33,10 +39,19 @@ class PlatformInvestigatorAgent:
     """Implements ``InvestigatorAgent``. The files are written to
     ``<data>/runs/staging/<id>/``, which the run takes over and deletes when it ends."""
 
-    def __init__(self, facades: FacadeRegistry, data_dir: Path, profile: str = PROFILE) -> None:
+    def __init__(
+        self,
+        facades: FacadeRegistry,
+        data_dir: Path,
+        profile: str = PROFILE,
+        instructions: str = INSTRUCTIONS,
+        what: str = "the investigator",
+    ) -> None:
         self._facades = facades
         self._staging = data_dir / "runs" / "staging"
         self._profile = profile
+        self._instructions = instructions
+        self._what = what
 
     async def start(
         self,
@@ -46,11 +61,12 @@ class PlatformInvestigatorAgent:
         repo_path: str | None,
         commit: str | None,
         files: list[ContextFile],
+        branch: str | None = None,
     ) -> str:
         try:
             start = self._facades.get(AGENT_RUNS)
         except FacadeNotAvailable:
-            raise InvariantViolation("agents are off, so the investigator can't run") from None
+            raise InvariantViolation(f"agents are off, so {self._what} can't run") from None
         folder = self._staging / uuid.uuid4().hex
 
         def write() -> None:
@@ -64,9 +80,10 @@ class PlatformInvestigatorAgent:
                 StartRun(
                     profile=self._profile,
                     title=title,
-                    instructions=INSTRUCTIONS,
+                    instructions=self._instructions,
                     repo_path=repo_path,
                     start_point=commit,
+                    branch=branch,
                     owner=WorkItemRef("incidents", "investigation", investigation_id),
                     context_folder=str(folder),
                     context_docs=tuple(
@@ -87,6 +104,8 @@ class PlatformInvestigatorAgent:
             reason=run.status_reason,
             output=run.output,
             cost_usd=run.cost_usd,
+            workspace_path=run.workspace.path,
+            branch=run.workspace.branch,
         )
 
 
@@ -140,3 +159,52 @@ class TasksLocalRepos:
         if code != 0:
             return None, "couldn't read the clone's commit"
         return head, note
+
+
+#: The test runners the app runs again itself (S6.5 P3), as the command's first words.
+RUNNERS = (
+    ("pytest",),
+    ("python", "-m", "pytest"),
+    ("uv", "run"),
+    ("make", "test"),
+    ("npm", "test"),
+    ("npm", "run"),
+    ("npx", "vitest"),
+    ("go", "test"),
+)
+CHECK_TIMEOUT_S = 300.0
+
+
+class WorktreeReproChecker:
+    """Implements ``ReproChecker``: runs the reproducer's test command again in its worktree,
+    without a shell, only when it starts with an allowed test runner."""
+
+    def __init__(self, timeout_s: float = CHECK_TIMEOUT_S) -> None:
+        self._timeout = timeout_s
+
+    async def run(self, path: str, command: str) -> CheckResult:
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            return CheckResult(None, f"can't read the command: {command}")
+        if not any(tuple(words[: len(r)]) == r for r in RUNNERS):
+            return CheckResult(None, f"not an allowed test runner: {command}")
+        code, head = await _git("rev-parse", "HEAD", cwd=path)
+        commit = head if code == 0 else None
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *words,
+                cwd=path,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                env={**os.environ, "CI": "1"},
+            )
+        except OSError as e:
+            return CheckResult(None, f"couldn't start {words[0]}: {e}", commit)
+        try:
+            out, _ = await asyncio.wait_for(process.communicate(), self._timeout)
+        except TimeoutError:
+            process.kill()
+            await process.wait()
+            return CheckResult(None, f"stopped after {int(self._timeout)} s", commit)
+        return CheckResult(process.returncode or 0, out.decode(errors="replace"), commit)

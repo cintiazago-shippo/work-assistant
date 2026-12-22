@@ -1,6 +1,6 @@
 """HTTP adapter for the investigator, hypotheses and the timeline (S6.3; INC-FR-03, 04, 05)."""
 
-from dataclasses import fields
+from dataclasses import asdict, fields
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -18,6 +18,7 @@ from work_assistant.modules.incidents.application.analysis import (
     TimelineEntryView,
     TimelineHandler,
 )
+from work_assistant.modules.incidents.application.reproduce import ReproduceHandler, StartRepro
 
 IfMatch = Annotated[int | None, Header(description="Version the change is based on")]
 HypothesisStatus = Literal["open", "confirmed", "rejected"]
@@ -117,6 +118,18 @@ class EditNoteRequest(BaseModel):
     at: datetime | None = None
 
 
+class ReproResponse(BaseModel):
+    test_path: str
+    test_name: str
+    test_command: str
+    failure: str = Field(description="The failure line the agent reported")
+    why: str
+    verdict: Literal["fails_as_expected", "not_reproduced", "fails_otherwise", "could_not_run"] = (
+        Field(description="The app's, after running the test again")
+    )
+    output: str = Field(description="The last 60 lines of the app's run")
+
+
 class InvestigatorRunResponse(BaseModel):
     id: str
     number: int
@@ -131,10 +144,16 @@ class InvestigatorRunResponse(BaseModel):
     counts: dict[str, int] = Field(description="added, updated, timeline, signals")
     started_at: datetime
     finished_at: datetime | None
+    profile: Literal["investigator", "reproducer"] = Field(description="S6.5")
+    hypothesis_id: str | None = Field(description="Reproducer: the hypothesis (null: root cause)")
+    branch: str | None = Field(description="Reproducer: its local branch (not pushed)")
+    repro: ReproResponse | None = Field(description="Reproducer: the test and the verdict")
 
     @staticmethod
     def of(v: RunView) -> "InvestigatorRunResponse":
-        return InvestigatorRunResponse(**{f.name: getattr(v, f.name) for f in fields(v)})
+        values = {f.name: getattr(v, f.name) for f in fields(v)}
+        values["repro"] = ReproResponse(**asdict(v.repro)) if v.repro else None
+        return InvestigatorRunResponse(**values)
 
 
 class InvestigatorRunsResponse(BaseModel):
@@ -145,6 +164,12 @@ class InvestigateRequest(BaseModel):
     repo_path: str | None = Field(
         default=None, max_length=2000, description="A clone to read; none for signals only"
     )
+
+
+class ReproRequest(BaseModel):
+    repo_path: str = Field(max_length=2000, description="A clone under the repos folder")
+    commit: str | None = Field(default=None, max_length=64, description="Default: its head")
+    hypothesis_id: str | None = Field(default=None, description="Null: the root cause")
 
 
 class CloneResponse(BaseModel):
@@ -183,7 +208,23 @@ def add_analysis_routes(
     hypotheses: HypothesesHandler,
     timeline: TimelineHandler,
     investigate: InvestigateHandler,
+    reproduce: ReproduceHandler,
 ) -> None:
+    @router.post(
+        "/{item_id}/repro-runs",
+        response_model=InvestigatorRunResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+        operation_id="writeFailingTest",
+    )
+    async def reproduce_bug(item_id: str, body: ReproRequest) -> InvestigatorRunResponse:
+        """*Write a failing test* (INC-FR-06): the bug-reproducer (Opus, up to $5) on a new
+        local branch from the clone; nothing is pushed. One at a time."""
+        return InvestigatorRunResponse.of(
+            await reproduce.start(
+                StartRepro(item_id, body.repo_path, body.commit, body.hypothesis_id)
+            )
+        )
+
     @router.get(
         "/{item_id}/repos", response_model=ReposResponse, operation_id="listInvestigationRepos"
     )

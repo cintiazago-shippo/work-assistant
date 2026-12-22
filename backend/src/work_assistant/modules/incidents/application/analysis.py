@@ -31,7 +31,11 @@ from work_assistant.modules.incidents.domain.hypotheses import (
     ranked,
 )
 from work_assistant.modules.incidents.domain.investigation import Investigation, InvestigationId
-from work_assistant.modules.incidents.domain.runs import InvestigationRun
+from work_assistant.modules.incidents.domain.runs import (
+    InvestigationRun,
+    ReproResult,
+    by_profile,
+)
 from work_assistant.modules.incidents.domain.signals import MAX_SIGNALS, Signal
 from work_assistant.modules.incidents.domain.timeline import (
     MAX_ENTRIES,
@@ -113,6 +117,9 @@ class TimelineEntryView:
         )
 
 
+INVESTIGATOR = "investigator"
+
+
 @dataclass(frozen=True, slots=True)
 class RunView:
     id: str
@@ -128,12 +135,17 @@ class RunView:
     counts: dict[str, int]
     started_at: datetime
     finished_at: datetime | None
+    profile: str = "investigator"
+    hypothesis_id: str | None = None
+    branch: str | None = None
+    repro: ReproResult | None = None
 
     @staticmethod
     def of(r: InvestigationRun) -> "RunView":
         return RunView(
             str(r.id), r.number, r.agent_run_id, r.status, r.summary, r.reason, r.repo,
             r.commit, r.repo_note, r.cost_usd, r.counts, r.started_at, r.finished_at,
+            r.profile, r.hypothesis_id, r.branch, r.repro,
         )  # fmt: skip
 
 
@@ -643,6 +655,7 @@ class InvestigateHandler:
         async with self._uow() as uow:
             await _investigation(uow, investigation_id)
             found = await uow.runs.for_investigation(investigation_id)
+        found.sort(key=lambda r: r.started_at, reverse=True)
         return [RunView.of(r) for r in found]
 
     async def start(self, investigation_id: str, repo_path: str | None) -> RunView:
@@ -650,7 +663,7 @@ class InvestigateHandler:
         (your answer Q2)."""
         async with self._uow() as uow:
             item = await _investigation(uow, investigation_id)
-            earlier = await uow.runs.for_investigation(investigation_id)
+            earlier = by_profile(await uow.runs.for_investigation(investigation_id), INVESTIGATOR)
             signals = await uow.signals.for_investigation(investigation_id)
             hypotheses = await uow.hypotheses.for_investigation(investigation_id)
         if any(r.status == "running" for r in earlier):
@@ -675,7 +688,12 @@ class InvestigateHandler:
             item = await _investigation(uow, investigation_id)
             number = (
                 max(
-                    (r.number for r in await uow.runs.for_investigation(investigation_id)),
+                    (
+                        r.number
+                        for r in by_profile(
+                            await uow.runs.for_investigation(investigation_id), INVESTIGATOR
+                        )
+                    ),
                     default=0,
                 )
                 + 1
@@ -694,7 +712,7 @@ class InvestigateHandler:
         """Event handler (agents' ``RunFinished``): apply the output, or record why not."""
         async with self._uow() as uow:
             run = await uow.runs.by_agent_run(agent_run_id)
-        if run is None or run.status != "running":
+        if run is None or run.status != "running" or run.profile != INVESTIGATOR:
             return
         result = await self._agent.result(agent_run_id)
         now = self._clock.now()

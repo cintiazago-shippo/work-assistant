@@ -100,5 +100,9 @@ runs = Table(
     Column("counts", JSONB, nullable=False, server_default="{}"),
     Column("started_at", DateTime(timezone=True), nullable=False),
     Column("finished_at", DateTime(timezone=True), nullable=True),
+    Column("profile", String(16), nullable=False, server_default="investigator"),
+    Column("hypothesis_id", UUID(as_uuid=True), nullable=True),
+    Column("branch", Text, nullable=True),
+    Column("repro", JSONB, nullable=True),
     Column("version", Integer, nullable=False),
 )
