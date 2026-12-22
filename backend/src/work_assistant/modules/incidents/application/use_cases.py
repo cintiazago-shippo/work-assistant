@@ -52,6 +52,7 @@ class InvestigationView:
     root_cause_md: str | None
     root_cause_unknown: bool
     root_cause: str | None
+    root_cause_hypothesis_id: str | None
     opened_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
@@ -72,6 +73,7 @@ class InvestigationView:
             root_cause_md=x.root_cause_md,
             root_cause_unknown=x.root_cause_unknown,
             root_cause=x.root_cause_line,
+            root_cause_hypothesis_id=x.root_cause_hypothesis_id,
             opened_at=x.opened_at,
             updated_at=x.updated_at,
             resolved_at=x.resolved_at,
@@ -110,6 +112,7 @@ class EditInvestigation:
     severity: str | None = None
     notes_md: str | None = None
     status: str | None = None
+    root_cause_md: str | None = None
 
 
 @dataclass(frozen=True)
@@ -177,7 +180,7 @@ class InvestigationsHandler:
             item = await uow.investigations.get(InvestigationId.parse(cmd.id))
             item.edit(
                 at=now, title=cmd.title, kind=cmd.kind, severity=cmd.severity,
-                notes_md=cmd.notes_md,
+                notes_md=cmd.notes_md, root_cause_md=cmd.root_cause_md,
             )  # fmt: skip
             if cmd.status is not None:
                 item.move(cmd.status, at=now)

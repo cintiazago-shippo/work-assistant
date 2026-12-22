@@ -7,6 +7,11 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, Field
 
+from work_assistant.modules.incidents.application.analysis import (
+    HypothesesHandler,
+    InvestigateHandler,
+    TimelineHandler,
+)
 from work_assistant.modules.incidents.application.signals import (
     NewSignal,
     PreviewView,
@@ -26,6 +31,7 @@ from work_assistant.modules.incidents.application.use_cases import (
     SourceView,
     parse,
 )
+from work_assistant.modules.incidents.interface.analysis_router import add_analysis_routes
 from work_assistant.shared_kernel.application.ports import JobQueue
 
 IfMatch = Annotated[int | None, Header(description="Version the change is based on")]
@@ -66,6 +72,7 @@ class InvestigationResponse(BaseModel):
     root_cause_md: str | None
     root_cause_unknown: bool
     root_cause: str | None = Field(description='First line of the root cause, "Unknown" or null')
+    root_cause_hypothesis_id: str | None = Field(description="The hypothesis marked (S6.3)")
     opened_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
@@ -96,6 +103,7 @@ class EditInvestigationRequest(BaseModel):
     severity: Severity | None = None
     notes_md: str | None = Field(default=None, max_length=20_000)
     status: Status | None = None
+    root_cause_md: str | None = Field(default=None, max_length=20_000)
 
 
 class LinkRequest(BaseModel):
@@ -128,7 +136,7 @@ class SignalResponse(BaseModel):
     data: dict[str, Any] = Field(description="Chart points, deployments, error groups…")
     url: str | None
     at: datetime | None = Field(description="When it happened, if known")
-    added_by: Literal["app", "me"]
+    added_by: Literal["app", "me", "agent"]
     created_at: datetime
 
     @staticmethod
@@ -184,9 +192,16 @@ class CollectRequest(BaseModel):
 
 
 def build_router(
-    *, investigations: InvestigationsHandler, signals: SignalsHandler, jobs: JobQueue
+    *,
+    investigations: InvestigationsHandler,
+    signals: SignalsHandler,
+    jobs: JobQueue,
+    hypotheses: HypothesesHandler,
+    timeline: TimelineHandler,
+    investigate: InvestigateHandler,
 ) -> APIRouter:
     router = APIRouter()
+    add_analysis_routes(router, hypotheses=hypotheses, timeline=timeline, investigate=investigate)
 
     @router.post(
         "/sources:preview",
@@ -293,8 +308,9 @@ def build_router(
         item_id: str, body: EditInvestigationRequest, if_match: IfMatch = None
     ) -> InvestigationResponse:
         cmd = EditInvestigation(
-            item_id, if_match, body.title, body.kind, body.severity, body.notes_md, body.status
-        )
+            item_id, if_match, body.title, body.kind, body.severity, body.notes_md, body.status,
+            body.root_cause_md,
+        )  # fmt: skip
         return InvestigationResponse.of(await investigations.edit(cmd))
 
     @router.post(

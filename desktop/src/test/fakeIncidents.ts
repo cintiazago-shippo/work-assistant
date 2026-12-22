@@ -1,5 +1,14 @@
 /** A small in-memory stand-in for the incidents API (S6.1, S6.2 page tests). */
-import type { Investigation, Signal, Source, SourcePreview } from '@/modules/incidents/api'
+import type {
+  Hypothesis,
+  Investigation,
+  InvestigatorRun,
+  Repos,
+  Signal,
+  Source,
+  SourcePreview,
+  TimelineEntry,
+} from '@/modules/incidents/api'
 
 import { json } from './fakeReviews'
 
@@ -20,6 +29,58 @@ export function signal(n: number, over: Partial<Signal> = {}): Signal {
     added_by: 'me',
     data: {},
     created_at: '2026-12-21T13:52:00Z',
+    ...over,
+  }
+}
+
+export function hypothesis(n: number, over: Partial<Hypothesis> = {}): Hypothesis {
+  return {
+    id: `h${n}`,
+    statement: `Hypothesis ${n}`,
+    confidence: 0.5,
+    evidence: [],
+    next_check: '',
+    status: 'open',
+    added_by: 'agent',
+    run: 1,
+    updated_by_run: null,
+    edited: false,
+    root_cause: false,
+    created_at: '2026-12-22T14:00:00Z',
+    version: 1,
+    ...over,
+  }
+}
+
+export function timelineEntry(n: number, over: Partial<TimelineEntry> = {}): TimelineEntry {
+  return {
+    id: `t${n}`,
+    at: '2026-12-22T14:00:00Z',
+    what: `Entry ${n}`,
+    kind: 'source',
+    url: null,
+    signal_id: null,
+    source: null,
+    run: null,
+    ...over,
+  }
+}
+
+export function investigatorRun(n: number, over: Partial<InvestigatorRun> = {}): InvestigatorRun {
+  return {
+    id: `r${n}`,
+    number: n,
+    agent_run_id: `run_${n}`,
+    status: 'running',
+    summary: '',
+    reason: null,
+    repo: null,
+    commit: null,
+    repo_note: null,
+    cost_usd: null,
+    counts: {},
+    started_at: '2026-12-22T14:00:00Z',
+    finished_at: null,
     ...over,
   }
 }
@@ -62,6 +123,7 @@ export function investigation(n: number, over: Partial<Investigation> = {}): Inv
     root_cause_md: null,
     root_cause_unknown: false,
     root_cause: null,
+    root_cause_hypothesis_id: null,
     opened_at: '2026-12-21T13:51:00Z',
     updated_at: '2026-12-21T13:51:00Z',
     resolved_at: null,
@@ -85,6 +147,10 @@ export function fakeIncidents(initial: Investigation[] = []) {
     signals: {} as Record<string, Signal[]>,
     /** What the preview answers, by link. */
     previews: {} as Record<string, Partial<SourcePreview>>,
+    hypotheses: {} as Record<string, Hypothesis[]>,
+    timeline: {} as Record<string, TimelineEntry[]>,
+    runs: {} as Record<string, InvestigatorRun[]>,
+    repos: { clones: [], suggested: null, commit: null } as Repos,
   }
   const fetch = async (request: Request): Promise<Response | null> => {
     const url = new URL(request.url)
@@ -131,6 +197,87 @@ export function fakeIncidents(initial: Investigation[] = []) {
         return new Response(null, { status: 204 })
       }
       return json({ items: list, sources: owner.sources })
+    }
+    const analysis =
+      /^\/api\/v1\/incidents\/([^/:]+)(?::root-cause|\/(hypotheses|timeline|runs|repos)(?:\/([^/]+))?)$/.exec(
+        path,
+      )
+    if (analysis) {
+      const owner = state.items.find((x) => x.id === analysis[1])
+      if (!owner) return problem(404, 'not found', 'NOT_FOUND')
+      const what = analysis[2]
+      const hs = (state.hypotheses[owner.id] ??= [])
+      const view = () =>
+        json({
+          items: hs.map((h) => ({ ...h, root_cause: h.id === owner.root_cause_hypothesis_id })),
+          root_cause_md: owner.root_cause_md,
+          root_cause_id: owner.root_cause_hypothesis_id,
+        })
+      if (!what) {
+        const id = (body?.hypothesis_id as string | null) ?? null
+        const h = hs.find((x) => x.id === id)
+        owner.root_cause_hypothesis_id = id
+        owner.root_cause_md = h ? h.statement : null
+        owner.root_cause = owner.root_cause_md
+        if (h) h.status = 'confirmed'
+        owner.version += 1
+        return view()
+      }
+      if (what === 'repos') return json(state.repos)
+      if (what === 'runs') {
+        const runs = (state.runs[owner.id] ??= [])
+        if (request.method === 'POST') {
+          const run = investigatorRun(runs.length + 1, {
+            repo: (body?.repo_path as string | null) ?? null,
+          })
+          runs.unshift(run)
+          return json(run, 202)
+        }
+        return json({ items: runs })
+      }
+      if (what === 'hypotheses') {
+        if (request.method === 'POST') {
+          const h = hypothesis(hs.length + 100, {
+            ...(body as Partial<Hypothesis>),
+            added_by: 'me',
+            run: null,
+          })
+          hs.push(h)
+          return json(h, 201)
+        }
+        if (request.method === 'PATCH') {
+          const h = hs.find((x) => x.id === analysis[3])
+          if (!h) return problem(404, 'not found', 'NOT_FOUND')
+          if (Number(request.headers.get('if-match')) !== h.version) {
+            return problem(412, 'changed meanwhile', 'CONCURRENCY_CONFLICT')
+          }
+          Object.assign(h, body)
+          if (h.added_by === 'agent' && body && !('status' in body)) h.edited = true
+          h.version += 1
+          return json(h)
+        }
+        return view()
+      }
+      const entries = (state.timeline[owner.id] ??= [])
+      if (request.method === 'POST') {
+        const e = timelineEntry(entries.length + 100, {
+          kind: 'me',
+          what: String(body?.what),
+          url: (body?.url as string | null) ?? null,
+        })
+        entries.push(e)
+        return json(e, 201)
+      }
+      if (request.method === 'PATCH') {
+        const e = entries.find((x) => x.id === analysis[3])
+        if (e) Object.assign(e, body)
+        return json(e)
+      }
+      if (request.method === 'DELETE') {
+        state.timeline[owner.id] = entries.filter((x) => x.id !== analysis[3])
+        return new Response(null, { status: 204 })
+      }
+      return json({ items: [...entries].sort((a, b) => a.at.localeCompare(b.at)) })
     }
     if (path === '/api/v1/incidents' && request.method === 'GET') {
       const kind = url.searchParams.get('kind')

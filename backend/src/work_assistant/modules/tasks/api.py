@@ -7,10 +7,19 @@ from datetime import datetime
 from typing import Protocol
 
 from work_assistant.modules.tasks.application.done import DoneTask
+from work_assistant.modules.tasks.application.local_repos import LocalClone
 from work_assistant.modules.tasks.application.use_cases import TaskView
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
-__all__ = ["TASKS_DONE", "DoneTask", "TaskView", "TasksDone"]
+__all__ = [
+    "LOCAL_REPOS",
+    "TASKS_DONE",
+    "DoneTask",
+    "LocalClone",
+    "LocalRepos",
+    "TaskView",
+    "TasksDone",
+]
 
 
 class TasksDone(Protocol):
@@ -21,3 +30,12 @@ class TasksDone(Protocol):
 
 
 TASKS_DONE = FacadeKey[TasksDone]("tasks.done")
+
+
+class LocalRepos(Protocol):
+    async def __call__(self, *, refresh: bool = False) -> list[LocalClone]:
+        """The git clones under ``WA_REPOS_ROOT`` (M3-D3), as Tasks scans them (S6.3)."""
+        ...
+
+
+LOCAL_REPOS = FacadeKey[LocalRepos]("tasks.local_repos")

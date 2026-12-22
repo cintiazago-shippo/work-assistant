@@ -9,6 +9,7 @@ the JSON, fields by their usual names, and a plain-text answer is kept as the si
 import asyncio
 import base64
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,6 +21,7 @@ from work_assistant.modules.incidents.domain.signals import (
     new_relic_severity,
 )
 from work_assistant.modules.incidents.domain.sources import SourceRef
+from work_assistant.modules.incidents.domain.timeline import TimelineDraft
 from work_assistant.modules.incidents.infrastructure.chat_sources import (
     incident_drafts,
     incident_title_severity,
@@ -60,7 +62,8 @@ class FacadeSourceReader:
         self._orgs = [o.strip() for o in names if o.strip()]
 
     async def read(self, source: SourceRef) -> SourceRead:
-        return await self._read(source, signals=True)
+        read = await self._read(source, signals=True)
+        return replace(read, timeline=timeline_of(read.signals))
 
     async def preview(self, source: SourceRef) -> SourceRead:
         return await self._read(source, signals=False)
@@ -415,6 +418,32 @@ class FacadeSourceReader:
             body_md="\n".join(lines),
             data={"events": events[:20]},
         )
+
+
+# --- timeline (S6.3) --------------------------------------------------------------------
+
+
+def timeline_of(drafts: Sequence[Draft]) -> list[TimelineDraft]:
+    """The source's events for the timeline: deployments, an issue's or incident's start,
+    and incident.io's own timeline items."""
+    out: list[TimelineDraft] = []
+    for draft in drafts:
+        data = draft.data or {}
+        if draft.kind == "deployments":
+            for event in data.get("events") or []:
+                at = _time(event.get("at"))
+                if at:
+                    commit = f" ({event['commit'][:7]})" if event.get("commit") else ""
+                    out.append(TimelineDraft(at, f"Deploy: {event.get('what')}{commit}", draft.url))
+        elif draft.kind in ("issue", "incident") and draft.at:
+            label = "Issue opened" if draft.kind == "issue" else "Incident reported"
+            out.append(TimelineDraft(draft.at, f"{label}: {draft.title}", draft.url))
+        elif draft.kind == "timeline":
+            for item in data.get("items") or []:
+                at = _time(item.get("at"))
+                if at and item.get("what"):
+                    out.append(TimelineDraft(at, str(item["what"]), draft.url))
+    return out
 
 
 # --- reading answers --------------------------------------------------------------------

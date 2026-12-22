@@ -1,12 +1,19 @@
 """Ports: what the use cases need from the outside world (implemented in infrastructure)."""
 
-from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Protocol
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Protocol
 
+from work_assistant.modules.incidents.domain.hypotheses import Hypothesis, HypothesisId
 from work_assistant.modules.incidents.domain.investigation import Investigation, InvestigationId
+from work_assistant.modules.incidents.domain.runs import InvestigationRun
 from work_assistant.modules.incidents.domain.signals import Draft, Signal, SignalId
 from work_assistant.modules.incidents.domain.sources import SourceRef
+from work_assistant.modules.incidents.domain.timeline import (
+    TimelineDraft,
+    TimelineEntry,
+    TimelineEntryId,
+)
 from work_assistant.shared_kernel.application.ports import UnitOfWork
 
 
@@ -45,6 +52,15 @@ class IncidentsUnitOfWork(UnitOfWork, Protocol):
     @property
     def signals(self) -> "SignalRepository": ...
 
+    @property
+    def hypotheses(self) -> "HypothesisRepository": ...
+
+    @property
+    def timeline(self) -> "TimelineRepository": ...
+
+    @property
+    def runs(self) -> "RunRepository": ...
+
 
 class SignalRepository(Protocol):
     async def add(self, signal: Signal) -> None: ...
@@ -68,6 +84,109 @@ class SignalRepository(Protocol):
     async def count(self, investigation_id: str) -> int: ...
 
 
+class HypothesisRepository(Protocol):
+    async def add(self, item: Hypothesis) -> None: ...
+
+    async def get(self, hypothesis_id: HypothesisId) -> Hypothesis:
+        """Raises ``NotFound``."""
+        ...
+
+    async def save(self, item: Hypothesis) -> None: ...
+
+    async def for_investigation(self, investigation_id: str) -> list[Hypothesis]: ...
+
+    async def count(self, investigation_id: str) -> int: ...
+
+
+class TimelineRepository(Protocol):
+    async def add(self, item: TimelineEntry) -> None: ...
+
+    async def get(self, entry_id: TimelineEntryId) -> TimelineEntry:
+        """Raises ``NotFound``."""
+        ...
+
+    async def save(self, item: TimelineEntry) -> None: ...
+
+    async def remove(self, item: TimelineEntry) -> None: ...
+
+    async def for_investigation(self, investigation_id: str) -> list[TimelineEntry]:
+        """Oldest first."""
+        ...
+
+    async def remove_from_source(self, investigation_id: str, source: str) -> None:
+        """A source's entries (collecting it again replaces them)."""
+        ...
+
+    async def count(self, investigation_id: str) -> int: ...
+
+
+class RunRepository(Protocol):
+    async def add(self, item: InvestigationRun) -> None: ...
+
+    async def save(self, item: InvestigationRun) -> None: ...
+
+    async def by_agent_run(self, agent_run_id: str) -> InvestigationRun | None: ...
+
+    async def for_investigation(self, investigation_id: str) -> list[InvestigationRun]:
+        """Newest first."""
+        ...
+
+
+# ----------------------------------------------------------------------------- the investigator
+
+
+@dataclass(frozen=True, slots=True)
+class Clone:
+    """A git clone under the repos root (Tasks' ``LOCAL_REPOS``)."""
+
+    path: str
+    name: str
+    base_branch: str
+    remote: str | None = None
+
+
+class LocalRepos(Protocol):
+    async def list(self) -> list[Clone]: ...
+
+    async def commit(self, path: str, sha: str | None) -> tuple[str | None, str | None]:
+        """The commit to read: ``sha`` fetched when given (a deploy named it), else the
+        default branch's head; and a note when ``sha`` couldn't be had."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ContextFile:
+    name: str
+    title: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class AgentResult:
+    status: str
+    reason: str | None
+    output: Mapping[str, Any] | None
+    cost_usd: float | None
+
+
+class InvestigatorAgent(Protocol):
+    """The ``incident-investigator`` profile through the agents platform (INC-FR-03)."""
+
+    async def start(
+        self,
+        *,
+        investigation_id: str,
+        title: str,
+        repo_path: str | None,
+        commit: str | None,
+        files: list[ContextFile],
+    ) -> str:
+        """Its agent run id. Raises ``InvariantViolation`` when agents are off."""
+        ...
+
+    async def result(self, agent_run_id: str) -> AgentResult: ...
+
+
 # ----------------------------------------------------------------------------- reading sources
 
 
@@ -86,6 +205,8 @@ class SourceRead:
     #: What the source says the investigation is (P5): its title and severity.
     title: str | None = None
     severity: str | None = None
+    #: Timeline events from the source (S6.3): deployments, reported / start times.
+    timeline: list[TimelineDraft] = field(default_factory=list)
 
 
 class SourceReader(Protocol):

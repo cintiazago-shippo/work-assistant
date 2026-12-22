@@ -1,7 +1,9 @@
 """Investigation aggregate (F2 Incidents & Bugs, 03). Pure Python: no frameworks, no I/O.
 
 An investigation of a production incident or a bug: what it is, how bad, where it stands and
-where its signals come from. Signals, hypotheses and the timeline arrive in S6.2 to S6.3.
+where its signals come from. Signals (S6.2), hypotheses and the timeline (S6.3) are their own
+aggregates; the root cause's hypothesis id lives here, so "exactly one root cause" (INC-FR-04)
+is enforced in one place.
 """
 
 from dataclasses import dataclass, replace
@@ -71,6 +73,32 @@ class InvestigationResolved(ActivityEvent):
         )
 
 
+@dataclass(frozen=True, kw_only=True)
+class InvestigationStatusChanged(DomainEvent):
+    """For the timeline's status entries (S6.3)."""
+
+    event_type: ClassVar[str] = "Incidents.InvestigationStatusChanged"
+    previous: str
+    status: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class RootCauseMarked(ActivityEvent):
+    event_type: ClassVar[str] = "Incidents.RootCauseMarked"
+    number: int
+    root_cause: str
+
+    def activity(self) -> ActivityRecord:
+        return ActivityRecord(
+            kind="incidents.root_cause_marked",
+            item=WorkItemRef("incidents", "investigation", self.aggregate_id),
+            summary=f"Marked the root cause of #{self.number} · {self.root_cause}",
+        )
+
+
+MAX_ROOT_CAUSE = 20_000
+
+
 def clean_title(title: str) -> str:
     cleaned = " ".join(title.split())
     if not cleaned:
@@ -104,9 +132,11 @@ class Investigation(AggregateRoot[InvestigationId]):
         updated_at: datetime,
         resolved_at: datetime | None = None,
         closed_at: datetime | None = None,
+        root_cause_hypothesis_id: str | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
+        self.root_cause_hypothesis_id = root_cause_hypothesis_id
         self.number = number
         self.kind = kind
         self.title = title
@@ -170,8 +200,16 @@ class Investigation(AggregateRoot[InvestigationId]):
         kind: str | None = None,
         severity: str | None = None,
         notes_md: str | None = None,
+        root_cause_md: str | None = None,
     ) -> None:
         changed = False
+        if root_cause_md is not None and root_cause_md.strip() != (self.root_cause_md or ""):
+            if len(root_cause_md) > MAX_ROOT_CAUSE:
+                raise InvalidValue(f"the root cause is at most {MAX_ROOT_CAUSE:,} characters")
+            self.root_cause_md = root_cause_md.strip() or None
+            if self.root_cause_md:
+                self.root_cause_unknown = False
+            changed = True
         if title is not None and clean_title(title) != self.title:
             self.title, changed = clean_title(title), True
         if kind is not None and _choice(kind, KINDS, "kind") != self.kind:
@@ -249,8 +287,45 @@ class Investigation(AggregateRoot[InvestigationId]):
             if status != "investigating":
                 raise InvariantViolation("a resolved investigation reopens as investigating")
             self.resolved_at = self.closed_at = None
-        self.status = status
+        self._set_status(status, at)
+
+    def start_investigating(self, *, at: datetime) -> None:
+        """The first *Investigate* moves an open investigation on (S6.3)."""
+        if self.status == "open":
+            self._set_status("investigating", at)
+
+    def mark_root_cause(self, hypothesis_id: str, statement: str, *, at: datetime) -> None:
+        """Exactly one: marking another moves the mark; the text starts from its statement."""
+        if self.root_cause_hypothesis_id == hypothesis_id:
+            return
+        self.root_cause_hypothesis_id = hypothesis_id
+        self.root_cause_md = statement.strip()
+        self.root_cause_unknown = False
         self._changed(at)
+        self._record(
+            RootCauseMarked(
+                aggregate_id=str(self.id),
+                occurred_at=at,
+                number=self.number,
+                root_cause=self.root_cause_md.splitlines()[0][:200],
+            )
+        )
+
+    def unmark_root_cause(self, *, at: datetime) -> None:
+        if self.root_cause_hypothesis_id is None:
+            return
+        self.root_cause_hypothesis_id = None
+        self.root_cause_md = None
+        self._changed(at)
+
+    def _set_status(self, status: str, at: datetime) -> None:
+        previous, self.status = self.status, status
+        self._changed(at)
+        self._record(
+            InvestigationStatusChanged(
+                aggregate_id=str(self.id), occurred_at=at, previous=previous, status=status
+            )
+        )
 
     def resolve(self, *, at: datetime, root_cause_md: str | None, unknown: bool = False) -> None:
         text = (root_cause_md or "").strip()
@@ -260,9 +335,10 @@ class Investigation(AggregateRoot[InvestigationId]):
             raise InvariantViolation("already resolved")
         self.root_cause_md = None if unknown else text
         self.root_cause_unknown = unknown
-        self.status = "resolved"
+        if unknown:
+            self.root_cause_hypothesis_id = None
         self.resolved_at = at
-        self._changed(at)
+        self._set_status("resolved", at)
         self._record(
             InvestigationResolved(
                 aggregate_id=str(self.id),

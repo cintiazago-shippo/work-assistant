@@ -104,6 +104,45 @@ script:
 `,
 )
 
+// A scripted incident investigator (S6.3): ranked hypotheses, a timeline entry and a signal.
+writeFileSync(
+  join(dataDir, 'agents', 'incident-investigator.yaml'),
+  `id: incident-investigator
+name: Incident investigator (scripted for e2e)
+runtime: scripted
+workspace: git_worktree_readonly
+repo_optional: true
+read_only: true
+prompt: "{{ instructions }}"
+output_schema: {type: object}
+script:
+  - delay: 0.3
+  - say: "Read 9 signals."
+  - tool: Bash
+    input: {command: "git log --oneline -3"}
+    result: "a1c9e07 Simplify purchase retries"
+  - cost: 0.92
+  - output:
+      summary: "Deploy #402 removed the quote cache, so each purchase calls rating up to 3 times."
+      hypotheses:
+        - statement: "The 10:35 deploy removed the rate-quote cache on the purchase path"
+          confidence: 0.78
+          evidence:
+            - {text: "Error rate 0.2% to 3.1% after deploy #402"}
+            - {text: "#402 drops cache_quote() from purchase() (labels/purchase.py:141)"}
+          next_check: "Compare rating calls per purchase before and after 10:35"
+        - statement: "The connection pool is exhausted under load"
+          confidence: 0.3
+          evidence: [{text: "Pool waits up 20% at 10:40"}]
+          next_check: "Check pool metrics for the hour"
+      timeline:
+        - {at: "2026-12-21T13:39:00Z", what: "First TimeoutError in purchase()"}
+      signals:
+        - {kind: log_query, title: "Rating calls per purchase", body: "SELECT average(calls) … → 3.0"}
+  - summary: "2 hypotheses"
+`,
+)
+
 // A scripted day coach (S4.3): suggestions that cite the "no_focus" fact, no AI.
 writeFileSync(
   join(dataDir, 'agents', 'day-coach.yaml'),
@@ -1361,6 +1400,45 @@ try {
     await ioSignals.getByText('Incident Lead: Ana Souza').waitFor()
     await screenshot(window, 'incidents-signals-incident-io.png')
     check(true, 'An incident.io link brings in the incident, AI findings, updates and timeline')
+
+    // S6.3: Investigate (no repo) → the run in Agents → hypotheses → mark the root cause,
+    // reject one → a note on the timeline.
+    const investigatePanel = window.getByRole('region', { name: 'Investigate' })
+    await investigatePanel.getByRole('button', { name: 'Investigate' }).click()
+    const runCard = window.getByRole('button', { name: 'incident-investigator · run 1' })
+    await runCard.getByText('Finished').waitFor({ timeout: 60_000 })
+    await window.getByRole('region', { name: 'Investigator log' }).waitFor()
+    await screenshot(window, 'incidents-agents.png')
+    check(
+      (await runCard.textContent()).includes('2 new hypotheses'),
+      'Investigate runs the read-only investigator and lists the run with its log',
+    )
+    await window.getByRole('tab', { name: /^Hypotheses/ }).click()
+    const hypotheses = window.getByRole('region', { name: 'Hypotheses' })
+    const cacheHypothesis = hypotheses.getByRole('listitem', {
+      name: 'The 10:35 deploy removed the rate-quote cache on the purchase path',
+    })
+    await cacheHypothesis.getByRole('button', { name: 'Mark root cause' }).click()
+    await window.getByRole('region', { name: 'Root cause' }).waitFor()
+    await hypotheses
+      .getByRole('listitem', { name: 'The connection pool is exhausted under load' })
+      .getByRole('button', { name: 'Reject' })
+      .click()
+    await hypotheses.getByRole('button', { name: 'Undo reject' }).waitFor()
+    await window.getByRole('textbox', { name: 'Add a note' }).fill('Rolled back #402 at 11:02')
+    await window.getByRole('textbox', { name: 'Add a note' }).press('Enter')
+    const side = window.getByRole('complementary', { name: 'Timeline beside the hypotheses' })
+    await side.getByText('Rolled back #402 at 11:02').waitFor()
+    await side.getByText('Status: Open → Investigating').waitFor({ timeout: 15_000 })
+    await side.getByText('First TimeoutError in purchase()').waitFor()
+    await screenshot(window, 'incidents-hypotheses.png')
+    check(true, 'Hypotheses: one root cause, a rejected one, and the timeline with a note')
+    await window.getByRole('tab', { name: 'Timeline' }).click()
+    await window
+      .getByRole('list', { name: 'Timeline' })
+      .getByText('Rolled back #402 at 11:02')
+      .waitFor()
+    await screenshot(window, 'incidents-timeline.png')
     await window.getByRole('link', { name: 'Back to Incidents' }).click()
     await incidentRow.waitFor({ timeout: 10_000 })
     await window.getByRole('button', { name: 'New investigation' }).first().click()

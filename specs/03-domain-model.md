@@ -138,11 +138,33 @@ Status: Draft
   stays small): `id, investigation_id, source? (system:key; none for mine), kind (ticket |
   comments | pull_requests | entity | error_rate | errors | deployments | issue | incident |
   slack_thread | updates | timeline | ai_investigation (S6.2b) | note | stack_trace | log_query | metric | link), title, body_md (≤ 20,000),
-  data (chart points, deployments, error groups), url?, at?, added_by(app|me), created_at`.
+  data (chart points, deployments, error groups), url?, at?, added_by(app|me|agent), created_at`.
+  S6.3: the investigator's new evidence is `added_by` agent (`source` `agent:run-N`, one of my
+  kinds), kept but not editable.
   Only mine are edited or removed; the app's are replaced by collecting again. ≤ 200 per
   investigation. Events `Incidents.SignalAdded`, `SignalChanged` (refresh only, not
   activity).
-- **Hypothesis** (Entity): `statement, confidence(0-1), evidence_refs, status(open|confirmed|rejected)`.
+- **Hypothesis** (AR, S6.3, table `incidents.hypotheses`): `id, investigation_id, statement (≤
+  1,000), confidence 0–1 (2 decimals), evidence: [Evidence(text, signal_id?, url?)] (≤ 10),
+  next_check, status(open|confirmed|rejected), added_by(agent|me), run?, updated_by_run?,
+  edited, created_at, updated_at`. The investigator's need evidence. A run may update only an
+  open agent hypothesis I haven't edited (`same_as`); mine, confirmed, rejected and edited ones
+  are never changed by a run. Ranked: rejected last, then confidence, then newest. ≤ 50 per
+  investigation. Events `Incidents.HypothesisAdded`, `HypothesisChanged` (refresh only).
+- **Root cause** (S6.3): the Investigation keeps `root_cause_hypothesis_id`, so "exactly one"
+  is one field; marking moves it, sets `root_cause_md` to the statement (editable) and
+  confirms the hypothesis; rejecting the marked one unmarks it. Event
+  `Incidents.RootCauseMarked` (activity: "Marked the root cause of #N · …").
+- **TimelineEntry** (AR, S6.3, table `incidents.timeline_entries`): `id, investigation_id, at
+  (with its zone), what (≤ 500), kind(source|agent|me|status), url?, signal_id?, source?
+  (system:key), run?, created_at`. Source entries are replaced when that source is collected
+  again; agent entries are kept; only mine are edited or removed; status entries come from
+  `Incidents.InvestigationStatusChanged(previous, status)`. ≤ 500 per investigation.
+- **InvestigationRun** (AR, S6.3, table `incidents.runs`): `id, investigation_id, number,
+  agent_run_id (unique), repo?, commit?, repo_note?, status(running|finished|failed|stopped),
+  summary, reason?, cost_usd?, counts{added, updated, timeline, signals}, started_at,
+  finished_at?`. One running at a time. Events `InvestigationRunStarted`,
+  `InvestigationRunFinished`.
 - Invariant: `resolved` requires a `root_cause_md` or explicit "unknown" flag.
 
 ### Reviews (F4)

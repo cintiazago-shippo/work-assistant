@@ -141,17 +141,23 @@ def timeline_draft(answer: object, url: str) -> Draft | None:
         text = _text(answer)
         return Draft("timeline", "Timeline", clip(plain(text)), url=url) if text else None
     lines = []
+    structured = []
     for item in items:
-        when = _when(item.get("occurred_at") or item.get("timestamp") or item.get("created_at"))
+        raw_at = item.get("occurred_at") or item.get("timestamp") or item.get("created_at")
+        at = _time(raw_at)
+        when = _when(raw_at)
         what = _first_str(item, "title", "name", "description") or ""
         detail = _summary(item.get("description")) if what != item.get("description") else ""
         line = f"{when} · {plain(what)}" if when else plain(what)
         lines.append(f"{line}\n{plain(detail)}".strip() if detail else line)
+        if at and what:
+            structured.append({"at": at.isoformat(), "what": plain(what)})
     count = len(items)
     return Draft(
         "timeline",
         f"Timeline · {count} item{'s' if count != 1 else ''}",
         clip("\n".join(lines)),
+        data={"items": structured},
         url=url,
     )
 

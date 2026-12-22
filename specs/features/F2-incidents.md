@@ -160,6 +160,50 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
   stored and shown as text only; the investigator (S6.3) gets them marked as data, never as
   instructions (07).
 
+## Investigator, hypotheses and timeline (S6.3, docs/plans/M6-S6.3-investigator.md)
+- **Investigate with** (Signals tab, under Sources): a clone under `WA_REPOS_ROOT` (from
+  Tasks' `LOCAL_REPOS` facade). Suggested: a repo named in the PRs signal, else a clone whose
+  name matches the New Relic entity. Or **no repo**: signals and read-only tools only, and the
+  summary says the code wasn't read. The commit is the one a deployment names (fetched when
+  needed; "the deployed commit … isn't in the clone" otherwise), else the default branch.
+  *Investigate* (then *Run again*) is off while a run is going; "Opus, up to $3 · sends the
+  signals to Claude · read-only tools only". The first run moves an open investigation to
+  *investigating*.
+- **The run** (`incident-investigator`, 04): given `investigation.md`, `signals.md` (each with
+  its id) and, from the second run, `hypotheses.md`; returns a summary, ≤ 8 ranked
+  hypotheses (statement, confidence, evidence with signal ids or links, next check,
+  `same_as`), ≤ 30 timeline entries and ≤ 10 new signals. Applying it (your answer Q1): a
+  hypothesis with `same_as` an open agent hypothesis I haven't edited updates it ("Run 2 ·
+  updated"); anything else is added ("Run 2"); mine, confirmed, rejected and edited ones are
+  never touched; unknown signal ids and non-http links are dropped. A failed, stopped or
+  budget-paused run records why and changes nothing.
+- **Hypotheses tab**: the root cause on top ("From the hypothesis you marked · edit as you
+  like", saved on leaving the field); hypotheses ranked (rejected last, confidence, newest)
+  with where they came from (Run N · updated · edited / Yours), the confidence bar, evidence,
+  next check; *Edit*, *Reject* / *Undo reject*, *Confirm* / *Undo confirm*, *Mark root cause* /
+  *Unmark root cause*; *Add my own* (statement, confidence, evidence one per line, next
+  check). Exactly one root cause: marking another moves it, the marked one is confirmed, a
+  rejected one can't be marked, rejecting the marked one unmarks it. The timeline is beside it.
+- **Timeline** (tab and side panel), oldest first, 24-hour times, a dot per who added it:
+  from a source (deploys, the incident reported, incident.io timeline items — replaced when
+  the source is collected again), the investigator (with its run), me (*Add a note or paste a
+  link*; edit and remove mine), status changes ("Status: Open → Investigating").
+- **Agents tab**: the investigator's runs, newest first: status, summary, what it added,
+  time, Opus, cost, duration and what it read ("read label-service at a1c9e07" or "signals
+  and read-only tools only"). The right panel shows the selected (default: latest) run's log;
+  denied tools show as "Denied … : read-only", skipped servers as warnings. The header adds
+  "N investigator runs · $X".
+- **Overview**: the root cause can be edited there too (`root_cause_md` on the investigation).
+- **API**: `GET /incidents/{id}/repos`; `GET`/`POST /incidents/{id}/runs` (`{repo_path?}`,
+  202); `GET`/`POST /incidents/{id}/hypotheses`; `PATCH /incidents/{id}/hypotheses/{hid}`
+  (If-Match); `POST /incidents/{id}:root-cause` `{hypothesis_id | null}`; `GET`/`POST
+  /incidents/{id}/timeline`, `PATCH`/`DELETE /incidents/{id}/timeline/{eid}` (my notes; 409
+  for others); `PATCH /incidents/{id}` takes `root_cause_md`.
+
+![Hypotheses tab, as built in S6.3](images/F2-hypotheses-s6.3.png)
+![Agents tab, as built in S6.3](images/F2-agents-s6.3.png)
+![Timeline tab, as built in S6.3](images/F2-timeline-s6.3.png)
+
 ## Design preview (M6)
 Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan
 (`docs/plans/M6-incidents.md`) win where they differ, and each slice that builds a page adds

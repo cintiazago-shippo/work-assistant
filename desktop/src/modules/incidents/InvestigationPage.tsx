@@ -1,5 +1,6 @@
 import { ArrowLeft, ExternalLink, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 
 import { Button } from '@/shared/ui/Button'
@@ -15,23 +16,24 @@ import {
   useAddSource,
   useEditInvestigation,
   useInvestigation,
+  useHypotheses,
   useRemoveSource,
+  useRuns,
   useSignals,
 } from './api'
+import { AgentsTab } from './AgentsTab'
+import { HypothesesTab } from './HypothesesTab'
+import { TimelineTab } from './TimelineTab'
 import { KIND_LABEL, SEVERITIES, SeverityChip, STATUS_LABEL, SYSTEM_LABEL } from './format'
 import { FIELD } from './IncidentsPage'
 import { SignalsTab } from './SignalsTab'
 
 type TabId = 'overview' | 'signals' | 'hypotheses' | 'timeline' | 'agents'
-const EMPTY: Record<Exclude<TabId, 'overview' | 'signals'>, string> = {
-  hypotheses: 'Hypotheses appear here once the investigator has run.',
-  timeline: 'The timeline appears here once there are signals and notes.',
-  agents: 'Agent runs for this investigation appear here.',
-}
 /** The status menu offers these; resolving comes with its root cause (S6.4). */
 const MOVES: Status[] = ['open', 'investigating', 'mitigated']
 
-/** An investigation (F2, design S6.0): header and tabs; Overview (S6.1), Signals (S6.2). */
+/** An investigation (F2, design S6.0): header and tabs; Overview (S6.1), Signals (S6.2),
+ * Hypotheses, Timeline and Agents (S6.3). */
 export function InvestigationPage() {
   const { investigationId = '' } = useParams()
   const query = useInvestigation(investigationId)
@@ -54,6 +56,16 @@ function Detail({ item }: { item: Investigation }) {
   const edit = useEditInvestigation(item)
   const save = (body: InvestigationEdit) => edit.mutate(body)
   const signals = useSignals(item.id)
+  const hypotheses = useHypotheses(item.id)
+  const runs = useRuns(item.id)
+  const runItems = runs.data?.items ?? []
+  const spent = runItems.reduce((sum, r) => sum + (r.cost_usd ?? 0), 0)
+  // A run that ends brings hypotheses, timeline entries and signals: refresh them.
+  const ended = runItems.filter((r) => r.status !== 'running').length
+  const client = useQueryClient()
+  useEffect(() => {
+    if (ended > 0) void client.invalidateQueries({ queryKey: ['incidents'] })
+  }, [ended, client])
 
   return (
     <div className="flex flex-col">
@@ -111,6 +123,12 @@ function Detail({ item }: { item: Investigation }) {
                 <ExternalLink className="size-3" aria-hidden />
               </a>
             ))}
+          {runItems.length > 0 && (
+            <span>
+              {runItems.length} investigator run{runItems.length === 1 ? '' : 's'} · $
+              {spent.toFixed(2)}
+            </span>
+          )}
         </div>
         {edit.isError && (
           <p role="alert" className="text-[13px] text-red-700 dark:text-red-400">
@@ -126,17 +144,25 @@ function Detail({ item }: { item: Investigation }) {
           tabs={[
             { id: 'overview', label: 'Overview' },
             { id: 'signals', label: 'Signals', badge: signals.data?.items.length || undefined },
-            { id: 'hypotheses', label: 'Hypotheses' },
+            {
+              id: 'hypotheses',
+              label: 'Hypotheses',
+              badge: hypotheses.data?.items.length || undefined,
+            },
             { id: 'timeline', label: 'Timeline' },
-            { id: 'agents', label: 'Agents' },
+            { id: 'agents', label: 'Agents', badge: runItems.length || undefined },
           ]}
         >
           {tab === 'overview' ? (
             <Overview key={item.id} item={item} save={save} />
           ) : tab === 'signals' ? (
-            <SignalsTab item={item} />
+            <SignalsTab item={item} onInvestigate={() => setTab('agents')} />
+          ) : tab === 'hypotheses' ? (
+            <HypothesesTab item={item} save={save} />
+          ) : tab === 'timeline' ? (
+            <TimelineTab item={item} />
           ) : (
-            <p className="py-10 text-center text-zinc-500">{EMPTY[tab]}</p>
+            <AgentsTab item={item} />
           )}
         </Tabs>
       </div>
