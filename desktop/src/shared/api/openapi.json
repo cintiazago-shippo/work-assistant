@@ -1030,6 +1030,19 @@
       },
       "ConnectIncidentSourceRequest": {
         "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "incident.io: kept in the Keychain (S6.2b)",
+            "title": "Api Key"
+          },
           "client_id": {
             "anyOf": [
               {
@@ -4784,6 +4797,12 @@
       },
       "IncidentSourceResponse": {
         "properties": {
+          "auth": {
+            "description": "Signs in, or uses an API key",
+            "enum": ["oauth", "api_key"],
+            "title": "Auth",
+            "type": "string"
+          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -4843,6 +4862,7 @@
           "url",
           "note",
           "needs_client",
+          "auth",
           "tools",
           "server",
           "redirect_uri"
@@ -7417,6 +7437,9 @@
               "issue",
               "incident",
               "slack_thread",
+              "updates",
+              "timeline",
+              "ai_investigation",
               "note",
               "stack_trace",
               "log_query",
@@ -12113,7 +12136,7 @@
     },
     "/api/v1/integrations/incident-sources/{system}:connect": {
       "post": {
-        "description": "Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.\nSlack takes your app's client ID and secret (the secret goes to the Keychain).",
+        "description": "Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.\nSlack takes your app's client ID and secret, incident.io an API key; secrets go to\nthe Keychain.",
         "operationId": "connectIncidentSource",
         "parameters": [
           {

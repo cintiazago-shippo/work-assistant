@@ -113,7 +113,8 @@ class ParsedSourceResponse(BaseModel):
 
 SignalKind = Literal[
     "ticket", "comments", "pull_requests", "entity", "error_rate", "errors", "deployments",
-    "issue", "incident", "slack_thread", "note", "stack_trace", "log_query", "metric", "link",
+    "issue", "incident", "slack_thread", "updates", "timeline", "ai_investigation",
+    "note", "stack_trace", "log_query", "metric", "link",
 ]  # fmt: skip
 MyKind = Literal["note", "stack_trace", "log_query", "metric", "slack_thread", "link"]
 

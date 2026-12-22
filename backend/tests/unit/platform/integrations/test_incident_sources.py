@@ -1,4 +1,4 @@
-"""Incident sources in Integrations and the read-only MCP reader (S6.2, INC-NFR-02)."""
+"""Incident sources in Integrations and the read-only MCP reader (S6.2, S6.2b; INC-NFR-02)."""
 
 from collections.abc import Mapping, Sequence
 from types import SimpleNamespace
@@ -33,6 +33,7 @@ class Caller:
     def __init__(self) -> None:
         self.calls: list[tuple[str, Mapping[str, object], dict[str, object]]] = []
         self.fail: Exception | None = None
+        self.headers: list[Mapping[str, str] | None] = []
 
     async def call(
         self,
@@ -43,9 +44,11 @@ class Caller:
         service: str = "Atlassian",
         aliases: Mapping[str, Sequence[str]] | None = None,
         text_ok: bool = False,
+        headers: Mapping[str, str] | None = None,
     ) -> object:
         if self.fail:
             raise self.fail
+        self.headers.append(headers)
         self.calls.append((tool, arguments, {"service": service, "url": target.url}))
         return {"results": [{"name": "label-service"}]}
 
@@ -67,7 +70,11 @@ def world() -> World:
 
 def sources(world: World) -> IncidentSourcesHandler:
     return IncidentSourcesHandler(
-        uow=world.uow, clock=world.clock, checks=world.checks, tokens=world.tokens
+        uow=world.uow,
+        clock=world.clock,
+        checks=world.checks,
+        tokens=world.tokens,
+        secrets=world.secrets,
     )
 
 
@@ -89,9 +96,41 @@ async def test_list_and_connect_add_read_only_oauth_servers(world: World) -> Non
     assert tools["execute_nrql_query"] is True
     assert tools["list_change_events"] is False  # the server doesn't list it
 
-    incident = await handler.connect("incidentio")
-    assert incident.server is not None
-    assert incident.server.url == "https://mcp.incident.io/mcp"
+
+async def test_incident_io_connects_with_an_api_key_in_the_keychain(world: World) -> None:
+    handler = sources(world)
+    with pytest.raises(InvalidValue, match="needs an API key"):
+        await handler.connect("incidentio")
+    with pytest.raises(InvalidValue, match="no spaces"):
+        await handler.connect("incidentio", api_key="two words")
+    with pytest.raises(InvalidValue, match="doesn't take an API key"):
+        await handler.connect("newrelic", api_key="k")
+    view = await handler.connect("incidentio", api_key=" inc_key1 ")
+    assert view.auth == "api_key"
+    assert view.server is not None
+    assert (view.server.url, view.server.read_only, view.server.oauth) == (
+        "https://mcp.incident.io/mcp",
+        True,
+        False,
+    )
+    assert view.server.header_names == ["Authorization"]
+    stored = list(world.secrets.items.values())
+    assert [dict(x.headers) for x in stored] == [{"Authorization": "Bearer inc_key1"}]
+    # connecting again without a key keeps it; a new key replaces it
+    await handler.connect("incidentio")
+    await handler.connect("incidentio", api_key="inc_key2")
+    assert [dict(x.headers) for x in world.secrets.items.values()] == [
+        {"Authorization": "Bearer inc_key2"}
+    ]
+
+    caller = Caller()
+    reader = McpReaderService(uow=world.uow, caller=caller, secrets=world.secrets)
+    await world.check(view.server.id)
+    await reader.read("incidentio", "get_entity", {})
+    assert caller.headers == [{"Authorization": "Bearer inc_key2"}]
+    world.secrets.items.clear()
+    with pytest.raises(McpSourceUnavailable, match="key isn't in the Keychain"):
+        await reader.read("incidentio", "get_entity", {})
 
 
 async def test_slack_needs_a_client_and_keeps_the_secret(world: World) -> None:
@@ -121,7 +160,7 @@ async def test_connect_adopts_an_existing_new_relic_server(world: World) -> None
 
 async def test_the_reader_calls_only_tools_that_read(world: World) -> None:
     caller = Caller()
-    reader = McpReaderService(uow=world.uow, caller=caller)
+    reader = McpReaderService(uow=world.uow, caller=caller, secrets=world.secrets)
     with pytest.raises(McpSourceUnavailable) as missing:
         await reader.read("newrelic", "get_entity", {"guid": "x"})
     assert missing.value.not_connected

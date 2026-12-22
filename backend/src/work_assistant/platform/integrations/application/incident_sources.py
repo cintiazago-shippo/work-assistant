@@ -1,6 +1,7 @@
-"""Incident sources in Integrations (S6.2): New Relic, incident.io and Slack — their read-only
-MCP connections, connected from Settings, and the read-only reader Incidents uses
-(INC-NFR-02: only tools that read are ever called)."""
+"""Incident sources in Integrations (S6.2, S6.2b): New Relic, incident.io and Slack — their
+read-only MCP connections, connected from Settings, and the read-only reader Incidents uses
+(INC-NFR-02: only tools that read are ever called). incident.io signs in with an API key kept
+in the Keychain (S6.2b); the others with OAuth."""
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -15,6 +16,8 @@ from work_assistant.platform.integrations.application.ports import (
     McpToolRefused,
     OAuthTarget,
     OAuthTokens,
+    Secrets,
+    SecretStore,
 )
 from work_assistant.platform.integrations.application.use_cases import McpServerView
 from work_assistant.platform.integrations.domain.connection import (
@@ -44,6 +47,8 @@ class SourceSpec:
     tools: tuple[str, ...]
     #: Slack: no dynamic client registration, so a client id and secret are needed.
     needs_client: bool = False
+    #: ``oauth`` (sign in) or ``api_key`` (a Bearer key in the Keychain: incident.io, S6.2b).
+    auth: str = "oauth"
     #: Shown on the card.
     note: str = ""
 
@@ -72,10 +77,12 @@ SOURCES: dict[str, SourceSpec] = {
         server="incident-io",
         url="https://mcp.incident.io/mcp",
         hosts=("incident.io",),
-        tools=(),
+        tools=("incident_show", "incident_update_list", "incident_timeline_list"),
+        auth="api_key",
         note=(
-            "An incident.io admin may need to turn on Remote MCP (Settings → MCP in "
-            "incident.io). Reading incidents arrives in S6.2b."
+            "Uses an API key: create one in incident.io under Settings → API keys with "
+            "view-only access (an admin may also need to turn on Remote MCP under Settings → "
+            "MCP). The key is kept in your Keychain."
         ),
     ),
     "slack": SourceSpec(
@@ -84,11 +91,12 @@ SOURCES: dict[str, SourceSpec] = {
         server="slack",
         url="https://mcp.slack.com/mcp",
         hosts=("slack.com",),
-        tools=(),
+        tools=("slack_read_thread",),
         needs_client=True,
         note=(
-            "Needs your own Slack app (api.slack.com/apps) with MCP turned on and the redirect "
-            "URL this card shows after Connect. Reading threads arrives in S6.2b."
+            "Needs your own Slack app (api.slack.com/apps) with MCP turned on, the user scopes "
+            "Slack lists for reading threads (channels:history, groups:history), and the "
+            "redirect URL this card shows after Connect."
         ),
     ),
 }
@@ -135,6 +143,8 @@ class IncidentSourceView:
     url: str
     note: str
     needs_client: bool
+    #: ``oauth`` or ``api_key``.
+    auth: str
     #: The tools Incidents calls, and whether the server has each.
     tools: tuple[tuple[str, bool], ...]
     server: McpServerView | None
@@ -152,27 +162,42 @@ class IncidentSourcesHandler:
         clock: Clock,
         checks: CheckQueue,
         tokens: OAuthTokens,
+        secrets: SecretStore,
         urls: Mapping[str, str] | None = None,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._checks = checks
         self._tokens = tokens
+        self._secrets = secrets
         self._sources = with_urls(urls or {})
 
     async def list(self) -> list[IncidentSourceView]:
         return [await self._view(spec) for spec in self._sources.values()]
 
     async def connect(
-        self, system: str, *, client_id: str | None = None, client_secret: str | None = None
+        self,
+        system: str,
+        *,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        api_key: str | None = None,
     ) -> IncidentSourceView:
-        """Add the source's read-only server (OAuth), or adopt one already pointing there."""
+        """Add the source's read-only server (OAuth, or an API key), or adopt one already
+        pointing there; a new key replaces the old one."""
         spec = spec_of(system, self._sources)
         client_id = (client_id or "").strip() or None
         client_secret = (client_secret or "").strip() or None
+        api_key = (api_key or "").strip() or None
+        if api_key and spec.auth != "api_key":
+            raise InvalidValue(f"{spec.label} signs in; it doesn't take an API key")
+        if api_key and any(c.isspace() for c in api_key):
+            raise InvalidValue("an API key has no spaces")
         now = self._clock.now()
         async with self._uow() as uow:
             connection = await find_source(uow, spec)
+            if spec.auth == "api_key" and not api_key and connection is None:
+                raise InvalidValue(f"{spec.label} needs an API key")
             if (
                 spec.needs_client
                 and not client_id
@@ -186,11 +211,11 @@ class IncidentSourcesHandler:
                         f"{spec.label}'s: remove or rename it to connect {spec.label}"
                     )
                 connection = McpConnection.add(
-                    _spec(spec, None, client_id), source=Source(), at=now
+                    _spec(spec, None, client_id, keyed=bool(api_key)), source=Source(), at=now
                 )
                 await uow.connections.add(connection)
             else:
-                new = _spec(spec, connection.spec, client_id)
+                new = _spec(spec, connection.spec, client_id, keyed=bool(api_key))
                 if new != connection.spec:
                     connection.change(new, at=now)
                 connection.set_enabled(True, at=now)
@@ -198,6 +223,10 @@ class IncidentSourcesHandler:
             await uow.commit()
         if client_secret:
             await self._tokens.set_client_secret(connection.id, client_secret)
+        if api_key:
+            await self._secrets.put(
+                connection.id, Secrets(headers={AUTHORIZATION: f"Bearer {api_key}"})
+            )
         await self._checks.check_later(connection.id)
         return await self._view(spec)
 
@@ -214,13 +243,32 @@ class IncidentSourcesHandler:
             url=spec.url,
             note=spec.note,
             needs_client=spec.needs_client,
+            auth=spec.auth,
             tools=tuple((t, t in have) for t in spec.tools),
             server=McpServerView.of(connection) if connection else None,
             redirect_uri=redirect,
         )
 
 
-def _spec(spec: SourceSpec, old: ConnectionSpec | None, client_id: str | None) -> ConnectionSpec:
+AUTHORIZATION = "Authorization"
+
+
+def _spec(
+    spec: SourceSpec, old: ConnectionSpec | None, client_id: str | None, *, keyed: bool = False
+) -> ConnectionSpec:
+    """The connection: with a new API key, a Bearer header (no sign-in); otherwise OAuth.
+    An adopted connection keeps how it signs in unless a key is given."""
+    if keyed:
+        base = old or ConnectionSpec(
+            name=spec.server, endpoint=Endpoint(Transport.HTTP, url=spec.url)
+        )
+        return replace(
+            base,
+            header_names=(AUTHORIZATION,),
+            oauth=OAuthSettings(False),
+            token_source=None,
+            read_only=True,
+        )
     if old is None:
         return ConnectionSpec(
             name=spec.server,
@@ -228,6 +276,8 @@ def _spec(spec: SourceSpec, old: ConnectionSpec | None, client_id: str | None) -
             oauth=OAuthSettings(True, client_id=client_id),
             read_only=True,
         )
+    if AUTHORIZATION in old.header_names and not old.oauth.enabled:
+        return replace(old, read_only=True)  # keeps its key
     return replace(
         old,
         oauth=replace(old.oauth, enabled=True, client_id=client_id or old.oauth.client_id),
@@ -244,10 +294,12 @@ class McpReaderService:
         *,
         uow: Callable[[], IntegrationsUnitOfWork],
         caller: McpToolCaller,
+        secrets: SecretStore,
         urls: Mapping[str, str] | None = None,
     ) -> None:
         self._uow = uow
         self._caller = caller
+        self._secrets = secrets
         self._sources = with_urls(urls or {})
 
     async def _connection(self, spec: SourceSpec) -> McpConnection:
@@ -289,9 +341,23 @@ class McpReaderService:
         target = OAuthTarget(
             connection.id, connection.spec.endpoint.url or "", connection.spec.oauth.client_id
         )
+        headers = None
+        if connection.spec.header_names and not connection.spec.oauth.enabled:
+            stored = (await self._secrets.get(connection.id)).headers
+            headers = {k: v for k, v in stored.items() if k in connection.spec.header_names}
+            if not headers:
+                raise McpSourceUnavailable(
+                    f"{spec.label}'s key isn't in the Keychain — add it in Settings → Integrations"
+                )
         try:
             return await self._caller.call(
-                target, tool, arguments, service=spec.label, aliases=aliases or {}, text_ok=True
+                target,
+                tool,
+                arguments,
+                service=spec.label,
+                aliases=aliases or {},
+                text_ok=True,
+                headers=headers,
             )
         except JiraNotConnected as error:
             raise McpSourceUnavailable(str(error)) from None

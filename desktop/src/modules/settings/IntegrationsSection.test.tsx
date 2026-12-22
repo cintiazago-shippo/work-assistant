@@ -95,6 +95,7 @@ function incidentSources() {
       url: s.url,
       note: `${s.label} note`,
       needs_client: s.needs,
+      auth: s.system === 'incidentio' ? 'api_key' : 'oauth',
       tools:
         s.system === 'newrelic'
           ? [
@@ -164,16 +165,18 @@ beforeEach(() => {
     if (path === '/api/v1/integrations/incident-sources') return json(incidentSources())
     const source = /^\/api\/v1\/integrations\/incident-sources\/(\w+):connect$/.exec(path)
     if (source?.[1]) {
-      const b = body as { client_id: string | null }
-      const added = server(source[1] === 'slack' ? 'slack' : source[1], {
+      const b = body as { client_id: string | null; api_key: string | null }
+      const keyed = source[1] === 'incidentio'
+      const added = server(keyed ? 'incident-io' : source[1], {
         transport: 'http',
         command: null,
         args: [],
         url: INCIDENT_SOURCES.find((s) => s.system === source[1])?.url ?? null,
-        oauth: true,
+        oauth: !keyed,
         oauth_client_id: b.client_id,
+        header_names: keyed ? ['Authorization'] : [],
         read_only: true,
-        status: 'needs_sign_in',
+        status: keyed ? 'connected' : 'needs_sign_in',
         tools: [],
       })
       servers.push(added)
@@ -577,7 +580,34 @@ describe('Settings → Integrations (specs/04 §6)', () => {
     expect(await within(slack).findByText('http://127.0.0.1:53682/callback')).toBeInTheDocument()
     expect(
       calls.find((c) => c.path === '/api/v1/integrations/incident-sources/slack:connect')?.body,
-    ).toEqual({ client_id: '123.456', client_secret: 'shh' })
+    ).toEqual({ client_id: '123.456', client_secret: 'shh', api_key: null })
+  })
+
+  it('S6.2b: incident.io connects with an API key, and the key can be changed', async () => {
+    const user = userEvent.setup()
+    const integrations = await section()
+    const group = await within(integrations).findByRole('region', { name: 'Incident sources' })
+    const card = await within(group).findByRole('region', { name: 'incident.io' })
+    const connectButton = within(card).getByRole('button', { name: 'Connect incident.io' })
+    expect(connectButton).toBeDisabled() // needs a key
+    await user.type(within(card).getByLabelText('API key'), ' inc_key ')
+    await user.click(connectButton)
+    expect(await within(card).findByText('Connected')).toBeInTheDocument()
+    expect(within(card).queryByLabelText('API key')).toBeNull()
+    expect(
+      calls.find((c) => c.path === '/api/v1/integrations/incident-sources/incidentio:connect')
+        ?.body,
+    ).toEqual({ client_id: null, client_secret: null, api_key: 'inc_key' })
+
+    await user.click(within(card).getByRole('button', { name: 'Change key' }))
+    const save = within(card).getByRole('button', { name: 'Save key' })
+    expect(save).toBeDisabled()
+    await user.type(within(card).getByLabelText('API key'), 'inc_key2')
+    await user.click(save)
+    await waitFor(() => expect(within(card).queryByLabelText('API key')).toBeNull())
+    expect(calls.filter((c) => c.path.endsWith('incidentio:connect')).at(-1)?.body).toMatchObject({
+      api_key: 'inc_key2',
+    })
   })
 
   it('S2.8: copies the Claude Code commands and regenerates the token after confirming', async () => {

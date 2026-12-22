@@ -1,6 +1,6 @@
-"""``SourceReader`` over the integrations facades (S6.2): Jira (``JIRA``), GitHub search
-(``GITHUB``) and New Relic through the read-only MCP reader (``MCP_READER``). Only tools that
-read are called (INC-NFR-02); the NRQL is the app's own.
+"""``SourceReader`` over the integrations facades (S6.2, S6.2b): Jira (``JIRA``), GitHub search
+(``GITHUB``), and New Relic, incident.io and Slack through the read-only MCP reader
+(``MCP_READER``). Only tools that read are called (INC-NFR-02); the NRQL is the app's own.
 
 New Relic's answers are read defensively: lists of records are found wherever they sit in
 the JSON, fields by their usual names, and a plain-text answer is kept as the signal's text.
@@ -20,6 +20,13 @@ from work_assistant.modules.incidents.domain.signals import (
     new_relic_severity,
 )
 from work_assistant.modules.incidents.domain.sources import SourceRef
+from work_assistant.modules.incidents.infrastructure.chat_sources import (
+    incident_drafts,
+    incident_title_severity,
+    slack_thread,
+    timeline_draft,
+    updates_draft,
+)
 from work_assistant.platform.integrations.api import (
     GITHUB,
     JIRA,
@@ -38,7 +45,10 @@ GUID = ("guid", "entity_guid", "entityGuid", "entity_guids", "guids")
 ACCOUNT = ("account_id", "accountId", "account")
 QUERY = ("query", "nrql", "nrql_query")
 ISSUE = ("issue_id", "issueId", "id", "incident_id", "incidentId")
-LATER = "connected — reading it arrives in S6.2b"
+#: incident.io returns this many updates / timeline items a page; one page is read (P2).
+PAGE = 50
+#: Slack messages read from a thread (one page, P3).
+SLACK_LIMIT = 200
 
 
 class FacadeSourceReader:
@@ -50,29 +60,82 @@ class FacadeSourceReader:
         self._orgs = [o.strip() for o in names if o.strip()]
 
     async def read(self, source: SourceRef) -> SourceRead:
-        if source.system == "jira":
-            return await self._jira(source, signals=True)
-        if source.system == "newrelic":
-            return await self._new_relic(source, signals=True)
-        return await self._later(source)
+        return await self._read(source, signals=True)
 
     async def preview(self, source: SourceRef) -> SourceRead:
-        if source.system == "jira":
-            return await self._jira(source, signals=False)
-        if source.system == "newrelic":
-            return await self._new_relic(source, signals=False)
-        return await self._later(source)
+        return await self._read(source, signals=False)
 
-    async def _later(self, source: SourceRef) -> SourceRead:
-        """incident.io and Slack: connected from Settings now, read from S6.2b."""
-        connected = await self._facades.get(MCP_READER).connected(source.system)
-        if connected:
-            raise SourceUnavailable(LATER, not_connected=True)
-        label = "incident.io" if source.system == "incidentio" else "Slack"
-        raise SourceUnavailable(
-            f"{label} isn't connected — connect it in Settings → Integrations",
-            not_connected=True,
+    async def _read(self, source: SourceRef, *, signals: bool) -> SourceRead:
+        if source.system == "jira":
+            return await self._jira(source, signals=signals)
+        if source.system == "newrelic":
+            return await self._new_relic(source, signals=signals)
+        if source.system == "incidentio":
+            return await self._incident_io(source, signals=signals)
+        return await self._slack(source, signals=signals)
+
+    async def _mcp(
+        self,
+        system: str,
+        tool: str,
+        args: Mapping[str, object],
+        aliases: Mapping[str, Sequence[str]] | None = None,
+    ) -> object:
+        try:
+            return await self._facades.get(MCP_READER).read(system, tool, args, aliases=aliases)
+        except McpSourceUnavailable as error:
+            raise SourceUnavailable(str(error), not_connected=error.not_connected) from None
+
+    # --- incident.io (S6.2b) ------------------------------------------------------------
+
+    async def _incident_io(self, source: SourceRef, *, signals: bool) -> SourceRead:
+        key = {"incident_id": ("id", "incident_id", "incidentId")}
+        try:
+            shown = await self._mcp(
+                "incidentio",
+                "incident_show",
+                {"id": source.key, "include": ["investigation"]} if signals else {"id": source.key},
+            )
+        except (McpToolError, McpToolRefused) as error:
+            raise SourceUnavailable(
+                f"incident.io couldn't find incident {source.key}: {error}"
+            ) from None
+        title, severity = incident_title_severity(shown)
+        if not signals:
+            return SourceRead([], title, severity)
+        drafts = incident_drafts(shown, source.url)
+        page = {"incident_id": source.key, "page_size": PAGE}
+        updates, timeline = await asyncio.gather(
+            self._mcp("incidentio", "incident_update_list", page, key),
+            self._mcp("incidentio", "incident_timeline_list", page, key),
+            return_exceptions=True,
         )
+        for answer, make in ((updates, updates_draft), (timeline, timeline_draft)):
+            if isinstance(answer, SourceUnavailable):
+                raise answer
+            if isinstance(answer, BaseException):
+                continue  # the incident itself is still worth having
+            draft = make(answer, source.url)
+            if draft:
+                drafts.append(draft)
+        return SourceRead(drafts, title, severity)
+
+    # --- Slack (S6.2b) ------------------------------------------------------------------
+
+    async def _slack(self, source: SourceRef, *, signals: bool) -> SourceRead:
+        channel, _, ts = source.key.partition("/")
+        try:
+            answer = await self._mcp(
+                "slack",
+                "slack_read_thread",
+                {"channel_id": channel, "message_ts": ts, "limit": SLACK_LIMIT},
+            )
+        except (McpToolError, McpToolRefused) as error:
+            raise SourceUnavailable(f"Slack couldn't read the thread: {error}") from None
+        draft, first = slack_thread(answer, source.url)
+        if not signals:
+            return SourceRead([], first, None)
+        return SourceRead([draft] if draft else [], first, None)
 
     # --- Jira ---------------------------------------------------------------------------
 
@@ -166,10 +229,7 @@ class FacadeSourceReader:
     async def _nr(
         self, tool: str, args: Mapping[str, object], aliases: Mapping[str, Sequence[str]]
     ) -> object:
-        try:
-            return await self._facades.get(MCP_READER).read("newrelic", tool, args, aliases=aliases)
-        except McpSourceUnavailable as error:
-            raise SourceUnavailable(str(error), not_connected=error.not_connected) from None
+        return await self._mcp("newrelic", tool, args, aliases)
 
     async def _new_relic(self, source: SourceRef, *, signals: bool) -> SourceRead:
         drafts: list[Draft] = []

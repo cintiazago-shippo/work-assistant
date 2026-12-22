@@ -421,14 +421,3 @@ async def test_reader_new_relic_entity_and_issue() -> None:
             parse_source(f"https://one.newrelic.com/redirect/entity/{GUID}")
         )
     assert error.value.not_connected
-
-
-async def test_reader_incident_io_and_slack_wait_for_s6_2b() -> None:
-    nr = FakeNewRelic()
-    with pytest.raises(SourceUnavailable, match=r"arrives in S6\.2b"):
-        await reader_with(nr).read(parse_source("https://app.incident.io/shippo/incidents/221"))
-    nr.connected_ = False
-    with pytest.raises(SourceUnavailable, match="connect it in Settings"):
-        await reader_with(nr).read(
-            parse_source("https://shippo.slack.com/archives/C04ABCDEF/p1734789012345678")
-        )

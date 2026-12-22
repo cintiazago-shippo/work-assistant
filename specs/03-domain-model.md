@@ -137,7 +137,7 @@ Status: Draft
 - **Signal** (AR, S6.2, table `incidents.signals`, its own aggregate so the investigation row
   stays small): `id, investigation_id, source? (system:key; none for mine), kind (ticket |
   comments | pull_requests | entity | error_rate | errors | deployments | issue | incident |
-  slack_thread | note | stack_trace | log_query | metric | link), title, body_md (≤ 20,000),
+  slack_thread | updates | timeline | ai_investigation (S6.2b) | note | stack_trace | log_query | metric | link), title, body_md (≤ 20,000),
   data (chart points, deployments, error groups), url?, at?, added_by(app|me), created_at`.
   Only mine are edited or removed; the app's are replaced by collecting again. ≤ 200 per
   investigation. Events `Incidents.SignalAdded`, `SignalChanged` (refresh only, not

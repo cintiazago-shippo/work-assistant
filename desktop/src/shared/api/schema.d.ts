@@ -890,7 +890,8 @@ export interface paths {
     /**
      * Post Connect Incident Source
      * @description Add (or adopt) the source's MCP server, read-only (INC-NFR-02); sign in next.
-     *     Slack takes your app's client ID and secret (the secret goes to the Keychain).
+     *     Slack takes your app's client ID and secret, incident.io an API key; secrets go to
+     *     the Keychain.
      */
     post: operations['connectIncidentSource']
     delete?: never
@@ -2919,6 +2920,11 @@ export interface components {
     ComplexityLevel: 'low' | 'medium' | 'high' | 'very_high'
     /** ConnectIncidentSourceRequest */
     ConnectIncidentSourceRequest: {
+      /**
+       * Api Key
+       * @description incident.io: kept in the Keychain (S6.2b)
+       */
+      api_key?: string | null
       /** Client Id */
       client_id?: string | null
       /** Client Secret */
@@ -4176,6 +4182,12 @@ export interface components {
     }
     /** IncidentSourceResponse */
     IncidentSourceResponse: {
+      /**
+       * Auth
+       * @description Signs in, or uses an API key
+       * @enum {string}
+       */
+      auth: 'oauth' | 'api_key'
       /** Label */
       label: string
       /**
@@ -5233,6 +5245,9 @@ export interface components {
         | 'issue'
         | 'incident'
         | 'slack_thread'
+        | 'updates'
+        | 'timeline'
+        | 'ai_investigation'
         | 'note'
         | 'stack_trace'
         | 'log_query'

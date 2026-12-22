@@ -103,12 +103,18 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
   | Jira key | `getJiraIssue`, `listJiraIssueComments` (latest 20); GitHub search `is:pr "KEY" org:…` (`WA_GITHUB_ORGS`) | ticket (type · status · priority, description) · comments · PRs that mention the key (a failing search only drops this one) |
   | New Relic entity / error link | `get_entity`; `execute_nrql_query` (fixed NRQL: APM `percentage(count(*), WHERE error IS true) FROM Transaction`, other types `count(*) FROM TransactionError`, `SINCE 24 hours ago TIMESERIES 30 minutes`); `list_entity_error_groups` (top 5) + `search_errors` (latest stack trace); `list_change_events` | entity · error rate (chart) · errors with the stack trace · deployments (last 24 h) |
   | New Relic issue / alert link | `search_incident` | the issue (title, priority); then the entity signals for its first entity |
-  | incident.io, Slack | — (S6.2b) | none yet: the source shows *Not connected* ("connected — reading it arrives in S6.2b" once connected) |
+  | incident.io link (S6.2b) | `incident_show(id, include=[investigation])`; `incident_update_list` and `incident_timeline_list` (one page of 50 each) | incident (reference · name; status, severity, roles, the Slack channel, reported / resolved, "merged into …", summary) · incident.io's AI findings, titled "incident.io AI — not confirmed" · status updates (newest first: time · who · status / severity change, then the message) · timeline (oldest first). A failing updates or timeline read drops only that signal |
+  | Slack thread link (S6.2b) | `slack_read_thread(channel_id, message_ts, limit=200)` | the thread: "Slack thread in #channel · N replies", each message as "name · time" then its text, parent first; Slack markup made readable (`@name`, `#channel`, "label (url)"); e-mail addresses dropped |
   Arguments are renamed to what the server's tool schema calls them (`guid` → `entityGuid`);
   a server without one of these tools is skipped for that signal. Answers are read
   defensively (JSON or text).
 - **Severity from the source**: Jira Highest → SEV1, High → SEV2, Medium → SEV3, Low/Lowest →
   SEV4; New Relic issue CRITICAL → SEV2, HIGH → SEV3, others → SEV4; an entity link gives none.
+  incident.io (named per organisation, S6.2b): a digit in the name maps to it (`SEV 0`/`P1` →
+  SEV1, 4 and up → SEV4); otherwise Critical → SEV1, Major → SEV2, Minor → SEV3, Low → SEV4;
+  any other name gives none (`incident_show` doesn't give the organisation's whole list, so
+  "by order" isn't possible). Slack gives none; its title is the parent's first line (≤ 80
+  characters).
 - **New investigation** reads the source's title and severity as the link is recognised
   (up to 5 s, "Reading it…"); both fill the form until I change them; a source that can't be
   read shows why next to it. With a link the title may stay empty (the source's label, then
@@ -125,9 +131,15 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
 - **Settings → Integrations → Incident sources**: a card each for New Relic, incident.io and
   Slack with the server URL, a note, and the tools Incidents reads with (✓ when the server
   lists it). *Connect* adds the read-only OAuth server (or adopts the one already pointing at
-  that URL or host); signing in is the server's *Sign in* in the list. Slack asks for my
+  that URL or host); signing in is the server's *Sign in* in the list. **incident.io uses an
+  API key** (S6.2b; its OAuth would need an admin to allow `127.0.0.1` as a redirect domain):
+  the card asks for the key (created in incident.io under Settings → API keys, view-only), sent
+  as `Authorization: Bearer …` and kept in the Keychain; once connected, *Change key* replaces
+  it; a refused key reads "incident.io refused the key — change it in Settings →
+  Integrations". Slack asks for my
   Slack app's client ID and secret (the secret goes to the Keychain) and shows the redirect
-  URL to add to that app (a loopback port picked once and kept). The URLs are settings
+  URL to add to that app (a loopback port picked once and kept); the app needs the user scopes
+  for reading threads (`channels:history`, `groups:history`). The URLs are settings
   (`WA_NEWRELIC_MCP_URL`, `WA_INCIDENTIO_MCP_URL`, `WA_SLACK_MCP_URL`) for another region, a
   proxy or a test server.
 - **Limits** (SEC-NFR-07): signals stay in this app's database; a signal's text is cut at
@@ -139,10 +151,14 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
   `POST /incidents/{id}/signals` `{kind, title, body_md, url?}` (201); `PATCH`/`DELETE
   /incidents/{id}/signals/{signal_id}` (mine; 409 for the app's); `GET
   /integrations/incident-sources`; `POST /integrations/incident-sources/{system}:connect`
-  `{client_id?, client_secret?}`.
+  `{client_id?, client_secret?, api_key?}` (the response's `auth`: `oauth` or `api_key`).
 
 ![Signals tab, as built in S6.2](images/F2-signals-s6.2.png)
-![Incident sources in Settings, as built in S6.2](images/F2-incident-sources-s6.2.png)
+![Incident sources in Settings, as built in S6.2b](images/F2-incident-sources-s6.2b.png)
+![Signals from incident.io, as built in S6.2b](images/F2-signals-incident-io-s6.2b.png)
+- **What people wrote is data** (S6.2b): Slack messages, incident updates and summaries are
+  stored and shown as text only; the investigator (S6.3) gets them marked as data, never as
+  instructions (07).
 
 ## Design preview (M6)
 Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan
