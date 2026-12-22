@@ -24,6 +24,7 @@ from work_assistant.modules.incidents.domain.signals import SignalAdded, SignalC
 from work_assistant.modules.incidents.domain.timeline import TimelineChanged
 from work_assistant.modules.incidents.infrastructure.tables import metadata
 from work_assistant.modules.incidents.interface.router import build_router
+from work_assistant.platform.activity.api import ActivityRecorded
 from work_assistant.platform.agents.api import RunFinished, RunStatus, RunStatusChanged
 from work_assistant.shared_kernel.domain.events import DomainEvent
 from work_assistant.shared_kernel.domain.values import WorkItemRef
@@ -50,6 +51,7 @@ class IncidentsModule(Module[IncidentsContainer]):
                 hypotheses=container.hypotheses(),
                 timeline=container.timeline(),
                 investigate=container.investigate(),
+                fix_task=container.fix_task(),
             )
         ]
 
@@ -72,6 +74,7 @@ class IncidentsModule(Module[IncidentsContainer]):
     def event_handlers(self, container: IncidentsContainer) -> Sequence[EventSubscription[Any]]:
         investigate = container.investigate()
         timeline = container.timeline()
+        fix_task = container.fix_task()
 
         def ours(owner: WorkItemRef | None) -> bool:
             return owner is not None and owner.module == "incidents"
@@ -88,8 +91,14 @@ class IncidentsModule(Module[IncidentsContainer]):
         async def on_status(event: InvestigationStatusChanged) -> None:
             await timeline.status_changed(event.aggregate_id, event.previous, event.status)
 
+        async def on_activity(event: ActivityRecorded) -> None:
+            # The fix task moved: keep the "done — resolve?" hint current (S6.4)
+            if event.kind == "tasks.status_changed" and event.item.module == "tasks":
+                await fix_task.task_changed(event.item.id)
+
         return [
             EventSubscription(RunFinished, on_run_finished),
+            EventSubscription(ActivityRecorded, on_activity),
             EventSubscription(RunStatusChanged, on_run_status),
             EventSubscription(InvestigationStatusChanged, on_status),
         ]

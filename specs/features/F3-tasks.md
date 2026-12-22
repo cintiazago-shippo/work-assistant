@@ -21,6 +21,15 @@ backlog → planning → in_progress → in_review → done
   it moves to Done (cleared if it moves out again; tasks done before S3.5.2 got their last
   update time). Impact reads tasks done in a period through the read-only `TASKS_DONE`
   facade (id, title, done time, Jira key, PR outcomes as `owner/repo#n`).
+- **Fix tasks** (S6.4): Incidents creates a task from an investigation's root cause through the
+  `FIX_TASKS` facade (`create(FixTaskRequest) → {task_id, title, status, existing}`,
+  `status(task_id)`): a new task in Backlog with the description, the Jira snapshot (key and
+  link only) and the repo, or — when that Jira key already has an open task — that task, with
+  the root cause added to its notes. A task keeps an optional **`origin`**
+  (`{module, type, id}`), set once; the task's header shows "From investigation #N", which
+  opens the investigation (read from the Incidents API when the page shows).
+
+  ![A fix task with its link back, as built in S6.4](images/F3-fix-task-s6.4.png)
 
 ## Functional requirements
 | ID | P | Requirement |

@@ -1420,6 +1420,23 @@ try {
       (await runCard.textContent()).includes('2 new hypotheses'),
       'Investigate runs the read-only investigator and lists the run with its log',
     )
+    // S6.4: the dashboard — the Incidents widget and *Investigation ready* waiting for me
+    await window.keyboard.press(`${modifier}+1`)
+    const ready = window
+      .getByRole('list', { name: 'Waiting for you' })
+      .getByRole('link', { name: /Investigation ready/ })
+    await ready.waitFor({ timeout: 15_000 })
+    const openList = window.getByRole('list', { name: 'Open investigations' })
+    await openList.getByRole('link', { name: /Label purchase p95 above 4 s/ }).waitFor()
+    await screenshot(window, 'dashboard-incidents.png')
+    check(
+      (await ready.textContent()).includes('Label purchase p95 above 4 s · 2 hypotheses to review'),
+      'The dashboard lists open investigations and the one whose hypotheses wait for review',
+    )
+    await ready.click()
+    await window
+      .getByRole('heading', { name: 'Label purchase p95 above 4 s' })
+      .waitFor({ timeout: 10_000 })
     await window.getByRole('tab', { name: /^Hypotheses/ }).click()
     const hypotheses = window.getByRole('region', { name: 'Hypotheses' })
     const cacheHypothesis = hypotheses.getByRole('listitem', {
@@ -1440,14 +1457,55 @@ try {
     await side.getByText('First TimeoutError in purchase()').waitFor()
     await screenshot(window, 'incidents-hypotheses.png')
     check(true, 'Hypotheses: one root cause, a rejected one, and the timeline with a note')
+    // S6.4: Create fix task → the task in Tasks, linked back → Resolve (prefilled) → Close
+    await window
+      .getByRole('region', { name: 'Root cause' })
+      .getByRole('button', { name: 'Create fix task' })
+      .click()
+    const fixLink = window
+      .getByRole('region', { name: 'Root cause' })
+      .getByRole('link', { name: 'Fix task: Fix: Label purchase p95 above 4 s' })
+    await fixLink.waitFor({ timeout: 10_000 })
+    await window
+      .getByRole('heading', { name: 'Label purchase p95 above 4 s' })
+      .scrollIntoViewIfNeeded()
+    await screenshot(window, 'incidents-fix-task.png')
+    await fixLink.click()
+    const fromInvestigation = window.getByRole('link', { name: 'From investigation #1' })
+    await fromInvestigation.waitFor({ timeout: 10_000 })
+    await window.getByText('The 10:35 deploy removed the rate-quote cache').first().waitFor()
+    await screenshot(window, 'tasks-fix-task.png')
+    check(true, 'Create fix task makes a Backlog task with the root cause, linked both ways')
+    await fromInvestigation.click()
+    await window
+      .getByRole('heading', { name: 'Label purchase p95 above 4 s' })
+      .waitFor({ timeout: 10_000 })
     await window.getByRole('tab', { name: 'Timeline' }).click()
     await window
       .getByRole('list', { name: 'Timeline' })
       .getByText('Rolled back #402 at 11:02')
       .waitFor()
     await screenshot(window, 'incidents-timeline.png')
+    const statusMenu = window.getByRole('combobox', { name: 'Status' })
+    await statusMenu.selectOption('resolved')
+    const resolveDialog = window.getByRole('dialog', { name: 'Resolve #1' })
+    const resolveText = resolveDialog.getByRole('textbox', { name: 'Root cause text' })
+    await resolveText.waitFor()
+    const prefilled = await resolveText.inputValue()
+    await screenshot(window, 'incidents-resolve.png')
+    await resolveDialog.getByRole('button', { name: 'Resolve' }).click()
+    await resolveDialog.waitFor({ state: 'detached', timeout: 10_000 })
+    await statusMenu.selectOption('closed')
+    await statusMenu
+      .getByRole('option', { name: 'Close', exact: true })
+      .waitFor({ state: 'detached', timeout: 10_000 })
+    check(
+      prefilled.startsWith('The 10:35 deploy removed the rate-quote cache') &&
+        (await statusMenu.inputValue()) === 'closed',
+      'Resolve is prefilled with the root cause; a resolved investigation closes',
+    )
     await window.getByRole('link', { name: 'Back to Incidents' }).click()
-    await incidentRow.waitFor({ timeout: 10_000 })
+    await incidentRow.waitFor({ state: 'detached', timeout: 10_000 })
     await window.getByRole('button', { name: 'New investigation' }).first().click()
     const nrDialog = window.getByRole('dialog', { name: 'New investigation' })
     await nrDialog

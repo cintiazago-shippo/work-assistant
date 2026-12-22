@@ -646,6 +646,26 @@ export interface paths {
     patch: operations['editInvestigation']
     trace?: never
   }
+  '/api/v1/incidents/{item_id}:resolve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Resolve Item
+     * @description Resolve with the root cause, or mark it unknown (F2 "Resolving").
+     */
+    post: operations['resolveInvestigation']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/incidents/{item_id}:root-cause': {
     parameters: {
       query?: never
@@ -660,6 +680,27 @@ export interface paths {
      * @description Exactly one root cause (INC-FR-04): marking another moves it; null unmarks.
      */
     post: operations['markRootCause']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{item_id}/fix-task': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create Fix Task
+     * @description *Create fix task* (INC-FR-07): a Task in Backlog, or the Jira ticket's open task
+     *     linked; once per investigation.
+     */
+    post: operations['createFixTask']
     delete?: never
     options?: never
     head?: never
@@ -905,6 +946,26 @@ export interface paths {
      *     within 5 s (read-only).
      */
     post: operations['previewIncidentSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/waiting': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Waiting
+     * @description *Investigation ready* items for Waiting for you (S6.4, F1).
+     */
+    get: operations['listWaitingInvestigations']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -4477,8 +4538,25 @@ export interface components {
     }
     /** InvestigationResponse */
     InvestigationResponse: {
+      /**
+       * Allowed Moves
+       * @description Statuses the menu offers; resolved goes through :resolve
+       */
+      allowed_moves: ('open' | 'investigating' | 'mitigated' | 'resolved' | 'closed')[]
       /** Closed At */
       closed_at: string | null
+      /**
+       * Fix Task Done
+       * @description The fix task is done: show "resolve?" (S6.4)
+       */
+      fix_task_done: boolean
+      /**
+       * Fix Task Id
+       * @description The Task that fixes it (S6.4)
+       */
+      fix_task_id: string | null
+      /** Fix Task Title */
+      fix_task_title: string | null
       /** Id */
       id: string
       /**
@@ -4834,6 +4912,15 @@ export interface components {
       body: string
       /** Title */
       title: string
+    }
+    /** OriginResponse */
+    OriginResponse: {
+      /** Id */
+      id: string
+      /** Module */
+      module: string
+      /** Type */
+      type: string
     }
     /**
      * OutcomeKind
@@ -5333,6 +5420,17 @@ export interface components {
        * @description The clone the signals point at
        */
       suggested: string | null
+    }
+    /** ResolveRequest */
+    ResolveRequest: {
+      /** Root Cause Md */
+      root_cause_md?: string | null
+      /**
+       * Unknown
+       * @description Root cause unknown
+       * @default false
+       */
+      unknown: boolean
     }
     /** ReviewItemResponse */
     ReviewItemResponse: {
@@ -5971,6 +6069,8 @@ export interface components {
       jira: components['schemas']['JiraResponse'] | null
       /** Notes Md */
       notes_md: string
+      /** @description Where it came from: an Incidents investigation (S6.4) */
+      origin?: components['schemas']['OriginResponse'] | null
       /** Outcomes */
       outcomes: components['schemas']['OutcomeResponse'][]
       plan?: components['schemas']['PlanResponse'] | null
@@ -6232,6 +6332,35 @@ export interface components {
       /** Url */
       url?: string | null
     }
+    /** WaitingInvestigationResponse */
+    WaitingInvestigationResponse: {
+      /**
+       * Finished At
+       * Format: date-time
+       */
+      finished_at: string
+      /**
+       * Hypotheses
+       * @description Open agent hypotheses to review
+       */
+      hypotheses: number
+      /** Id */
+      id: string
+      /** Number */
+      number: number
+      /**
+       * Severity
+       * @enum {string}
+       */
+      severity: 'SEV1' | 'SEV2' | 'SEV3' | 'SEV4'
+      /** Title */
+      title: string
+    }
+    /** WaitingInvestigationsResponse */
+    WaitingInvestigationsResponse: {
+      /** Items */
+      items: components['schemas']['WaitingInvestigationResponse'][]
+    }
     /** WorkItemRefResponse */
     WorkItemRefResponse: {
       /** Id */
@@ -6429,6 +6558,7 @@ export type SchemaNewSignalRequest = components['schemas']['NewSignalRequest']
 export type SchemaNoteRequest = components['schemas']['NoteRequest']
 export type SchemaOpenInvestigationRequest = components['schemas']['OpenInvestigationRequest']
 export type SchemaOpenPullRequestRequest = components['schemas']['OpenPullRequestRequest']
+export type SchemaOriginResponse = components['schemas']['OriginResponse']
 export type SchemaOutcomeKind = components['schemas']['OutcomeKind']
 export type SchemaOutcomeResponse = components['schemas']['OutcomeResponse']
 export type SchemaOutcomeSource = components['schemas']['OutcomeSource']
@@ -6466,6 +6596,7 @@ export type SchemaRepoListResponse = components['schemas']['RepoListResponse']
 export type SchemaRepoRefResponse = components['schemas']['RepoRefResponse']
 export type SchemaRepoResponse = components['schemas']['RepoResponse']
 export type SchemaReposResponse = components['schemas']['ReposResponse']
+export type SchemaResolveRequest = components['schemas']['ResolveRequest']
 export type SchemaReviewItemResponse = components['schemas']['ReviewItemResponse']
 export type SchemaReviewRowResponse = components['schemas']['ReviewRowResponse']
 export type SchemaReviewState = components['schemas']['ReviewState']
@@ -6521,6 +6652,10 @@ export type SchemaTopItemNowResponse = components['schemas']['TopItemNowResponse
 export type SchemaTransport = components['schemas']['Transport']
 export type SchemaUnclosedDayResponse = components['schemas']['UnclosedDayResponse']
 export type SchemaUpdateServerRequest = components['schemas']['UpdateServerRequest']
+export type SchemaWaitingInvestigationResponse =
+  components['schemas']['WaitingInvestigationResponse']
+export type SchemaWaitingInvestigationsResponse =
+  components['schemas']['WaitingInvestigationsResponse']
 export type SchemaWorkItemRefResponse = components['schemas']['WorkItemRefResponse']
 export type SchemaWorkspaceKind = components['schemas']['WorkspaceKind']
 export type SchemaWorkspaceResponse = components['schemas']['WorkspaceResponse']
@@ -7852,6 +7987,45 @@ export interface operations {
       }
     }
   }
+  resolveInvestigation: {
+    parameters: {
+      query?: never
+      header?: {
+        /** @description Version the change is based on */
+        'if-match'?: number | null
+      }
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResolveRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   markRootCause: {
     parameters: {
       query?: never
@@ -7874,6 +8048,38 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HypothesesResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  createFixTask: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        item_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvestigationResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */
@@ -8527,6 +8733,36 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SourcePreviewResponse']
+        }
+      }
+      /** @description Error (RFC 9457 problem details) */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Problem']
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  listWaitingInvestigations: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WaitingInvestigationsResponse']
         }
       }
       /** @description Error (RFC 9457 problem details) */

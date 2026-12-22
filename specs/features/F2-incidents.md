@@ -78,9 +78,9 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
   title (saved on leaving the field), kind, severity, notes (saved as I type), sources (add a
   link, remove). The other tabs are empty until their slices.
 - **Status**: open, investigating and mitigated move freely; resolving needs the root cause or
-  "unknown" (S6.4's dialog; the API refuses `resolved` by PATCH with 409); closed only after
-  resolved; a resolved or closed investigation reopens as investigating. The menu offers
-  Open · Investigating · Mitigated (Reopen for a resolved one).
+  "unknown" (the Resolve dialog, S6.4; the API refuses `resolved` by PATCH with 409); closed
+  only after resolved; a resolved or closed investigation reopens as investigating. The menu
+  offers the moves the server allows (`allowed_moves`, below).
 - **API**: `POST /incidents/sources:parse` `{link}` → `{source{system, key, url, label,
   detail}, kind}`; `POST /incidents` `{source?, title?, kind?, severity?}` (201; a title or a
   link; without a title, the source's label); `GET /incidents?kind=&severity=&status=`
@@ -203,6 +203,56 @@ status, severity, links) · **Signals** · **Hypotheses** · **Timeline** · **A
 ![Hypotheses tab, as built in S6.3](images/F2-hypotheses-s6.3.png)
 ![Agents tab, as built in S6.3](images/F2-agents-s6.3.png)
 ![Timeline tab, as built in S6.3](images/F2-timeline-s6.3.png)
+
+## Status, fix task and dashboard (S6.4, docs/plans/M6-S6.4-status-fix-task.md)
+- **Status menu** (header): the current status, then what the server allows from it
+  (`allowed_moves`): from open, investigating or mitigated, the other two and *Resolve…*;
+  from resolved, *Reopen (investigating)* and *Close*; from closed, *Reopen (investigating)*.
+  Each change adds a status entry on the timeline (S6.3).
+- **Resolve dialog** (design S6.0): *Write the root cause* (prefilled with the root cause, from
+  the hypothesis I marked or what I wrote) or *Root cause unknown*; *Resolve* is off until one
+  is given. It sends the version it was based on (412 when the investigation changed
+  meanwhile). The list's root-cause column then shows the first line or "Unknown".
+- **Create fix task** (INC-FR-07), on the root-cause card (Hypotheses tab) and in the header:
+  needs a root cause that isn't "unknown" (409 `NO_ROOT_CAUSE` otherwise). It goes through
+  Tasks' `FIX_TASKS` facade (F3) and makes a task in **Backlog** (your answer Q2; nothing runs
+  by itself):
+  | Field | From |
+  |-------|------|
+  | title | "Fix: <investigation title>" (≤ 200 characters) |
+  | description | `## Root cause` (the text), `## Evidence` (the marked hypothesis's, a link when it has one), `## Next check`, then "From investigation #N" |
+  | repos | the clone the latest investigator run read (matched by name under `WA_REPOS_ROOT`), when there was one |
+  | Jira | the investigation's first Jira source, when there is one |
+  | origin | the investigation (`WorkItemRef(incidents, investigation, id)`) |
+  When that Jira key already has an open task, that task is **linked instead** (your answer
+  Q1): the same text is added to its notes and its origin is set if it has none. Once made,
+  the button becomes "Fix task: <title>", which opens the task; asking again returns the same
+  task.
+- **Linked both ways**: the investigation keeps `fix_task_id`, `fix_task_title` and
+  `fix_task_done`; the task shows "From investigation #N", which opens the investigation.
+- **The fix task is done** (P4): when Tasks records the task's status change (activity
+  `tasks.status_changed`), the investigation asks Tasks for the status and keeps
+  `fix_task_done` (and the title) current. While it's done and the investigation can still be
+  resolved, the header shows "The fix task is done — resolve?" with *Resolve…*. It never
+  resolves by itself: the status is mine to change.
+- **List**: a *Fix task* column with the link (✓ in front when done), or —.
+- **Dashboard** (F1): the **Incidents** widget (order 25): investigations that are open,
+  investigating or mitigated, most severe first, then the most recently changed; at most 5,
+  each with its title, severity, status and number; "N open" and *All investigations*;
+  empty: "No open investigations." **Investigation ready** in Waiting for you (top 3, then
+  "+N more ready"): the latest investigator run finished, no root cause marked or written,
+  the investigation is open, investigating or mitigated, and it has open agent hypotheses —
+  "<title> · N hypotheses to review", newest run first. It goes away when I mark or write the
+  root cause, confirm or reject them all, or resolve.
+- **API**: `POST /incidents/{id}:resolve` `{root_cause_md?, unknown}` with `If-Match`;
+  `POST /incidents/{id}/fix-task` (the investigation, with the fix-task fields; again → the
+  same task); `GET /incidents/waiting` → `{items[{id, number, title, severity, hypotheses,
+  finished_at}]}`. `InvestigationResponse` gains `fix_task_id`, `fix_task_title`,
+  `fix_task_done` and `allowed_moves`.
+
+![Create fix task on the root cause, as built in S6.4](images/F2-fix-task-s6.4.png)
+![Resolve, as built in S6.4](images/F2-resolve-s6.4.png)
+![Dashboard with Incidents and Investigation ready, as built in S6.4](images/F2-dashboard-s6.4.png)
 
 ## Design preview (M6)
 Design S6.0 (2026-12-21, approved), made before the M6 slices; the requirements and the plan

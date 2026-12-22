@@ -517,3 +517,22 @@ export function useCleanUp() {
     ),
   )
 }
+
+/** Where a task came from (S6.4): the investigation behind a fix task, for its link. */
+export function useOriginLabel(task: Task) {
+  const origin = task.origin
+  const investigation = origin?.module === 'incidents' ? origin.id : null
+  return useQuery({
+    queryKey: ['tasks', 'origin', investigation ?? ''] as const,
+    queryFn: async () => {
+      const item = await unwrap(
+        api().GET('/api/v1/incidents/{item_id}', {
+          params: { path: { item_id: investigation ?? '' } },
+        }),
+      )
+      return { to: `/incidents/${item.id}`, label: `From investigation #${item.number}` }
+    },
+    enabled: investigation !== null,
+    retry: false,
+  })
+}

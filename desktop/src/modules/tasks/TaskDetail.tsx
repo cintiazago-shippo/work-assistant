@@ -5,7 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { Dialog } from '@/shared/ui/Dialog'
 import { type Tab, Tabs } from '@/shared/ui/Tabs'
 
-import { type Task, useChangeStatus, useEditTask, useTask } from './api'
+import { type Task, useChangeStatus, useEditTask, useOriginLabel, useTask } from './api'
 import { ago, duration } from './format'
 import { MoveMenu } from './MoveMenu'
 import { RepoPicker } from './RepoPicker'
@@ -111,6 +111,7 @@ function Loaded({ task }: { task: Task }) {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+          <OriginLink task={task} />
           {task.jira && (
             <a
               href={task.jira.url}
@@ -244,5 +245,16 @@ function StepTotals({ task }: { task: Task }) {
       <span>Elapsed {duration(first, running ? null : (last ?? null))}</span>
       <span>Cost ${task.cost_usd.toFixed(2)}</span>
     </>
+  )
+}
+
+/** "From investigation #N" for a fix task (S6.4). */
+function OriginLink({ task }: { task: Task }) {
+  const origin = useOriginLabel(task)
+  if (!origin.data) return null
+  return (
+    <Link to={origin.data.to} className="text-indigo-600 hover:underline dark:text-indigo-400">
+      {origin.data.label}
+    </Link>
   )
 }

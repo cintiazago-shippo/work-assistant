@@ -5245,6 +5245,15 @@
       },
       "InvestigationResponse": {
         "properties": {
+          "allowed_moves": {
+            "description": "Statuses the menu offers; resolved goes through :resolve",
+            "items": {
+              "enum": ["open", "investigating", "mitigated", "resolved", "closed"],
+              "type": "string"
+            },
+            "title": "Allowed Moves",
+            "type": "array"
+          },
           "closed_at": {
             "anyOf": [
               {
@@ -5256,6 +5265,34 @@
               }
             ],
             "title": "Closed At"
+          },
+          "fix_task_done": {
+            "description": "The fix task is done: show \"resolve?\" (S6.4)",
+            "title": "Fix Task Done",
+            "type": "boolean"
+          },
+          "fix_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Task that fixes it (S6.4)",
+            "title": "Fix Task Id"
+          },
+          "fix_task_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix Task Title"
           },
           "id": {
             "title": "Id",
@@ -5374,6 +5411,10 @@
           "root_cause_unknown",
           "root_cause",
           "root_cause_hypothesis_id",
+          "fix_task_id",
+          "fix_task_title",
+          "fix_task_done",
+          "allowed_moves",
           "opened_at",
           "updated_at",
           "resolved_at",
@@ -6263,6 +6304,25 @@
         },
         "required": ["title"],
         "title": "OpenPullRequestRequest",
+        "type": "object"
+      },
+      "OriginResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "module": {
+            "title": "Module",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": ["module", "type", "id"],
+        "title": "OriginResponse",
         "type": "object"
       },
       "OutcomeKind": {
@@ -7442,6 +7502,30 @@
         },
         "required": ["clones", "suggested", "commit"],
         "title": "ReposResponse",
+        "type": "object"
+      },
+      "ResolveRequest": {
+        "properties": {
+          "root_cause_md": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Cause Md"
+          },
+          "unknown": {
+            "default": false,
+            "description": "Root cause unknown",
+            "title": "Unknown",
+            "type": "boolean"
+          }
+        },
+        "title": "ResolveRequest",
         "type": "object"
       },
       "ReviewItemResponse": {
@@ -9036,6 +9120,17 @@
             "title": "Notes Md",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OriginResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it came from: an Incidents investigation (S6.4)"
+          },
           "outcomes": {
             "items": {
               "$ref": "#/components/schemas/OutcomeResponse"
@@ -9769,6 +9864,54 @@
           }
         },
         "title": "UpdateServerRequest",
+        "type": "object"
+      },
+      "WaitingInvestigationResponse": {
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "hypotheses": {
+            "description": "Open agent hypotheses to review",
+            "title": "Hypotheses",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "severity": {
+            "enum": ["SEV1", "SEV2", "SEV3", "SEV4"],
+            "title": "Severity",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": ["id", "number", "title", "severity", "hypotheses", "finished_at"],
+        "title": "WaitingInvestigationResponse",
+        "type": "object"
+      },
+      "WaitingInvestigationsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingInvestigationResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "WaitingInvestigationsResponse",
         "type": "object"
       },
       "WorkItemRefResponse": {
@@ -12176,6 +12319,41 @@
         "tags": ["incidents"]
       }
     },
+    "/api/v1/incidents/waiting": {
+      "get": {
+        "description": "*Investigation ready* items for Waiting for you (S6.4, F1).",
+        "operationId": "listWaitingInvestigations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingInvestigationsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "List Waiting",
+        "tags": ["incidents"]
+      }
+    },
     "/api/v1/incidents/{item_id}": {
       "get": {
         "operationId": "getInvestigation",
@@ -12289,6 +12467,52 @@
           }
         },
         "summary": "Edit Item",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}/fix-task": {
+      "post": {
+        "description": "*Create fix task* (INC-FR-07): a Task in Backlog, or the Jira ticket's open task\nlinked; once per investigation.",
+        "operationId": "createFixTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Create Fix Task",
         "tags": ["incidents"]
       }
     },
@@ -13191,6 +13415,80 @@
           }
         },
         "summary": "Edit Note",
+        "tags": ["incidents"]
+      }
+    },
+    "/api/v1/incidents/{item_id}:resolve": {
+      "post": {
+        "description": "Resolve with the root cause, or mark it unknown (F2 \"Resolving\").",
+        "operationId": "resolveInvestigation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Version the change is based on",
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version the change is based on",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error (RFC 9457 problem details)"
+          }
+        },
+        "summary": "Resolve Item",
         "tags": ["incidents"]
       }
     },

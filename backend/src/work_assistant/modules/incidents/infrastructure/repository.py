@@ -105,6 +105,14 @@ class SqlInvestigationRepository:
         rows = (await self._session.execute(query.order_by(T.c.updated_at.desc()))).mappings()
         return [self._track(_to_domain(row)) for row in rows]
 
+    async def by_fix_task(self, task_id: str) -> Investigation | None:
+        row = (
+            (await self._session.execute(select(T).where(T.c.fix_task_id == task_id).limit(1)))
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else self._track(_to_domain(row))
+
     def _track(self, item: Investigation) -> Investigation:
         self._uow.track(item)
         return item
@@ -143,6 +151,9 @@ def _columns(x: Investigation) -> dict[str, Any]:
             if x.root_cause_hypothesis_id
             else None
         ),
+        "fix_task_id": x.fix_task_id,
+        "fix_task_title": x.fix_task_title,
+        "fix_task_done": x.fix_task_done,
     }
 
 
@@ -180,6 +191,9 @@ def _to_domain(row: Any) -> Investigation:
             if row["root_cause_hypothesis_id"]
             else None
         ),
+        fix_task_id=row["fix_task_id"],
+        fix_task_title=row["fix_task_title"],
+        fix_task_done=row["fix_task_done"],
         version=row["version"],
     )
 

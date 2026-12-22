@@ -32,7 +32,7 @@ from work_assistant.modules.tasks.domain.task import (
 )
 from work_assistant.shared_kernel.application.ports import Clock
 from work_assistant.shared_kernel.domain.errors import InvalidValue, InvariantViolation
-from work_assistant.shared_kernel.domain.values import OutcomeKind
+from work_assistant.shared_kernel.domain.values import OutcomeKind, WorkItemRef
 
 type UowFactory = Callable[[], TasksUnitOfWork]
 
@@ -133,6 +133,8 @@ class TaskView:
     prs_sync_error: str | None = None
     cleanup_branches: tuple[str, ...] = ()
     cleaned_up_at: datetime | None = None
+    #: Where it came from (S6.4): an Incidents investigation.
+    origin: WorkItemRef | None = None
 
     @staticmethod
     def of(task: Task) -> "TaskView":
@@ -163,6 +165,7 @@ class TaskView:
             prs_sync_error=task.prs_sync_error,
             cleanup_branches=task.cleanup_targets()[1],
             cleaned_up_at=task.cleaned_up_at,
+            origin=task.origin,
         )
 
 

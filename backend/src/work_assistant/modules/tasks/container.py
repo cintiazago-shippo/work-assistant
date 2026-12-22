@@ -14,6 +14,7 @@ from work_assistant.modules.tasks.application.context import (
     RunContextBuilder,
 )
 from work_assistant.modules.tasks.application.done import TasksDoneHandler
+from work_assistant.modules.tasks.application.fix_tasks import FixTasksHandler
 from work_assistant.modules.tasks.application.local_repos import LocalReposQuery
 from work_assistant.modules.tasks.application.steps import StepsService
 from work_assistant.modules.tasks.application.sync import PrSyncService
@@ -56,6 +57,7 @@ class TasksContainer(containers.DeclarativeContainer):
         GitRepoScanner, root=core.config.provided["repos_root"], clock=core.clock
     )
     local_repos = providers.Singleton(LocalReposQuery, scanner=scanner)
+    fix_tasks = providers.Factory(FixTasksHandler, uow=unit_of_work.provider, clock=core.clock)
     list_repos = providers.Factory(
         ListReposHandler, uow=unit_of_work.provider, clock=core.clock, scanner=scanner
     )

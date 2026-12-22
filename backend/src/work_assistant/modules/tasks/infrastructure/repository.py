@@ -44,6 +44,7 @@ from work_assistant.shared_kernel.domain.values import (
     ExternalSystem,
     Outcome,
     OutcomeKind,
+    WorkItemRef,
 )
 from work_assistant.shared_kernel.infrastructure.db import Database
 from work_assistant.shared_kernel.infrastructure.event_registry import EventRegistry
@@ -143,6 +144,11 @@ def _columns(task: Task) -> dict[str, Any]:
         "done_hint_dismissed": task.done_hint_dismissed,
         "cleaned_up_at": task.cleaned_up_at,
         "done_at": task.done_at,
+        "origin": (
+            {"module": task.origin.module, "type": task.origin.type, "id": task.origin.id}
+            if task.origin
+            else None
+        ),
         "queue_context_ids": (
             list(task.queue_context_ids) if task.queue_context_ids is not None else None
         ),
@@ -423,6 +429,11 @@ def _to_domain(row: Any) -> Task:
         done_hint_dismissed=row["done_hint_dismissed"],
         cleaned_up_at=row["cleaned_up_at"],
         done_at=row["done_at"],
+        origin=(
+            WorkItemRef(row["origin"]["module"], row["origin"]["type"], row["origin"]["id"])
+            if row["origin"]
+            else None
+        ),
         queue_context_ids=(
             tuple(row["queue_context_ids"]) if row["queue_context_ids"] is not None else None
         ),

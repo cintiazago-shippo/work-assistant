@@ -12,6 +12,11 @@ from work_assistant.modules.incidents.application.analysis import (
     InvestigateHandler,
     TimelineHandler,
 )
+from work_assistant.modules.incidents.application.fix_task import (
+    FixTaskHandler,
+    ResolveInvestigation,
+    WaitingInvestigation,
+)
 from work_assistant.modules.incidents.application.signals import (
     NewSignal,
     PreviewView,
@@ -73,6 +78,12 @@ class InvestigationResponse(BaseModel):
     root_cause_unknown: bool
     root_cause: str | None = Field(description='First line of the root cause, "Unknown" or null')
     root_cause_hypothesis_id: str | None = Field(description="The hypothesis marked (S6.3)")
+    fix_task_id: str | None = Field(description="The Task that fixes it (S6.4)")
+    fix_task_title: str | None
+    fix_task_done: bool = Field(description='The fix task is done: show "resolve?" (S6.4)')
+    allowed_moves: list[Status] = Field(
+        description="Statuses the menu offers; resolved goes through :resolve"
+    )
     opened_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
@@ -83,7 +94,33 @@ class InvestigationResponse(BaseModel):
     def of(v: InvestigationView) -> "InvestigationResponse":
         values = {f.name: getattr(v, f.name) for f in fields(v)}
         values["sources"] = [SourceResponse.of(s) for s in v.sources]
+        values["allowed_moves"] = list(v.allowed_moves)
         return InvestigationResponse(**values)
+
+
+class ResolveRequest(BaseModel):
+    root_cause_md: str | None = Field(default=None, max_length=20_000)
+    unknown: bool = Field(default=False, description="Root cause unknown")
+
+
+class WaitingInvestigationResponse(BaseModel):
+    id: str
+    number: int
+    title: str
+    severity: Severity
+    hypotheses: int = Field(description="Open agent hypotheses to review")
+    finished_at: datetime
+
+    @staticmethod
+    def of(v: WaitingInvestigation) -> "WaitingInvestigationResponse":
+        return WaitingInvestigationResponse(
+            id=v.id, number=v.number, title=v.title, severity=v.severity,
+            hypotheses=v.hypotheses, finished_at=v.finished_at,
+        )  # fmt: skip
+
+
+class WaitingInvestigationsResponse(BaseModel):
+    items: list[WaitingInvestigationResponse]
 
 
 class InvestigationListResponse(BaseModel):
@@ -199,9 +236,46 @@ def build_router(
     hypotheses: HypothesesHandler,
     timeline: TimelineHandler,
     investigate: InvestigateHandler,
+    fix_task: FixTaskHandler,
 ) -> APIRouter:
     router = APIRouter()
     add_analysis_routes(router, hypotheses=hypotheses, timeline=timeline, investigate=investigate)
+
+    @router.get(
+        "/waiting",
+        response_model=WaitingInvestigationsResponse,
+        operation_id="listWaitingInvestigations",
+    )
+    async def list_waiting() -> WaitingInvestigationsResponse:
+        """*Investigation ready* items for Waiting for you (S6.4, F1)."""
+        return WaitingInvestigationsResponse(
+            items=[WaitingInvestigationResponse.of(w) for w in await fix_task.waiting()]
+        )
+
+    @router.post(
+        "/{item_id}:resolve",
+        response_model=InvestigationResponse,
+        operation_id="resolveInvestigation",
+    )
+    async def resolve_item(
+        item_id: str, body: ResolveRequest, if_match: IfMatch = None
+    ) -> InvestigationResponse:
+        """Resolve with the root cause, or mark it unknown (F2 "Resolving")."""
+        return InvestigationResponse.of(
+            await fix_task.resolve(
+                ResolveInvestigation(item_id, if_match, body.root_cause_md, body.unknown)
+            )
+        )
+
+    @router.post(
+        "/{item_id}/fix-task",
+        response_model=InvestigationResponse,
+        operation_id="createFixTask",
+    )
+    async def create_fix_task(item_id: str) -> InvestigationResponse:
+        """*Create fix task* (INC-FR-07): a Task in Backlog, or the Jira ticket's open task
+        linked; once per investigation."""
+        return InvestigationResponse.of(await fix_task.create(item_id))
 
     @router.post(
         "/sources:preview",
