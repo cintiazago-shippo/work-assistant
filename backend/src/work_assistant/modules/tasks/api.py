@@ -7,14 +7,19 @@ from datetime import datetime
 from typing import Protocol
 
 from work_assistant.modules.tasks.application.done import DoneTask
+from work_assistant.modules.tasks.application.fix_tasks import FixTask, FixTaskRequest
 from work_assistant.modules.tasks.application.local_repos import LocalClone
 from work_assistant.modules.tasks.application.use_cases import TaskView
 from work_assistant.shared_kernel.application.facades import FacadeKey
 
 __all__ = [
+    "FIX_TASKS",
     "LOCAL_REPOS",
     "TASKS_DONE",
     "DoneTask",
+    "FixTask",
+    "FixTaskRequest",
+    "FixTasks",
     "LocalClone",
     "LocalRepos",
     "TaskView",
@@ -39,3 +44,16 @@ class LocalRepos(Protocol):
 
 
 LOCAL_REPOS = FacadeKey[LocalRepos]("tasks.local_repos")
+
+
+class FixTasks(Protocol):
+    """An investigation's fix as a Task (S6.4, INC-FR-07)."""
+
+    async def create(self, request: FixTaskRequest) -> FixTask: ...
+
+    async def status(self, task_id: str) -> FixTask | None:
+        """None when the task is gone."""
+        ...
+
+
+FIX_TASKS = FacadeKey[FixTasks]("tasks.fix_tasks")

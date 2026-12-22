@@ -136,3 +136,53 @@ async def test_inc_fr_03_04_05_investigate_hypotheses_timeline(client: httpx.Asy
     assert (found["kind"], found["source"]) == ("log_query", "agent:run-1")
     edited = await client.patch(base, json={"root_cause_md": "Deploy #402 dropped cache_quote()"})
     assert edited.json()["root_cause"] == "Deploy #402 dropped cache_quote()"
+
+
+async def test_s6_4_waiting_fix_task_done_hint_resolve_close(client: httpx.AsyncClient) -> None:
+    """INC-FR-07, F2 "Resolving", F1: Investigation ready → mark → Create fix task → the task
+    is done → resolve (prefilled) → close."""
+    item = (await client.post(API, json={"title": "Labels slow"})).json()
+    base = f"{API}/{item['id']}"
+    assert (await client.post(f"{base}/fix-task")).status_code == 409  # no root cause yet
+
+    await client.post(f"{base}/runs", json={})
+    await until(client, f"{base}/runs", lambda b: b["items"][0]["status"] != "running")
+    waiting = (await client.get(f"{API}/waiting")).json()["items"]
+    assert [(w["number"], w["hypotheses"]) for w in waiting] == [(item["number"], 2)]
+
+    first = (await client.get(f"{base}/hypotheses")).json()["items"][0]
+    await client.post(f"{base}:root-cause", json={"hypothesis_id": first["id"]})
+    assert (await client.get(f"{API}/waiting")).json()["items"] == []
+
+    made = await client.post(f"{base}/fix-task")
+    assert made.status_code == 200, made.text
+    linked = made.json()
+    assert (linked["fix_task_title"], linked["fix_task_done"]) == ("Fix: Labels slow", False)
+    task = (await client.get(f"/api/v1/tasks/{linked['fix_task_id']}")).json()
+    assert task["status"] == "backlog"
+    assert task["origin"] == {"module": "incidents", "type": "investigation", "id": item["id"]}
+    assert "Compare rating calls per purchase" in task["description_md"]
+    assert task["description_md"].endswith(f"From investigation #{item['number']}")
+    again = (await client.post(f"{base}/fix-task")).json()
+    assert again["fix_task_id"] == linked["fix_task_id"]
+
+    await client.post(f"/api/v1/tasks/{task['id']}:status", json={"status": "done"})
+    hinted = await until(client, base, lambda b: b["fix_task_done"])
+    assert hinted["status"] == "investigating"  # a hint only: never resolves by itself
+    assert "resolved" in hinted["allowed_moves"]
+
+    stale = await client.post(
+        f"{base}:resolve", json={"root_cause_md": "x"}, headers={"If-Match": "1"}
+    )
+    assert stale.status_code == 412
+    resolved = await client.post(
+        f"{base}:resolve",
+        json={"root_cause_md": hinted["root_cause_md"]},
+        headers={"If-Match": str(hinted["version"])},
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert (resolved.json()["status"], resolved.json()["allowed_moves"]) == (
+        "resolved", ["investigating", "closed"],
+    )  # fmt: skip
+    closed = await client.patch(base, json={"status": "closed"})
+    assert closed.json()["status"] == "closed"

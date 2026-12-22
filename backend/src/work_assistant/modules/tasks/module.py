@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import MetaData
 
-from work_assistant.modules.tasks.api import LOCAL_REPOS, TASKS_DONE
+from work_assistant.modules.tasks.api import FIX_TASKS, LOCAL_REPOS, TASKS_DONE
 from work_assistant.modules.tasks.container import TasksContainer
 from work_assistant.modules.tasks.domain.task import EVENT_TYPES
 from work_assistant.modules.tasks.infrastructure.tables import metadata
@@ -59,7 +59,11 @@ class TasksModule(Module[TasksContainer]):
         return EVENT_TYPES
 
     def facades(self, container: TasksContainer) -> Mapping[FacadeKey[Any], object]:
-        return {TASKS_DONE: container.tasks_done(), LOCAL_REPOS: container.local_repos()}
+        return {
+            TASKS_DONE: container.tasks_done(),
+            LOCAL_REPOS: container.local_repos(),
+            FIX_TASKS: container.fix_tasks(),
+        }
 
     def jobs(self, container: TasksContainer) -> Sequence[JobDefinition]:
         # Every 5 min: the PRs of tasks in review (CI, reviews, merged; S3.7, M3-D4).

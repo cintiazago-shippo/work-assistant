@@ -560,9 +560,12 @@ class Task(AggregateRoot[TaskId]):
         done_hint_dismissed: bool = False,
         cleaned_up_at: datetime | None = None,
         done_at: datetime | None = None,
+        origin: WorkItemRef | None = None,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
+        #: Where the task came from in another module (S6.4: an Incidents investigation).
+        self.origin = origin
         self.title = title
         self.status = status
         self.created_at = created_at
@@ -606,6 +609,7 @@ class Task(AggregateRoot[TaskId]):
         at: datetime,
         description_md: str | None = None,
         jira: JiraSnapshot | None = None,
+        origin: WorkItemRef | None = None,
     ) -> "Task":
         task = cls(
             TaskId.new(),
@@ -615,6 +619,7 @@ class Task(AggregateRoot[TaskId]):
             updated_at=at,
             description_md=_clean_text(description_md, MAX_DESCRIPTION, "description"),
             jira=jira,
+            origin=origin,
         )
         task._record(
             TaskCreated(
@@ -648,6 +653,16 @@ class Task(AggregateRoot[TaskId]):
             if new != self.notes_md:
                 self.notes_md, changed = new, True
         if changed:
+            self.updated_at = at
+            self._record(TaskEdited(aggregate_id=str(self.id), occurred_at=at))
+
+    def link_origin(self, origin: WorkItemRef, *, note: str, at: datetime) -> None:
+        """An investigation's fix is this existing task (S6.4, your answer Q1): the note goes
+        on its notes; the origin is set when it has none."""
+        notes = f"{self.notes_md}\n\n{note}".strip() if self.notes_md else note.strip()
+        self.edit(at=at, notes_md=notes[-MAX_NOTES:])
+        if self.origin is None:
+            self.origin = origin
             self.updated_at = at
             self._record(TaskEdited(aggregate_id=str(self.id), occurred_at=at))
 

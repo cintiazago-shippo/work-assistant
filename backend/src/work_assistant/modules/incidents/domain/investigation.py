@@ -133,10 +133,17 @@ class Investigation(AggregateRoot[InvestigationId]):
         resolved_at: datetime | None = None,
         closed_at: datetime | None = None,
         root_cause_hypothesis_id: str | None = None,
+        fix_task_id: str | None = None,
+        fix_task_title: str | None = None,
+        fix_task_done: bool = False,
         version: int = 0,
     ) -> None:
         super().__init__(id, version=version)
         self.root_cause_hypothesis_id = root_cause_hypothesis_id
+        #: The Task that fixes it (S6.4, INC-FR-07), and whether it's done (the hint).
+        self.fix_task_id = fix_task_id
+        self.fix_task_title = fix_task_title
+        self.fix_task_done = fix_task_done
         self.number = number
         self.kind = kind
         self.title = title
@@ -317,6 +324,32 @@ class Investigation(AggregateRoot[InvestigationId]):
         self.root_cause_hypothesis_id = None
         self.root_cause_md = None
         self._changed(at)
+
+    def link_fix_task(self, task_id: str, title: str, *, at: datetime) -> None:
+        """*Create fix task* (INC-FR-07): needs a root cause, not "unknown"."""
+        if not self.root_cause_md or self.root_cause_unknown:
+            raise InvariantViolation(
+                "a fix task needs the root cause: mark or write it first", code="NO_ROOT_CAUSE"
+            )
+        self.fix_task_id, self.fix_task_title, self.fix_task_done = task_id, title, False
+        self._changed(at)
+
+    def fix_task_finished(self, done: bool, *, at: datetime) -> None:
+        """The fix task is done (or reopened): only a hint to resolve; status stays mine."""
+        if self.fix_task_id and done != self.fix_task_done:
+            self.fix_task_done = done
+            self._changed(at)
+
+    @property
+    def allowed_moves(self) -> tuple[str, ...]:
+        """What the header's status menu offers (S6.4): resolving goes through ``resolve``."""
+        if self.status == "closed":
+            return ("investigating",)
+        if self.status == "resolved":
+            return ("investigating", "closed")
+        return tuple(
+            s for s in ("open", "investigating", "mitigated", "resolved") if s != self.status
+        )
 
     def _set_status(self, status: str, at: datetime) -> None:
         previous, self.status = self.status, status

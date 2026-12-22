@@ -32,6 +32,8 @@ class InvestigationRepository(Protocol):
         """Only the sources' read states, onto the stored row, without a new version."""
         ...
 
+    async def by_fix_task(self, task_id: str) -> Investigation | None: ...
+
     async def next_number(self) -> int:
         """1 + the highest number so far."""
         ...
@@ -185,6 +187,36 @@ class InvestigatorAgent(Protocol):
         ...
 
     async def result(self, agent_run_id: str) -> AgentResult: ...
+
+
+# ----------------------------------------------------------------------------- the fix task
+
+
+@dataclass(frozen=True, slots=True)
+class FixTaskDraft:
+    title: str
+    description_md: str
+    investigation_id: str
+    note: str
+    jira_key: str | None = None
+    jira_url: str | None = None
+    repo: Clone | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FixTaskRef:
+    task_id: str
+    title: str
+    status: str
+    existing: bool = False
+
+
+class FixTasks(Protocol):
+    """Tasks' ``FIX_TASKS`` facade (S6.4, INC-FR-07)."""
+
+    async def create(self, draft: FixTaskDraft) -> FixTaskRef: ...
+
+    async def status(self, task_id: str) -> FixTaskRef | None: ...
 
 
 # ----------------------------------------------------------------------------- reading sources

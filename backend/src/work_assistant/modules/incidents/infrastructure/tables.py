@@ -23,6 +23,9 @@ investigations = Table(
     Column("resolved_at", DateTime(timezone=True), nullable=True),
     Column("closed_at", DateTime(timezone=True), nullable=True),
     Column("root_cause_hypothesis_id", UUID(as_uuid=True), nullable=True),
+    Column("fix_task_id", String(80), nullable=True, index=True),
+    Column("fix_task_title", String(200), nullable=True),
+    Column("fix_task_done", Boolean, nullable=False, server_default="false"),
     Column("version", Integer, nullable=False),
     Index("ix_incidents_investigations_updated_at", "updated_at"),
 )

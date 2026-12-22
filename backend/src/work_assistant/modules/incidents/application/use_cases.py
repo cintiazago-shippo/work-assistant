@@ -53,6 +53,10 @@ class InvestigationView:
     root_cause_unknown: bool
     root_cause: str | None
     root_cause_hypothesis_id: str | None
+    fix_task_id: str | None
+    fix_task_title: str | None
+    fix_task_done: bool
+    allowed_moves: tuple[str, ...]
     opened_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
@@ -74,6 +78,10 @@ class InvestigationView:
             root_cause_unknown=x.root_cause_unknown,
             root_cause=x.root_cause_line,
             root_cause_hypothesis_id=x.root_cause_hypothesis_id,
+            fix_task_id=x.fix_task_id,
+            fix_task_title=x.fix_task_title,
+            fix_task_done=x.fix_task_done,
+            allowed_moves=x.allowed_moves,
             opened_at=x.opened_at,
             updated_at=x.updated_at,
             resolved_at=x.resolved_at,

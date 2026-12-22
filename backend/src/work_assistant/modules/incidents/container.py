@@ -9,8 +9,10 @@ from work_assistant.modules.incidents.application.analysis import (
     InvestigateHandler,
     TimelineHandler,
 )
+from work_assistant.modules.incidents.application.fix_task import FixTaskHandler
 from work_assistant.modules.incidents.application.signals import CollectJob, SignalsHandler
 from work_assistant.modules.incidents.application.use_cases import InvestigationsHandler
+from work_assistant.modules.incidents.infrastructure.fix_tasks import TasksFixTasks
 from work_assistant.modules.incidents.infrastructure.investigator import (
     PlatformInvestigatorAgent,
     TasksLocalRepos,
@@ -53,5 +55,13 @@ class IncidentsContainer(containers.DeclarativeContainer):
         uow=unit_of_work.provider,
         clock=core.clock,
         agent=agent,
+        repos=local_repos,
+    )
+    fix_tasks = providers.Singleton(TasksFixTasks, facades=core.facades)
+    fix_task = providers.Factory(
+        FixTaskHandler,
+        uow=unit_of_work.provider,
+        clock=core.clock,
+        tasks=fix_tasks,
         repos=local_repos,
     )

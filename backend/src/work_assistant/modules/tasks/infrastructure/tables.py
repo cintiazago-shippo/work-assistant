@@ -56,6 +56,7 @@ tasks = Table(
     Column("cleaned_up_at", DateTime(timezone=True), nullable=True),
     #: When it last moved to Done (S3.5.2).
     Column("done_at", DateTime(timezone=True), nullable=True),
+    Column("origin", JSONB, nullable=True),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("version", Integer, nullable=False),

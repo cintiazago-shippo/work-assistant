@@ -343,6 +343,12 @@ class ContextPreviewResponse(BaseModel):
     pages: int | None
 
 
+class OriginResponse(BaseModel):
+    module: str
+    type: str
+    id: str
+
+
 class TaskResponse(BaseModel):
     id: str
     title: str
@@ -379,6 +385,9 @@ class TaskResponse(BaseModel):
     #: The merged local branches cleanup would delete (M3-D34).
     cleanup_branches: list[str] = []
     cleaned_up_at: datetime | None = None
+    origin: OriginResponse | None = Field(
+        default=None, description="Where it came from: an Incidents investigation (S6.4)"
+    )
 
     @staticmethod
     def of(view: TaskView) -> "TaskResponse":
@@ -412,6 +421,11 @@ class TaskResponse(BaseModel):
             prs_sync_error=view.prs_sync_error,
             cleanup_branches=list(view.cleanup_branches),
             cleaned_up_at=view.cleaned_up_at,
+            origin=(
+                OriginResponse(module=view.origin.module, type=view.origin.type, id=view.origin.id)
+                if view.origin
+                else None
+            ),
         )
 
 

@@ -52,6 +52,21 @@ class Investigations(_Store):
     async def next_number(self) -> int:
         return len(self.items) + 1
 
+    async def by_fix_task(self, task_id: str) -> Investigation | None:
+        return next((x for x in self.items.values() if x.fix_task_id == task_id), None)
+
+    async def search(
+        self, *, kinds: Any = (), severities: Any = (), statuses: Any = ()
+    ) -> list[Investigation]:
+        found = [
+            x
+            for x in self.items.values()
+            if (not kinds or x.kind in kinds)
+            and (not severities or x.severity in severities)
+            and (not statuses or x.status in statuses)
+        ]
+        return sorted(found, key=lambda x: x.updated_at, reverse=True)
+
 
 class Signals(_Store):
     async def get(self, item_id: SignalId) -> Signal:
