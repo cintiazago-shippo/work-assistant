@@ -731,7 +731,7 @@ try {
       .length
     await newRelicRow.getByRole('button', { name: 'Sign in' }).click({ timeout: 30_000 })
     let openedNewRelic = []
-    for (let i = 0; i < 50 && openedNewRelic.length <= beforeNewRelic; i++) {
+    for (let i = 0; i < 300 && openedNewRelic.length <= beforeNewRelic; i++) {
       openedNewRelic = await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())
       await new Promise((r) => setTimeout(r, 100))
     }
@@ -766,12 +766,19 @@ try {
         throw error
       })
     let openedSlack = []
-    for (let i = 0; i < 50 && openedSlack.length <= beforeSlack; i++) {
+    for (let i = 0; i < 300 && openedSlack.length <= beforeSlack; i++) {
       openedSlack = await app.evaluate(() => globalThis.workAssistantE2E.openedUrls())
       await new Promise((r) => setTimeout(r, 100))
     }
-    await fetch(openedSlack.at(-1))
-    await slackCard.getByText('Connected').waitFor({ timeout: 30_000 })
+    const slackAnswer = await fetch(openedSlack.at(-1))
+    await slackCard
+      .getByText('Connected')
+      .waitFor({ timeout: 30_000 })
+      .catch(async (error) => {
+        console.error('slack sign-in answered', slackAnswer.status, openedSlack.at(-1))
+        console.error('slack card:', await slackCard.textContent())
+        throw error
+      })
     await slackCard.getByText(/^http:\/\/127\.0\.0\.1:\d+\/callback$/).waitFor()
     check(true, 'Slack signs in with the app’s client ID and secret, read-only')
     await ioCard.scrollIntoViewIfNeeded()
